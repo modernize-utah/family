@@ -18,7 +18,7 @@ export function CreateFamilyForm() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = await create.mutateAsync({ name, description });
-    router.push(`/app/families/${result.family.id}/identity`);
+    router.push(`/families/${result.family.id}/identity`);
   }
 
   return (

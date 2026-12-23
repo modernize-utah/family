@@ -49,13 +49,13 @@ describeDb("family row level security", () => {
         "rls-stranger@example.com",
       ]);
       await client.query(
-        `INSERT INTO persons (id, user_id, email, given_name, family_name, display_name, created_by_user_id, updated_at)
-         VALUES ($1, $2, $3, 'Owner', 'Rls', 'Owner Rls', $2, NOW())`,
+        `INSERT INTO persons (id, user_id, email, slug, given_name, family_name, display_name, created_by_user_id, updated_at)
+         VALUES ($1, $2, $3, 'owner-rls', 'Owner', 'Rls', 'Owner Rls', $2, NOW())`,
         [personId, ownerId, "rls-owner@example.com"],
       );
       await client.query(
-        `INSERT INTO families (id, name, description, created_by_user_id, updated_at)
-         VALUES ($1, 'Hidden', '', $2, NOW())`,
+        `INSERT INTO families (id, name, slug, description, created_by_user_id, updated_at)
+         VALUES ($1, 'Hidden', 'hidden-rls', '', $2, NOW())`,
         [familyId, ownerId],
       );
       await client.query(

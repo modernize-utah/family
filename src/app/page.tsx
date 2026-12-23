@@ -29,7 +29,7 @@ export default function HomePage() {
             </Button>
           )}
           <Button asChild variant="outline">
-            <Link href="/app">Open workspace</Link>
+            <Link href="/workspace">Open workspace</Link>
           </Button>
         </div>
       </div>

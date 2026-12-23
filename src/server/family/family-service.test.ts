@@ -17,6 +17,7 @@ import {
   findPersonByEmail,
   findUserByEmail,
 } from "@/server/db/profile-records";
+import { addClaimedMemberToFamilyConversation, ensureFamilyConversation } from "@/server/db/chat-records";
 
 jest.mock("../db/family-records", () => ({
   addMembershipRecord: jest.fn(),
@@ -39,6 +40,7 @@ jest.mock("../db/family-records", () => ({
   revokeInvite: jest.fn(),
   updateFamilyRecord: jest.fn(),
   updateMembershipRecord: jest.fn(),
+  updatePersonDetailsRecord: jest.fn(),
   upsertRelationship: jest.fn(),
 }));
 
@@ -49,6 +51,11 @@ jest.mock("../db/profile-records", () => ({
   findUserByEmail: jest.fn(),
 }));
 
+jest.mock("../db/chat-records", () => ({
+  addClaimedMemberToFamilyConversation: jest.fn(),
+  ensureFamilyConversation: jest.fn(),
+}));
+
 const actor: Actor = { tenantId: "tenant_1", userId: "user_1", method: "session" };
 
 function person(overrides: Partial<Person> = {}): Person {
@@ -57,10 +64,13 @@ function person(overrides: Partial<Person> = {}): Person {
     userId: "user_1",
     email: "ada@example.com",
     givenName: "Ada",
+    middleName: "",
     familyName: "Lovelace",
     displayName: "Ada Lovelace",
     birthDate: null,
     sex: null,
+    phone: "",
+    altEmail: "",
     living: true,
     ...overrides,
   };
@@ -87,6 +97,8 @@ describe("family service", () => {
     jest.mocked(getMembershipForUser).mockResolvedValue(member());
     jest.mocked(listFamilyMembers).mockResolvedValue([member()]);
     jest.mocked(listAllParentChild).mockResolvedValue([]);
+    jest.mocked(addClaimedMemberToFamilyConversation).mockResolvedValue(undefined);
+    jest.mocked(ensureFamilyConversation).mockResolvedValue("conv_1");
     jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
       if (personId === "person_1") {
         return member();
@@ -143,6 +155,58 @@ describe("family service", () => {
     });
     expect(addMembershipRecord).toHaveBeenCalled();
     expect(added.pendingInvite).toBe(true);
+  });
+
+  it("stores extra person details when creating a member", async () => {
+    jest.mocked(findPersonByEmail).mockResolvedValue(null);
+    jest.mocked(findUserByEmail).mockResolvedValue(null);
+    jest.mocked(createPersonRecord).mockResolvedValue(
+      person({
+        id: "person_new",
+        userId: null,
+        email: "new@example.com",
+        givenName: "Annabella",
+        middleName: "Byron",
+        phone: "555-0100",
+      }),
+    );
+    jest.mocked(getMembership)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        member({
+          personId: "person_new",
+          kinship: "spouse",
+          accessRole: "editor",
+          pendingInvite: true,
+          person: person({ id: "person_new", userId: null, email: "new@example.com" }),
+        }),
+      );
+
+    const families = createFamilyService();
+    await families.addMember(actor, "family_1", {
+      givenName: "Annabella",
+      middleName: "Byron",
+      familyName: "Milbanke",
+      email: "new@example.com",
+      altEmail: "anna@example.com",
+      phone: "555-0100",
+      birthDate: "1815-12-10",
+      sex: "female",
+      kinship: "spouse",
+    });
+
+    expect(createPersonRecord).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({
+        givenName: "Annabella",
+        middleName: "Byron",
+        altEmail: "anna@example.com",
+        phone: "555-0100",
+        birthDate: "1815-12-10",
+        sex: "female",
+      }),
+    );
   });
 
   it("attaches an existing person by email without creating a new invite target", async () => {

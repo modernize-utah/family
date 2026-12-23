@@ -1,11 +1,30 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
+import { useMe } from "@/hooks/use-me";
+
+function detail(label: string, value: string | null | undefined) {
+  if (!value) {
+    return null;
+  }
+  return (
+    <p className="text-sm">
+      <span className="text-muted-foreground">{label}: </span>
+      {value}
+    </p>
+  );
+}
 
 export function PersonCard({ personId }: { personId: string }) {
   const person = usePerson(personId);
+  const me = useMe();
+  const openDm = useOpenDm();
+  const router = useRouter();
 
   if (person.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading person…</p>;
@@ -15,17 +34,47 @@ export function PersonCard({ personId }: { personId: string }) {
   }
 
   const { person: record, families, relationships } = person.data;
+  const canMessage = Boolean(record.userId) && record.id !== me.data?.person.id;
+
+  async function onMessage() {
+    const conversation = await openDm.mutateAsync(record.id);
+    router.push(`/messages/${conversation.id}`);
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">
-          {record.displayName || `${record.givenName} ${record.familyName}`.trim()}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {record.userId ? "Claimed account" : "No account yet"}
-          {record.email ? ` · ${record.email}` : ""}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">
+            {record.displayName || `${record.givenName} ${record.middleName} ${record.familyName}`.replace(/\s+/g, " ").trim()}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {record.userId ? "Claimed account" : "No account yet"}
+            {record.email ? ` · ${record.email}` : ""}
+          </p>
+        </div>
+        {canMessage ? (
+          <Button type="button" onClick={onMessage} disabled={openDm.isPending}>
+            Message
+          </Button>
+        ) : null}
       </div>
+      {openDm.isError ? <p className="text-sm text-destructive">{openDm.error.message}</p> : null}
+      <Card>
+        <CardHeader>
+          <CardTitle>Details</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1">
+          {detail("Middle name", record.middleName)}
+          {detail("Gender", record.sex)}
+          {detail("Birth date", record.birthDate)}
+          {detail("Phone", record.phone)}
+          {detail("Alternate email", record.altEmail)}
+          {!record.middleName && !record.sex && !record.birthDate && !record.phone && !record.altEmail ? (
+            <p className="text-sm text-muted-foreground">No extra details recorded yet.</p>
+          ) : null}
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Families</CardTitle>
@@ -33,7 +82,7 @@ export function PersonCard({ personId }: { personId: string }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {families.map((family) => (
-            <Link key={family.id} href={`/app/families/${family.id}`} className="hover:underline">
+            <Link key={family.id} href={`/families/${family.id}`} className="hover:underline">
               {family.name}
             </Link>
           ))}

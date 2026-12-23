@@ -7,9 +7,65 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { GenderSelect } from "@/components/gender-select";
 import { ACCESS_ROLES, KINSHIPS } from "@/server/family/constants";
 import { useAddMember, useFamilyMembers, useRemoveMember, useUpdateMember } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
+import type { FamilyMember } from "@/server/family/types";
+
+function MemberDetailsEditor({
+  member,
+  onSave,
+  pending,
+}: {
+  member: FamilyMember;
+  onSave: (input: {
+    givenName: string;
+    middleName: string;
+    familyName: string;
+    altEmail: string;
+    phone: string;
+    birthDate: string | null;
+    sex: string | null;
+  }) => Promise<unknown>;
+  pending: boolean;
+}) {
+  const [givenName, setGivenName] = useState(member.person.givenName);
+  const [middleName, setMiddleName] = useState(member.person.middleName);
+  const [familyName, setFamilyName] = useState(member.person.familyName);
+  const [altEmail, setAltEmail] = useState(member.person.altEmail);
+  const [phone, setPhone] = useState(member.person.phone);
+  const [birthDate, setBirthDate] = useState(member.person.birthDate ?? "");
+  const [sex, setSex] = useState(member.person.sex ?? "");
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await onSave({
+      givenName,
+      middleName,
+      familyName,
+      altEmail,
+      phone,
+      birthDate: birthDate || null,
+      sex: sex || null,
+    });
+  }
+
+  return (
+    <form className="grid gap-2 md:grid-cols-2" onSubmit={onSubmit}>
+      <Input aria-label="Given name" value={givenName} onChange={(event) => setGivenName(event.target.value)} required />
+      <Input aria-label="Middle name" value={middleName} onChange={(event) => setMiddleName(event.target.value)} />
+      <Input aria-label="Family name" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
+      <Input aria-label="Phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+      <Input aria-label="Alternate email" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
+      <Input aria-label="Birth date" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
+      <GenderSelect id={`gender-${member.personId}`} value={sex} onChange={setSex} />
+      <Button type="submit" size="sm" disabled={pending}>
+        Save details
+      </Button>
+    </form>
+  );
+}
 
 export function MembersPanel({ familyId }: { familyId: string }) {
   const members = useFamilyMembers(familyId);
@@ -20,8 +76,13 @@ export function MembersPanel({ familyId }: { familyId: string }) {
   const self = members.data?.find((member) => member.personId === me.data?.person.id);
   const canEdit = self?.accessRole === "owner" || self?.accessRole === "editor";
   const [givenName, setGivenName] = useState("");
+  const [middleName, setMiddleName] = useState("");
   const [familyName, setFamilyName] = useState("");
   const [email, setEmail] = useState("");
+  const [altEmail, setAltEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [sex, setSex] = useState("");
   const [kinship, setKinship] = useState("child");
   const [accessRole, setAccessRole] = useState("viewer");
 
@@ -29,18 +90,28 @@ export function MembersPanel({ familyId }: { familyId: string }) {
     event.preventDefault();
     await add.mutateAsync({
       givenName,
+      middleName: middleName || undefined,
       familyName,
       email: email || undefined,
+      altEmail: altEmail || undefined,
+      phone: phone || undefined,
+      birthDate: birthDate || undefined,
+      sex: sex || undefined,
       kinship,
       accessRole,
     });
     setGivenName("");
+    setMiddleName("");
     setFamilyName("");
     setEmail("");
+    setAltEmail("");
+    setPhone("");
+    setBirthDate("");
+    setSex("");
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]">
       {canEdit ? (
         <Card>
           <CardHeader>
@@ -54,12 +125,32 @@ export function MembersPanel({ familyId }: { familyId: string }) {
                 <Input id="givenName" value={givenName} onChange={(event) => setGivenName(event.target.value)} required />
               </div>
               <div className="flex flex-col gap-1.5">
+                <Label htmlFor="middleName">Middle name</Label>
+                <Input id="middleName" value={middleName} onChange={(event) => setMiddleName(event.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="familyName">Family name</Label>
                 <Input id="familyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
               </div>
               <div className="flex flex-col gap-1.5">
+                <Label htmlFor="sex">Gender</Label>
+                <GenderSelect id="sex" value={sex} onChange={setSex} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="birthDate">Birth date</Label>
+                <Input id="birthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="phone">Phone</Label>
+                <Input id="phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="altEmail">Alternate email</Label>
+                <Input id="altEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="kinship">Identity</Label>
@@ -108,7 +199,7 @@ export function MembersPanel({ familyId }: { familyId: string }) {
           {members.data?.map((member) => (
             <article key={member.id} className="flex flex-col gap-2 rounded-lg border border-border p-3">
               <div className="flex items-center justify-between gap-3">
-                <Link href={`/app/people/${member.personId}`} className="font-medium hover:underline">
+                <Link href={`/people/${member.personId}`} className="font-medium hover:underline">
                   {member.person.displayName || `${member.person.givenName} ${member.person.familyName}`.trim()}
                 </Link>
                 {member.pendingInvite ? <Badge variant="secondary">Invite pending</Badge> : null}
@@ -116,6 +207,8 @@ export function MembersPanel({ familyId }: { familyId: string }) {
               <p className="text-sm text-muted-foreground">
                 {member.kinship} · {member.accessRole}
                 {member.person.email ? ` · ${member.person.email}` : ""}
+                {member.person.phone ? ` · ${member.person.phone}` : ""}
+                {member.person.birthDate ? ` · ${member.person.birthDate}` : ""}
               </p>
               {canEdit ? (
                 <div className="flex flex-wrap gap-2">
@@ -152,6 +245,13 @@ export function MembersPanel({ familyId }: { familyId: string }) {
                     Remove
                   </Button>
                 </div>
+              ) : null}
+              {canEdit && !member.person.userId ? (
+                <MemberDetailsEditor
+                  member={member}
+                  pending={update.isPending}
+                  onSave={(input) => update.mutateAsync({ personId: member.personId, ...input })}
+                />
               ) : null}
             </article>
           ))}

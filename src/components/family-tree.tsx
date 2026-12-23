@@ -37,7 +37,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {parents.map((member) => (
-              <Link key={member.id} href={`/app/people/${member.personId}`} className="hover:underline">
+              <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
                 {member.person.displayName || member.person.givenName} · {member.kinship}
               </Link>
             ))}
@@ -50,7 +50,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {children.map((member) => (
-              <Link key={member.id} href={`/app/people/${member.personId}`} className="hover:underline">
+              <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
                 {member.person.displayName || member.person.givenName} · {member.kinship}
               </Link>
             ))}
@@ -62,7 +62,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {others.map((member) => (
-              <Link key={member.id} href={`/app/people/${member.personId}`} className="hover:underline">
+              <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
                 {member.person.displayName || member.person.givenName} · {member.kinship}
               </Link>
             ))}
@@ -79,7 +79,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
             <p className="text-sm text-muted-foreground">No linked families yet.</p>
           ) : null}
           {tree.data.linkedFamilies.map((family) => (
-            <Link key={family.id} href={`/app/families/${family.id}`} className="hover:underline">
+            <Link key={family.id} href={`/families/${family.id}`} className="hover:underline">
               {family.name}
             </Link>
           ))}

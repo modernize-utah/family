@@ -39,7 +39,7 @@ npm run db:seed
 
 | Caller | Credential | Surface |
 | --- | --- | --- |
-| Person in the browser | Modernize Utah sign-in, then an Auth.js session cookie | `/app`, `/api/bff` |
+| Person in the browser | Modernize Utah sign-in, then an Auth.js session cookie | `/families`, `/workspace`, `/api/bff` |
 | HTTP client | `Authorization: Bearer <jwt>` or a `wak_` API key | `/api/v1` |
 | MCP client | `wak_` API key in `Authorization` or `X-Api-Key` | `/mcp` |
 

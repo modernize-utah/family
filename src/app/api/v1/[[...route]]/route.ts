@@ -2,6 +2,7 @@ import { createApi } from "@/server/api/create-api";
 import {
   authenticateProduction,
   createSessionKey,
+  getChatService,
   getFamilyService,
   getNotesService,
   getProfileService,
@@ -20,6 +21,7 @@ async function handle(request: Request) {
     notes: getNotesService(),
     profiles: getProfileService(),
     families: getFamilyService(),
+    chat: getChatService(),
     issueToken: issueSessionToken,
     listKeys: listSessionKeys,
     createKey: createSessionKey,

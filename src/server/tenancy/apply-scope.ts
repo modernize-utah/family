@@ -17,13 +17,17 @@ export type ScopeArgs = {
 };
 
 const CHILD_MODELS = new Set(["Note", "Membership", "ApiKey"]);
-const USER_MODELS = new Set(["Membership", "Profile", "Person"]);
+const USER_MODELS = new Set(["Membership", "Profile", "Person", "User"]);
+const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
   "Family",
   "FamilyMembership",
   "FamilyInvite",
   "Person",
   "Relationship",
+  "Conversation",
+  "ConversationMember",
+  "Message",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "User"]);
 
@@ -122,6 +126,7 @@ export function applyScope(
     assertUserId(mode.userId);
     if (
       !USER_MODELS.has(model) &&
+      !CHAT_MODELS.has(model) &&
       model !== "Family" &&
       model !== "FamilyMembership" &&
       model !== "Relationship"
@@ -150,6 +155,15 @@ export function applyScope(
       return {
         ...args,
         where: mergeFieldWhere("userId", mode.userId, args.where, "Query user does not match the active user"),
+      };
+    }
+    if (model === "User") {
+      if (operation === "create" || operation === "createMany" || operation === "delete" || operation === "deleteMany") {
+        throw new TenantScopeError("User lookup cannot create or delete users");
+      }
+      return {
+        ...args,
+        where: mergeFieldWhere("id", mode.userId, args.where, "Query user does not match the active user"),
       };
     }
     if (model === "Person" && operation === "create") {
@@ -183,12 +197,15 @@ export function applyScope(
     if (model === "Person") {
       return args;
     }
+    if (CHAT_MODELS.has(model) && operation !== "create") {
+      return args;
+    }
     if (operation === "create") {
       const data = asRecord(args.data, "Create data");
-      if (data.familyId !== undefined && data.familyId !== mode.familyId) {
+      if (data.familyId !== undefined && data.familyId !== null && data.familyId !== mode.familyId) {
         throw new TenantScopeError("Create family does not match the active family");
       }
-      return { ...args, data: { ...data, familyId: mode.familyId } };
+      return { ...args, data: { ...data, familyId: data.familyId === undefined ? mode.familyId : data.familyId } };
     }
     return {
       ...args,

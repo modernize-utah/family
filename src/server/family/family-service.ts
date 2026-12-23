@@ -5,9 +5,11 @@ import {
   createInviteRecord,
   createPersonRecord,
   deleteFamilyRecord,
+  findFamilyForUser,
   findPersonById,
   getFamilyForUser,
   getMembership,
+  getMembershipByIdOrSlug,
   getMembershipForUser,
   listAllParentChild,
   listFamiliesForPerson,
@@ -20,8 +22,10 @@ import {
   revokeInvite,
   updateFamilyRecord,
   updateMembershipRecord,
+  updatePersonDetailsRecord,
   upsertRelationship,
 } from "@/server/db/family-records";
+import { addClaimedMemberToFamilyConversation, ensureFamilyConversation } from "@/server/db/chat-records";
 import {
   ensurePersonForUser,
   findPersonByEmail,
@@ -30,9 +34,10 @@ import {
 } from "@/server/db/profile-records";
 import { canEditFamily, isAccessRole, isKinship } from "@/server/family/constants";
 import { normalizeEmail } from "@/server/family/email";
+import { displayNameFrom, normalizePersonDetails } from "@/server/family/person-fields";
 import { assertNoCycle, edgesForMemberships } from "@/server/family/relationships";
 import type { Family, FamilyInvite, FamilyMember, FamilyTreeNode, Relationship } from "@/server/family/types";
-import type { Person } from "@/server/profile/types";
+import type { Person, PersonDetailsPatch } from "@/server/profile/types";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
 function requireUser(actor: Actor): string {
@@ -102,7 +107,9 @@ export function createFamilyService() {
         throw new ValidationError("Description must be 2000 characters or fewer");
       }
       const person = (await findPersonForUser(userId)) ?? (await ensurePersonForUser({ id: userId }));
-      return createFamilyRecord(userId, person.id, { name, description });
+      const family = await createFamilyRecord(userId, person.id, { name, description });
+      await ensureFamilyConversation(userId, family.id, person.id);
+      return family;
     },
 
     async get(actor: Actor, familyId: string): Promise<Family> {
@@ -155,8 +162,11 @@ export function createFamilyService() {
       familyId: string,
       input: {
         givenName: string;
+        middleName?: string;
         familyName: string;
         email?: string | null;
+        altEmail?: string | null;
+        phone?: string | null;
         kinship: string;
         accessRole?: string;
         birthDate?: string | null;
@@ -165,11 +175,10 @@ export function createFamilyService() {
     ): Promise<FamilyMember> {
       const userId = requireUser(actor);
       await requireEditor(userId, familyId);
-      const givenName = input.givenName.trim();
-      const familyName = input.familyName.trim();
-      if (!givenName) {
-        throw new ValidationError("Given name is required");
-      }
+      const details = normalizePersonDetails(input, { requireGivenName: true });
+      const givenName = details.givenName ?? "";
+      const middleName = details.middleName ?? "";
+      const familyName = details.familyName ?? "";
       if (!isKinship(input.kinship)) {
         throw new ValidationError("Unknown kinship");
       }
@@ -195,10 +204,13 @@ export function createFamilyService() {
       if (!person) {
         person = await createPersonRecord(userId, familyId, {
           givenName,
+          middleName,
           familyName,
           email,
-          birthDate: input.birthDate,
-          sex: input.sex,
+          altEmail: details.altEmail,
+          phone: details.phone,
+          birthDate: details.birthDate,
+          sex: details.sex,
         });
       }
 
@@ -217,6 +229,7 @@ export function createFamilyService() {
         await createInviteRecord(userId, familyId, { personId: person.id, email });
       }
 
+      await addClaimedMemberToFamilyConversation(userId, familyId, person.id);
       await syncRelationships(userId, familyId);
       const member = await getMembership(userId, familyId, person.id);
       if (!member) {
@@ -229,7 +242,7 @@ export function createFamilyService() {
       actor: Actor,
       familyId: string,
       personId: string,
-      input: { kinship?: string; accessRole?: string },
+      input: { kinship?: string; accessRole?: string } & PersonDetailsPatch,
     ): Promise<FamilyMember> {
       const userId = requireUser(actor);
       const actorMembership = await requireMember(userId, familyId);
@@ -243,6 +256,39 @@ export function createFamilyService() {
       }
       if (input.kinship !== undefined && !isKinship(input.kinship)) {
         throw new ValidationError("Unknown kinship");
+      }
+      const details = normalizePersonDetails(
+        { ...input, email: target.person.email },
+      );
+      const wantsDetails =
+        input.givenName !== undefined ||
+        input.middleName !== undefined ||
+        input.familyName !== undefined ||
+        input.altEmail !== undefined ||
+        input.phone !== undefined ||
+        input.birthDate !== undefined ||
+        input.sex !== undefined;
+      if (wantsDetails) {
+        if (target.person.userId) {
+          throw new ForbiddenError("Claimed members update their own profile");
+        }
+        if (!canEditFamily(actorMembership.accessRole)) {
+          throw new ForbiddenError("You cannot change this member");
+        }
+        await updatePersonDetailsRecord(userId, familyId, personId, {
+          givenName: details.givenName,
+          middleName: details.middleName,
+          familyName: details.familyName,
+          altEmail: details.altEmail,
+          phone: details.phone,
+          birthDate: details.birthDate,
+          sex: details.sex,
+          displayName: displayNameFrom({
+            givenName: details.givenName ?? target.person.givenName,
+            middleName: details.middleName ?? target.person.middleName,
+            familyName: details.familyName ?? target.person.familyName,
+          }),
+        });
       }
       if (input.accessRole !== undefined) {
         if (actorMembership.accessRole !== "owner") {

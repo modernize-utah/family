@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiError } from "@/server/api/errors";
 import type { Actor } from "@/server/auth/actor";
 import { cookieMutationAllowed } from "@/server/auth/origin";
+import type { ChatService } from "@/server/chat/chat-service";
 import type { FamilyService } from "@/server/family/family-service";
 import type { NotesService } from "@/server/notes/notes-service";
 import type { ProfileService } from "@/server/profile/profile-service";
@@ -21,6 +22,7 @@ const noteInput = z.object({
 
 const profileInput = z.object({
   givenName: z.string().optional(),
+  middleName: z.string().optional(),
   familyName: z.string().optional(),
   preferredName: z.string().optional(),
   displayName: z.string().optional(),
@@ -28,6 +30,7 @@ const profileInput = z.object({
   birthDate: z.string().nullable().optional(),
   sex: z.string().nullable().optional(),
   phone: z.string().optional(),
+  altEmail: z.string().optional(),
   image: z.string().nullable().optional(),
 });
 
@@ -43,8 +46,11 @@ const familyPatch = z.object({
 
 const memberInput = z.object({
   givenName: z.string(),
+  middleName: z.string().optional(),
   familyName: z.string().default(""),
   email: z.string().nullable().optional(),
+  altEmail: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
   kinship: z.string(),
   accessRole: z.string().optional(),
   birthDate: z.string().nullable().optional(),
@@ -54,6 +60,21 @@ const memberInput = z.object({
 const memberPatch = z.object({
   kinship: z.string().optional(),
   accessRole: z.string().optional(),
+  givenName: z.string().optional(),
+  middleName: z.string().optional(),
+  familyName: z.string().optional(),
+  altEmail: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  birthDate: z.string().nullable().optional(),
+  sex: z.string().nullable().optional(),
+});
+
+const messageInput = z.object({
+  body: z.string(),
+});
+
+const dmInput = z.object({
+  personId: z.string(),
 });
 
 async function readJson(c: { req: { json: () => Promise<unknown> } }) {
@@ -73,6 +94,7 @@ export function createApi(deps: {
   notes: NotesService;
   profiles?: ProfileService;
   families?: FamilyService;
+  chat?: ChatService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -392,6 +414,105 @@ export function createApi(deps: {
       return c.json({
         relationships: await deps.families.listPersonRelationships(c.get("actor"), c.req.param("personId")),
       });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/conversations", async (c) => {
+    if (!deps.chat) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        conversations: await deps.chat.list(c.get("actor")),
+        unreadCount: await deps.chat.unreadCount(c.get("actor")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/conversations/dm", async (c) => {
+    if (!deps.chat) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = dmInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ conversation: await deps.chat.openDm(c.get("actor"), parsed.data.personId) }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/conversations/:conversationId", async (c) => {
+    if (!deps.chat) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ conversation: await deps.chat.get(c.get("actor"), c.req.param("conversationId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/conversations/:conversationId/messages", async (c) => {
+    if (!deps.chat) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ messages: await deps.chat.listMessages(c.get("actor"), c.req.param("conversationId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/conversations/:conversationId/messages", async (c) => {
+    if (!deps.chat) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = messageInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(
+        { message: await deps.chat.send(c.get("actor"), c.req.param("conversationId"), parsed.data.body) },
+        201,
+      );
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/conversations/:conversationId/read", async (c) => {
+    if (!deps.chat) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.chat.markRead(c.get("actor"), c.req.param("conversationId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/conversation", async (c) => {
+    if (!deps.chat) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ conversation: await deps.chat.familyConversation(c.get("actor"), c.req.param("familyId")) });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

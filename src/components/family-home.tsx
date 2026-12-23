@@ -31,13 +31,16 @@ export function FamilyHome({ familyId }: { familyId: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
-            <Link href={`/app/families/${familyId}/members`}>Members</Link>
+            <Link href={`/families/${familyId}/members`}>Members</Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href={`/app/families/${familyId}/tree`}>Tree</Link>
+            <Link href={`/families/${familyId}/chat`}>Chat</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href={`/families/${familyId}/tree`}>Tree</Link>
           </Button>
           <Button asChild>
-            <Link href={`/app/families/${familyId}/identity`}>Your identity</Link>
+            <Link href={`/families/${familyId}/identity`}>Your identity</Link>
           </Button>
         </div>
       </div>
@@ -52,7 +55,7 @@ export function FamilyHome({ familyId }: { familyId: string }) {
           {members.data?.map((member) => (
             <div key={member.id} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
               <div>
-                <Link href={`/app/people/${member.personId}`} className="font-medium hover:underline">
+                <Link href={`/people/${member.personId}`} className="font-medium hover:underline">
                   {member.person.displayName || `${member.person.givenName} ${member.person.familyName}`.trim()}
                 </Link>
                 <p className="text-sm text-muted-foreground">

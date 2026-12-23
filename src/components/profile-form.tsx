@@ -1,52 +1,40 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { GenderSelect } from "@/components/gender-select";
 import { useProfile, useUpdateProfile } from "@/hooks/use-me";
+import type { Profile } from "@/server/profile/types";
 
-export function ProfileForm() {
-  const profile = useProfile();
+function ProfileFields({ profile }: { profile: Profile }) {
   const update = useUpdateProfile();
-  const [givenName, setGivenName] = useState("");
-  const [familyName, setFamilyName] = useState("");
-  const [preferredName, setPreferredName] = useState("");
-  const [birthDate, setBirthDate] = useState("");
-  const [phone, setPhone] = useState("");
-  const [bio, setBio] = useState("");
-
-  useEffect(() => {
-    if (!profile.data) {
-      return;
-    }
-    setGivenName(profile.data.givenName);
-    setFamilyName(profile.data.familyName);
-    setPreferredName(profile.data.preferredName);
-    setBirthDate(profile.data.birthDate ?? "");
-    setPhone(profile.data.phone);
-    setBio(profile.data.bio);
-  }, [profile.data]);
+  const [givenName, setGivenName] = useState(profile.givenName);
+  const [middleName, setMiddleName] = useState(profile.middleName);
+  const [familyName, setFamilyName] = useState(profile.familyName);
+  const [preferredName, setPreferredName] = useState(profile.preferredName);
+  const [birthDate, setBirthDate] = useState(profile.birthDate ?? "");
+  const [sex, setSex] = useState(profile.sex ?? "");
+  const [phone, setPhone] = useState(profile.phone);
+  const [altEmail, setAltEmail] = useState(profile.altEmail);
+  const [bio, setBio] = useState(profile.bio);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await update.mutateAsync({
       givenName,
+      middleName,
       familyName,
       preferredName,
       birthDate: birthDate || null,
+      sex: sex || null,
       phone,
+      altEmail,
       bio,
     });
-  }
-
-  if (profile.isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading profile…</p>;
-  }
-  if (profile.isError) {
-    return <p className="text-sm text-destructive">Profile could not be loaded.</p>;
   }
 
   return (
@@ -57,10 +45,14 @@ export function ProfileForm() {
       </CardHeader>
       <CardContent>
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="givenName">Given name</Label>
               <Input id="givenName" value={givenName} onChange={(event) => setGivenName(event.target.value)} required />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="middleName">Middle name</Label>
+              <Input id="middleName" value={middleName} onChange={(event) => setMiddleName(event.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="familyName">Family name</Label>
@@ -73,12 +65,22 @@ export function ProfileForm() {
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="sex">Gender</Label>
+              <GenderSelect id="sex" value={sex} onChange={setSex} />
+            </div>
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="birthDate">Birth date</Label>
               <Input id="birthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
             </div>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="phone">Phone</Label>
               <Input id="phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="altEmail">Alternate email</Label>
+              <Input id="altEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -94,4 +96,17 @@ export function ProfileForm() {
       </CardContent>
     </Card>
   );
+}
+
+export function ProfileForm() {
+  const profile = useProfile();
+
+  if (profile.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading profile…</p>;
+  }
+  if (profile.isError || !profile.data) {
+    return <p className="text-sm text-destructive">Profile could not be loaded.</p>;
+  }
+
+  return <ProfileFields key={profile.data.id} profile={profile.data} />;
 }

@@ -13,6 +13,7 @@ model User {
   email         String?   @unique
   emailVerified DateTime? @map("email_verified")
   image         String?
+  slug          String?   @unique
   accounts      Account[]
   sessions      Session[]
   memberships   Membership[]
@@ -124,6 +125,7 @@ model Profile {
   id                    String    @id
   userId                String    @unique @map("user_id")
   givenName             String    @default("") @map("given_name")
+  middleName            String    @default("") @map("middle_name")
   familyName            String    @default("") @map("family_name")
   preferredName         String    @default("") @map("preferred_name")
   displayName           String    @default("") @map("display_name")
@@ -131,6 +133,7 @@ model Profile {
   birthDate             DateTime? @map("birth_date") @db.Date
   sex                   String?
   phone                 String    @default("")
+  altEmail              String    @default("") @map("alt_email")
   image                 String?
   onboardingCompletedAt DateTime? @map("onboarding_completed_at")
   createdAt             DateTime  @default(now()) @map("created_at")
@@ -144,11 +147,15 @@ model Person {
   id              String              @id
   userId          String?             @unique @map("user_id")
   email           String?             @unique
+  slug            String              @unique
+  altEmail        String              @default("") @map("alt_email")
   givenName       String              @default("") @map("given_name")
+  middleName      String              @default("") @map("middle_name")
   familyName      String              @default("") @map("family_name")
   displayName     String              @default("") @map("display_name")
   birthDate       DateTime?           @map("birth_date") @db.Date
   sex             String?
+  phone           String              @default("")
   living          Boolean             @default(true)
   createdByUserId String?             @map("created_by_user_id")
   createdAt       DateTime            @default(now()) @map("created_at")
@@ -158,6 +165,8 @@ model Person {
   invites         FamilyInvite[]
   relationshipsFrom Relationship[]    @relation("RelationshipFrom")
   relationshipsTo   Relationship[]    @relation("RelationshipTo")
+  conversationMembers ConversationMember[]
+  sentMessages    Message[]
 
   @@map("persons")
 }
@@ -165,6 +174,7 @@ model Person {
 model Family {
   id              String             @id
   name            String
+  slug            String             @unique
   description     String             @default("")
   createdByUserId String             @map("created_by_user_id")
   createdAt       DateTime           @default(now()) @map("created_at")
@@ -172,6 +182,7 @@ model Family {
   memberships     FamilyMembership[]
   invites         FamilyInvite[]
   relationships   Relationship[]
+  conversations   Conversation[]
 
   @@map("families")
 }
@@ -228,4 +239,51 @@ model Relationship {
   @@index([toPersonId])
   @@index([familyId])
   @@map("relationships")
+}
+
+model Conversation {
+  id        String                @id
+  kind      String
+  familyId  String?               @map("family_id")
+  dmKey     String?               @unique @map("dm_key")
+  createdAt DateTime              @default(now()) @map("created_at")
+  updatedAt DateTime              @updatedAt @map("updated_at")
+  family    Family?               @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  members   ConversationMember[]
+  messages  Message[]
+
+  @@unique([familyId, kind])
+  @@index([familyId])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  id             String       @id
+  conversationId String       @map("conversation_id")
+  personId       String       @map("person_id")
+  familyId       String?      @map("family_id")
+  lastReadAt     DateTime?    @map("last_read_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  person         Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, personId])
+  @@index([personId])
+  @@index([familyId])
+  @@map("conversation_members")
+}
+
+model Message {
+  id             String       @id
+  conversationId String       @map("conversation_id")
+  senderPersonId String       @map("sender_person_id")
+  familyId       String?      @map("family_id")
+  body           String
+  createdAt      DateTime     @default(now()) @map("created_at")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         Person       @relation(fields: [senderPersonId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([familyId])
+  @@map("messages")
 }

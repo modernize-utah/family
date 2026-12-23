@@ -9,6 +9,8 @@ import {
 } from "@/server/db/profile-records";
 import { countFamiliesForUser } from "@/server/db/family-records";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
+import { normalizeAltEmail, normalizeGender } from "@/server/family/person-fields";
+import { isSlug, toKebabCase } from "@/lib/slug";
 import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 
 function requireUser(actor: Actor): string {
@@ -43,15 +45,24 @@ export function normalizeProfileInput(input: ProfileInput, { completing = false 
   }
   return {
     givenName,
+    middleName: trim(input.middleName, 80, "Middle name"),
     familyName,
     preferredName: trim(input.preferredName, 80, "Preferred name"),
     displayName: trim(input.displayName, 160, "Display name"),
     bio: trim(input.bio, 2000, "Bio"),
     birthDate: input.birthDate === undefined ? undefined : input.birthDate,
-    sex: input.sex === undefined ? undefined : input.sex?.trim() || null,
+    sex: input.sex === undefined ? undefined : normalizeGender(input.sex) ?? null,
     phone: trim(input.phone, 40, "Phone"),
+    altEmail: input.altEmail === undefined ? undefined : normalizeAltEmail(input.altEmail) ?? "",
+    slug: input.slug === undefined ? undefined : toKebabCase(input.slug),
     image: input.image,
   };
+}
+
+function assertSlug(slug: string | undefined) {
+  if (slug !== undefined && slug !== "" && !isSlug(slug)) {
+    throw new ValidationError("Slug must be kebab-case");
+  }
 }
 
 export function createProfileService() {
@@ -83,14 +94,18 @@ export function createProfileService() {
     async update(actor: Actor, input: ProfileInput): Promise<Profile> {
       const userId = requireUser(actor);
       await ensureProfile({ id: userId });
-      return updateProfile(userId, normalizeProfileInput(input));
+      const next = normalizeProfileInput(input);
+      assertSlug(next.slug);
+      return updateProfile(userId, next);
     },
 
     async complete(actor: Actor, input: ProfileInput): Promise<Profile> {
       const userId = requireUser(actor);
       await ensureProfile({ id: userId });
       await ensurePersonForUser({ id: userId });
-      return completeOnboarding(userId, normalizeProfileInput(input, { completing: true }));
+      const next = normalizeProfileInput(input, { completing: true });
+      assertSlug(next.slug);
+      return completeOnboarding(userId, next);
     },
   };
 }

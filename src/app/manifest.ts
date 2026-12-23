@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Family records, people, and household notes.",
     start_url: "/",
     display: "standalone",
-    background_color: "#F8F9F3",
-    theme_color: "#1F2A3C",
+    background_color: "#F4F5F7",
+    theme_color: "#121417",
     icons: [
       {
         src: "/favicon.ico",

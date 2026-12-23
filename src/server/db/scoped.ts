@@ -26,6 +26,9 @@ export type ScopedClient = {
   familyMembership: Delegate;
   familyInvite: Delegate;
   relationship: Delegate;
+  conversation: Delegate;
+  conversationMember: Delegate;
+  message: Delegate;
   user: Delegate;
 };
 

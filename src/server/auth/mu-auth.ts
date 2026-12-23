@@ -56,7 +56,7 @@ type MuAuthProfile = {
 
 export function signInRedirectPath(value: string | null | undefined) {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
-    return "/app";
+    return "/workspace";
   }
   return value;
 }

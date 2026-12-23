@@ -16,7 +16,7 @@ export function FamiliesPanel() {
           <p className="text-sm text-muted-foreground">You can belong to more than one family.</p>
         </div>
         <Button asChild>
-          <Link href="/app/families/new">Create family</Link>
+          <Link href="/families/new">Create family</Link>
         </Button>
       </div>
       {families.isLoading ? <p className="text-sm text-muted-foreground">Loading families…</p> : null}
@@ -34,7 +34,7 @@ export function FamiliesPanel() {
           <Card key={family.id}>
             <CardHeader>
               <CardTitle>
-                <Link href={`/app/families/${family.id}`} className="hover:underline">
+                <Link href={`/families/${family.id}`} className="hover:underline">
                   {family.name}
                 </Link>
               </CardTitle>
@@ -42,7 +42,7 @@ export function FamiliesPanel() {
             </CardHeader>
             <CardContent>
               <Button asChild variant="outline" size="sm">
-                <Link href={`/app/families/${family.id}`}>Open</Link>
+                <Link href={`/families/${family.id}`}>Open</Link>
               </Button>
             </CardContent>
           </Card>

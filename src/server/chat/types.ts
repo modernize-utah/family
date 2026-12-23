@@ -1,0 +1,24 @@
+export type ConversationKind = "family_group" | "dm";
+
+export type ConversationSummary = {
+  id: string;
+  kind: ConversationKind;
+  familyId: string | null;
+  title: string;
+  unreadCount: number;
+  lastMessage: ChatMessage | null;
+  otherPersonId: string | null;
+};
+
+export type ChatMessage = {
+  id: string;
+  conversationId: string;
+  senderPersonId: string;
+  senderName: string;
+  body: string;
+  createdAt: string;
+};
+
+export type ConversationDetail = ConversationSummary & {
+  memberPersonIds: string[];
+};

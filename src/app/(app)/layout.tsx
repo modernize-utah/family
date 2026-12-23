@@ -39,7 +39,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
 
   const session = await auth();
   if (!session?.user) {
-    redirect("/sign-in?callbackUrl=/app");
+    redirect("/sign-in?callbackUrl=/workspace");
   }
 
   return (
@@ -47,7 +47,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
       <header className="border-b border-border">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-3 md:px-6">
           <div className="flex items-center justify-between gap-4">
-            <BrandLogo href="/app/families" size={36} />
+            <BrandLogo href="/families" size={36} />
             <div className="flex items-center gap-3">
               <p className="text-sm text-muted-foreground">{session.user.email ?? session.user.name}</p>
               <form action={signOutAction}>

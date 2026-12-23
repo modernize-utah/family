@@ -1,6 +1,7 @@
 import { authenticateApiKey, authenticateRequest } from "@/server/auth/authenticate";
 import type { Actor } from "@/server/auth/actor";
 import { verifyAccessToken, signAccessToken } from "@/server/auth/jwt";
+import { createChatService } from "@/server/chat/chat-service";
 import { createFamilyService } from "@/server/family/family-service";
 import { createNotesService } from "@/server/notes/notes-service";
 import { createProfileService } from "@/server/profile/profile-service";
@@ -81,6 +82,10 @@ export function getProfileService() {
 
 export function getFamilyService() {
   return createFamilyService();
+}
+
+export function getChatService() {
+  return createChatService();
 }
 
 export async function issueSessionToken(actor: Actor) {

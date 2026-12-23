@@ -1,13 +1,16 @@
 import { createId, withScope } from "@/server/db/scoped";
-import { asDateOnly, asIso, asString, asStringOrNull } from "@/server/db/map";
+import { asDateOnly, asIso, asString, asStringOrNull, isUniqueConflict } from "@/server/db/map";
 import { normalizeEmail } from "@/server/family/email";
+import { displayNameFrom } from "@/server/family/person-fields";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
+import { personFullName, slugCandidate, slugFromName } from "@/lib/slug";
 
 function mapProfile(row: Record<string, unknown>): Profile {
   return {
     id: asString(row.id),
     userId: asString(row.userId),
     givenName: asString(row.givenName),
+    middleName: asString(row.middleName),
     familyName: asString(row.familyName),
     preferredName: asString(row.preferredName),
     displayName: asString(row.displayName),
@@ -15,6 +18,7 @@ function mapProfile(row: Record<string, unknown>): Profile {
     birthDate: asDateOnly(row.birthDate),
     sex: asStringOrNull(row.sex),
     phone: asString(row.phone),
+    altEmail: asString(row.altEmail),
     image: asStringOrNull(row.image),
     onboardingCompletedAt: asIso(row.onboardingCompletedAt),
   };
@@ -25,21 +29,17 @@ export function mapPerson(row: Record<string, unknown>): Person {
     id: asString(row.id),
     userId: asStringOrNull(row.userId),
     email: asStringOrNull(row.email),
+    slug: asString(row.slug),
+    altEmail: asString(row.altEmail),
     givenName: asString(row.givenName),
+    middleName: asString(row.middleName),
     familyName: asString(row.familyName),
     displayName: asString(row.displayName),
     birthDate: asDateOnly(row.birthDate),
     sex: asStringOrNull(row.sex),
+    phone: asString(row.phone),
     living: row.living !== false,
   };
-}
-
-function displayNameFrom(input: { preferredName?: string; givenName?: string; familyName?: string; name?: string | null }) {
-  if (input.preferredName?.trim()) {
-    return input.preferredName.trim();
-  }
-  const combined = [input.givenName, input.familyName].filter(Boolean).join(" ").trim();
-  return combined || input.name?.trim() || "";
 }
 
 export async function findProfile(userId: string): Promise<Profile | null> {
@@ -100,23 +100,41 @@ export async function ensurePersonForUser(user: {
       return claimed;
     }
   }
-  return withScope({ type: "user", userId: user.id }, async (db) => {
-    const again = await db.person.findFirst({ where: { userId: user.id } });
-    if (again) {
-      return mapPerson(again);
+  const base = slugFromName(user.name || email?.split("@")[0] || "member", "member");
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 50; attempt += 1) {
+    const slug = slugCandidate(base, attempt);
+    try {
+      return await withScope({ type: "user", userId: user.id }, async (db) => {
+        const again = await db.person.findFirst({ where: { userId: user.id } });
+        if (again) {
+          return mapPerson(again);
+        }
+        const created = await db.person.create({
+          data: {
+            id: createId("person"),
+            userId: user.id,
+            email,
+            slug,
+            displayName: user.name ?? "",
+            createdByUserId: user.id,
+            updatedAt: new Date(),
+          },
+        });
+        await db.user.updateMany({
+          where: { id: user.id },
+          data: { slug },
+        });
+        return mapPerson(created);
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isUniqueConflict(error)) {
+        throw error;
+      }
     }
-    const created = await db.person.create({
-      data: {
-        id: createId("person"),
-        userId: user.id,
-        email,
-        displayName: user.name ?? "",
-        createdByUserId: user.id,
-        updatedAt: new Date(),
-      },
-    });
-    return mapPerson(created);
-  });
+  }
+  throw lastError;
 }
 
 export async function updateProfile(userId: string, input: ProfileInput): Promise<Profile> {
@@ -127,6 +145,7 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
     }
     const next = {
       givenName: input.givenName ?? asString(current.givenName),
+      middleName: input.middleName ?? asString(current.middleName),
       familyName: input.familyName ?? asString(current.familyName),
       preferredName: input.preferredName ?? asString(current.preferredName),
       displayName:
@@ -134,24 +153,47 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
         displayNameFrom({
           preferredName: input.preferredName ?? asString(current.preferredName),
           givenName: input.givenName ?? asString(current.givenName),
+          middleName: input.middleName ?? asString(current.middleName),
           familyName: input.familyName ?? asString(current.familyName),
         }),
       bio: input.bio ?? asString(current.bio),
       birthDate: input.birthDate === undefined ? current.birthDate : input.birthDate ? new Date(input.birthDate) : null,
       sex: input.sex === undefined ? current.sex : input.sex,
       phone: input.phone ?? asString(current.phone),
+      altEmail: input.altEmail ?? asString(current.altEmail),
       image: input.image === undefined ? current.image : input.image,
     };
     await db.profile.updateMany({ where: { userId }, data: next });
+    const person = await db.person.findFirst({ where: { userId } });
+    const nextSlug =
+      input.slug?.trim() ||
+      asString(person?.slug) ||
+      slugFromName(
+        personFullName({
+          givenName: next.givenName,
+          middleName: next.middleName,
+          familyName: next.familyName,
+          displayName: next.displayName,
+        }),
+        "member",
+      );
     await db.person.updateMany({
       where: { userId },
       data: {
         givenName: next.givenName,
+        middleName: next.middleName,
         familyName: next.familyName,
         displayName: next.displayName,
+        slug: nextSlug,
         birthDate: next.birthDate,
         sex: next.sex,
+        phone: next.phone,
+        altEmail: next.altEmail,
       },
+    });
+    await db.user.updateMany({
+      where: { id: userId },
+      data: { slug: nextSlug },
     });
     const updated = await db.profile.findFirst({ where: { userId } });
     return mapProfile(updated ?? current);

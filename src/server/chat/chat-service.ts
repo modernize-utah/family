@@ -1,0 +1,100 @@
+import type { Actor } from "@/server/auth/actor";
+import {
+  createMessageForUser,
+  ensureFamilyConversation,
+  findOrCreateDm,
+  getConversationForUser,
+  listConversationsForUser,
+  listMessagesForUser,
+  markConversationRead,
+  unreadCountForUser,
+} from "@/server/db/chat-records";
+import { getMembershipForUser } from "@/server/db/family-records";
+import { findPersonForUser } from "@/server/db/profile-records";
+import type { ChatMessage, ConversationDetail, ConversationSummary } from "@/server/chat/types";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
+
+function requireUser(actor: Actor): string {
+  if (!actor.userId) {
+    throw new ForbiddenError("A signed-in user is required");
+  }
+  return actor.userId;
+}
+
+export function createChatService() {
+  return {
+    async list(actor: Actor): Promise<ConversationSummary[]> {
+      return listConversationsForUser(requireUser(actor));
+    },
+
+    async unreadCount(actor: Actor): Promise<number> {
+      return unreadCountForUser(requireUser(actor));
+    },
+
+    async get(actor: Actor, conversationId: string): Promise<ConversationDetail> {
+      const conversation = await getConversationForUser(requireUser(actor), conversationId);
+      if (!conversation) {
+        throw new NotFoundError("Conversation not found");
+      }
+      return conversation;
+    },
+
+    async listMessages(actor: Actor, conversationId: string): Promise<ChatMessage[]> {
+      const userId = requireUser(actor);
+      const conversation = await getConversationForUser(userId, conversationId);
+      if (!conversation) {
+        throw new NotFoundError("Conversation not found");
+      }
+      return listMessagesForUser(userId, conversationId);
+    },
+
+    async send(actor: Actor, conversationId: string, body: string): Promise<ChatMessage> {
+      const userId = requireUser(actor);
+      const text = body.trim();
+      if (!text) {
+        throw new ValidationError("Message is required");
+      }
+      if (text.length > 4000) {
+        throw new ValidationError("Message must be 4000 characters or fewer");
+      }
+      const message = await createMessageForUser(userId, conversationId, text);
+      if (!message) {
+        throw new NotFoundError("Conversation not found");
+      }
+      return message;
+    },
+
+    async markRead(actor: Actor, conversationId: string): Promise<void> {
+      const userId = requireUser(actor);
+      const conversation = await getConversationForUser(userId, conversationId);
+      if (!conversation) {
+        throw new NotFoundError("Conversation not found");
+      }
+      await markConversationRead(userId, conversationId);
+    },
+
+    async familyConversation(actor: Actor, familyId: string): Promise<ConversationDetail> {
+      const userId = requireUser(actor);
+      const membership = await getMembershipForUser(userId, familyId);
+      if (!membership) {
+        throw new NotFoundError("Family not found");
+      }
+      const person = await findPersonForUser(userId);
+      if (!person) {
+        throw new NotFoundError("Person not found");
+      }
+      const conversationId = await ensureFamilyConversation(userId, familyId, person.id);
+      return this.get(actor, conversationId);
+    },
+
+    async openDm(actor: Actor, personId: string): Promise<ConversationDetail> {
+      const conversation = await findOrCreateDm(requireUser(actor), personId);
+      if (!conversation) {
+        throw new NotFoundError("That person cannot be messaged");
+      }
+      return conversation;
+    },
+  };
+}
+
+export type ChatService = ReturnType<typeof createChatService>;

@@ -7,29 +7,36 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { GenderSelect } from "@/components/gender-select";
 import { useCompleteOnboarding } from "@/hooks/use-me";
 
 export function OnboardingForm() {
   const router = useRouter();
   const complete = useCompleteOnboarding();
   const [givenName, setGivenName] = useState("");
+  const [middleName, setMiddleName] = useState("");
   const [familyName, setFamilyName] = useState("");
   const [preferredName, setPreferredName] = useState("");
   const [birthDate, setBirthDate] = useState("");
+  const [sex, setSex] = useState("");
   const [phone, setPhone] = useState("");
+  const [altEmail, setAltEmail] = useState("");
   const [bio, setBio] = useState("");
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await complete.mutateAsync({
       givenName,
+      middleName,
       familyName,
       preferredName,
       birthDate: birthDate || null,
+      sex: sex || null,
       phone,
+      altEmail,
       bio,
     });
-    router.push("/app/families");
+    router.push("/families");
   }
 
   return (
@@ -40,10 +47,14 @@ export function OnboardingForm() {
       </CardHeader>
       <CardContent>
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="givenName">Given name</Label>
               <Input id="givenName" value={givenName} onChange={(event) => setGivenName(event.target.value)} required />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="middleName">Middle name</Label>
+              <Input id="middleName" value={middleName} onChange={(event) => setMiddleName(event.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="familyName">Family name</Label>
@@ -56,12 +67,22 @@ export function OnboardingForm() {
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="sex">Gender</Label>
+              <GenderSelect id="sex" value={sex} onChange={setSex} />
+            </div>
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="birthDate">Birth date</Label>
               <Input id="birthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
             </div>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="phone">Phone</Label>
               <Input id="phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="altEmail">Alternate email</Label>
+              <Input id="altEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
             </div>
           </div>
           <div className="flex flex-col gap-1.5">

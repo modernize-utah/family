@@ -23,7 +23,7 @@ export function IdentityForm({ familyId }: { familyId: string }) {
       return;
     }
     await update.mutateAsync({ personId: me.data.person.id, kinship });
-    router.push(`/app/families/${familyId}`);
+    router.push(`/families/${familyId}`);
   }
 
   return (

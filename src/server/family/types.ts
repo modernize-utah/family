@@ -3,6 +3,7 @@ import type { Person } from "@/server/profile/types";
 export type Family = {
   id: string;
   name: string;
+  slug: string;
   description: string;
   createdByUserId: string;
   createdAt: string;

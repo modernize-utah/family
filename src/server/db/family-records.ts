@@ -1,14 +1,16 @@
 import { createId, withScope } from "@/server/db/scoped";
-import { asIso, asString, asStringOrNull } from "@/server/db/map";
+import { asIso, asString, asStringOrNull, isUniqueConflict } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import { normalizeEmail } from "@/server/family/email";
 import type { Family, FamilyInvite, FamilyMember, Relationship } from "@/server/family/types";
 import type { Person } from "@/server/profile/types";
+import { personFullName, slugCandidate, slugFromName } from "@/lib/slug";
 
 function mapFamily(row: Record<string, unknown>): Family {
   return {
     id: asString(row.id),
     name: asString(row.name),
+    slug: asString(row.slug),
     description: asString(row.description),
     createdByUserId: asString(row.createdByUserId),
     createdAt: asIso(row.createdAt) ?? "",
@@ -68,31 +70,54 @@ export async function listFamiliesForUser(userId: string): Promise<Family[]> {
 export async function createFamilyRecord(
   userId: string,
   personId: string,
-  input: { name: string; description: string },
+  input: { name: string; description: string; slug?: string },
 ): Promise<Family> {
   const familyId = createId("family");
-  return withScope({ type: "family", familyId, userId }, async (db) => {
-    const family = await db.family.create({
-      data: {
-        id: familyId,
-        name: input.name,
-        description: input.description,
-        createdByUserId: userId,
-        updatedAt: new Date(),
-      },
+  const base = slugFromName(input.slug || input.name, "family");
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 50; attempt += 1) {
+    const slug = slugCandidate(base, attempt);
+    try {
+      return await withScope({ type: "family", familyId, userId }, async (db) => {
+        const family = await db.family.create({
+          data: {
+            id: familyId,
+            name: input.name,
+            slug,
+            description: input.description,
+            createdByUserId: userId,
+            updatedAt: new Date(),
+          },
+        });
+        await db.familyMembership.create({
+          data: {
+            id: createId("fmem"),
+            familyId,
+            personId,
+            kinship: "other",
+            accessRole: "owner",
+            invitedByUserId: userId,
+            updatedAt: new Date(),
+          },
+        });
+        return mapFamily(family);
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isUniqueConflict(error) || input.slug) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
+}
+
+export async function findFamilyForUser(userId: string, idOrSlug: string): Promise<Family | null> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const family = await db.family.findFirst({
+      where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
     });
-    await db.familyMembership.create({
-      data: {
-        id: createId("fmem"),
-        familyId,
-        personId,
-        kinship: "other",
-        accessRole: "owner",
-        invitedByUserId: userId,
-        updatedAt: new Date(),
-      },
-    });
-    return mapFamily(family);
+    return family ? mapFamily(family) : null;
   });
 }
 
@@ -106,13 +131,14 @@ export async function getFamilyForUser(userId: string, familyId: string): Promis
 export async function updateFamilyRecord(
   userId: string,
   familyId: string,
-  input: { name?: string; description?: string },
+  input: { name?: string; slug?: string; description?: string },
 ): Promise<Family | null> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
     await db.family.updateMany({
       where: { id: familyId },
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.slug !== undefined ? { slug: input.slug } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
       },
     });
@@ -123,6 +149,13 @@ export async function updateFamilyRecord(
 
 export async function deleteFamilyRecord(userId: string, familyId: string): Promise<void> {
   await withScope({ type: "family", familyId, userId }, async (db) => {
+    const conversations = await db.conversation.findMany({ where: { familyId } });
+    for (const conversation of conversations) {
+      const conversationId = asString(conversation.id);
+      await db.message.deleteMany({ where: { conversationId } });
+      await db.conversationMember.deleteMany({ where: { conversationId } });
+    }
+    await db.conversation.deleteMany({ where: { familyId } });
     await db.relationship.deleteMany({ where: { familyId } });
     await db.familyInvite.deleteMany({ where: { familyId } });
     await db.familyMembership.deleteMany({ where: { familyId } });
@@ -147,6 +180,17 @@ export async function getMembershipForUser(userId: string, familyId: string): Pr
     }
     return getMembership(userId, familyId, asString(person.id));
   });
+}
+
+export async function getMembershipByIdOrSlug(
+  userId: string,
+  familyId: string,
+  personIdOrSlug: string,
+): Promise<FamilyMember | null> {
+  const members = await listFamilyMembers(userId, familyId);
+  return (
+    members.find((member) => member.personId === personIdOrSlug || member.person.slug === personIdOrSlug) ?? null
+  );
 }
 
 export async function listFamilyMembers(userId: string, familyId: string): Promise<FamilyMember[]> {
@@ -182,27 +226,95 @@ export async function createPersonRecord(
   familyId: string,
   input: {
     givenName: string;
+    middleName?: string;
     familyName: string;
+    slug?: string;
     email?: string | null;
+    altEmail?: string | null;
+    phone?: string | null;
     birthDate?: string | null;
     sex?: string | null;
   },
 ): Promise<Person> {
+  const middleName = input.middleName ?? "";
+  const displayName = [input.givenName, middleName, input.familyName].filter(Boolean).join(" ").trim();
+  const base = slugFromName(input.slug || personFullName({ ...input, middleName, displayName }), "member");
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 50; attempt += 1) {
+    const slug = slugCandidate(base, attempt);
+    try {
+      return await withScope({ type: "family", familyId, userId }, async (db) => {
+        const created = await db.person.create({
+          data: {
+            id: createId("person"),
+            email: normalizeEmail(input.email),
+            slug,
+            altEmail: input.altEmail ?? "",
+            givenName: input.givenName,
+            middleName,
+            familyName: input.familyName,
+            displayName,
+            birthDate: input.birthDate ? new Date(input.birthDate) : null,
+            sex: input.sex ?? null,
+            phone: input.phone ?? "",
+            createdByUserId: userId,
+            updatedAt: new Date(),
+          },
+        });
+        return mapPerson(created);
+      });
+    } catch (error) {
+      lastError = error;
+      if (!isUniqueConflict(error) || input.slug) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
+}
+
+export async function updatePersonDetailsRecord(
+  userId: string,
+  familyId: string,
+  personId: string,
+  input: {
+    givenName?: string;
+    middleName?: string;
+    familyName?: string;
+    slug?: string;
+    altEmail?: string;
+    phone?: string;
+    birthDate?: string | null;
+    sex?: string | null;
+    displayName?: string;
+  },
+): Promise<Person | null> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
-    const created = await db.person.create({
+    const current = await db.person.findFirst({ where: { id: personId } });
+    if (!current) {
+      return null;
+    }
+    const givenName = input.givenName ?? asString(current.givenName);
+    const middleName = input.middleName ?? asString(current.middleName);
+    const familyName = input.familyName ?? asString(current.familyName);
+    await db.person.updateMany({
+      where: { id: personId },
       data: {
-        id: createId("person"),
-        email: normalizeEmail(input.email),
-        givenName: input.givenName,
-        familyName: input.familyName,
-        displayName: [input.givenName, input.familyName].filter(Boolean).join(" ").trim(),
-        birthDate: input.birthDate ? new Date(input.birthDate) : null,
-        sex: input.sex ?? null,
-        createdByUserId: userId,
-        updatedAt: new Date(),
+        givenName,
+        middleName,
+        familyName,
+        displayName:
+          input.displayName ??
+          [givenName, middleName, familyName].filter(Boolean).join(" ").trim(),
+        ...(input.slug !== undefined ? { slug: input.slug } : {}),
+        ...(input.altEmail !== undefined ? { altEmail: input.altEmail } : {}),
+        ...(input.phone !== undefined ? { phone: input.phone } : {}),
+        ...(input.birthDate !== undefined ? { birthDate: input.birthDate ? new Date(input.birthDate) : null } : {}),
+        ...(input.sex !== undefined ? { sex: input.sex } : {}),
       },
     });
-    return mapPerson(created);
+    const updated = await db.person.findFirst({ where: { id: personId } });
+    return updated ? mapPerson(updated) : null;
   });
 }
 
@@ -245,6 +357,7 @@ export async function updateMembershipRecord(
 
 export async function removeMembershipRecord(userId: string, familyId: string, personId: string): Promise<void> {
   await withScope({ type: "family", familyId, userId }, async (db) => {
+    await db.conversationMember.deleteMany({ where: { familyId, personId } });
     await db.familyMembership.deleteMany({ where: { familyId, personId } });
     await db.familyInvite.updateMany({
       where: { familyId, personId, status: "pending" },

@@ -11,10 +11,10 @@ import {
 
 describe("sign-in return path", () => {
   it("keeps a local path and drops anything else", () => {
-    expect(signInRedirectPath("/app/notes")).toBe("/app/notes");
-    expect(signInRedirectPath("https://mu-auth.org")).toBe("/app");
-    expect(signInRedirectPath("//mu-auth.org")).toBe("/app");
-    expect(signInRedirectPath(undefined)).toBe("/app");
+    expect(signInRedirectPath("/families")).toBe("/families");
+    expect(signInRedirectPath("https://mu-auth.org")).toBe("/workspace");
+    expect(signInRedirectPath("//mu-auth.org")).toBe("/workspace");
+    expect(signInRedirectPath(undefined)).toBe("/workspace");
   });
 });
 

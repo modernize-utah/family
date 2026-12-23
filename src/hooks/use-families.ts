@@ -111,10 +111,15 @@ export function useAddMember(familyId: string) {
   return useMutation({
     mutationFn: (input: {
       givenName: string;
+      middleName?: string;
       familyName: string;
       email?: string;
+      altEmail?: string;
+      phone?: string;
       kinship: string;
       accessRole?: string;
+      birthDate?: string;
+      sex?: string;
     }) =>
       api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members`, {
         method: "POST",
@@ -127,10 +132,31 @@ export function useAddMember(familyId: string) {
 export function useUpdateMember(familyId: string) {
   const invalidate = useInvalidateFamily(familyId);
   return useMutation({
-    mutationFn: (input: { personId: string; kinship?: string; accessRole?: string }) =>
+    mutationFn: (input: {
+      personId: string;
+      kinship?: string;
+      accessRole?: string;
+      givenName?: string;
+      middleName?: string;
+      familyName?: string;
+      altEmail?: string;
+      phone?: string;
+      birthDate?: string | null;
+      sex?: string | null;
+    }) =>
       api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members/${input.personId}`, {
         method: "PATCH",
-        body: JSON.stringify({ kinship: input.kinship, accessRole: input.accessRole }),
+        body: JSON.stringify({
+          kinship: input.kinship,
+          accessRole: input.accessRole,
+          givenName: input.givenName,
+          middleName: input.middleName,
+          familyName: input.familyName,
+          altEmail: input.altEmail,
+          phone: input.phone,
+          birthDate: input.birthDate,
+          sex: input.sex,
+        }),
       }),
     onSuccess: invalidate,
   });

@@ -11,12 +11,12 @@ export function OnboardingGateClient({ children }: { children: React.ReactNode }
   const needsOnboarding = Boolean(me.data && !me.data.onboardingComplete);
 
   useEffect(() => {
-    if (needsOnboarding && pathname !== "/app/onboarding") {
-      router.replace("/app/onboarding");
+    if (needsOnboarding && pathname !== "/onboarding") {
+      router.replace("/onboarding");
     }
   }, [needsOnboarding, pathname, router]);
 
-  if (needsOnboarding && pathname !== "/app/onboarding") {
+  if (needsOnboarding && pathname !== "/onboarding") {
     return <p className="text-sm text-muted-foreground">Finish your profile to continue.</p>;
   }
   return children;
