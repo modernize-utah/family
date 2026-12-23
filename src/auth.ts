@@ -1,0 +1,47 @@
+import { PrismaAdapter } from "@auth/prisma-adapter";
+import NextAuth, { type Session } from "next-auth";
+import type { Provider } from "next-auth/providers";
+import { muAuth, muAuthConfigured } from "@/server/auth/mu-auth";
+import { ensurePersonalTenant } from "@/server/db/records";
+import { getPrisma, hasDatabase } from "@/server/db/client";
+
+export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+  const providers: Provider[] = [];
+  if (muAuthConfigured()) {
+    providers.push(muAuth());
+  }
+  const base = {
+    secret: process.env.AUTH_SECRET,
+    trustHost: true,
+    useSecureCookies: process.env.NODE_ENV === "production",
+    session: { strategy: "database" as const },
+    pages: {
+      signIn: "/sign-in",
+    },
+    providers,
+    callbacks: {
+      session({ session, user }: { session: Session; user: { id: string } }) {
+        session.user.id = user.id;
+        return session;
+      },
+      authorized() {
+        return true;
+      },
+    },
+  };
+  if (!hasDatabase()) {
+    return base;
+  }
+  return {
+    ...base,
+    adapter: PrismaAdapter(getPrisma() as never),
+    events: {
+      async signIn({ user }: { user: { id?: string; name?: string | null; email?: string | null } }) {
+        if (!user.id) {
+          return;
+        }
+        await ensurePersonalTenant({ id: user.id, name: user.name, email: user.email });
+      },
+    },
+  };
+});
