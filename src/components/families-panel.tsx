@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useFamilies } from "@/hooks/use-families";
+import { familyPath } from "@/lib/slug";
 
 export function FamiliesPanel() {
   const families = useFamilies();
@@ -34,7 +35,7 @@ export function FamiliesPanel() {
           <Card key={family.id}>
             <CardHeader>
               <CardTitle>
-                <Link href={`/families/${family.id}`} className="hover:underline">
+                <Link href={familyPath(family)} className="hover:underline">
                   {family.name}
                 </Link>
               </CardTitle>
@@ -42,7 +43,7 @@ export function FamiliesPanel() {
             </CardHeader>
             <CardContent>
               <Button asChild variant="outline" size="sm">
-                <Link href={`/families/${family.id}`}>Open</Link>
+                <Link href={familyPath(family)}>Open</Link>
               </Button>
             </CardContent>
           </Card>

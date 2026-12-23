@@ -7,7 +7,9 @@ import {
   addMembershipRecord,
   createInviteRecord,
   createPersonRecord,
+  findFamilyForUser,
   getMembership,
+  getMembershipByIdOrSlug,
   getMembershipForUser,
   listAllParentChild,
   listFamilyMembers,
@@ -25,9 +27,11 @@ jest.mock("../db/family-records", () => ({
   createInviteRecord: jest.fn(),
   createPersonRecord: jest.fn(),
   deleteFamilyRecord: jest.fn(),
+  findFamilyForUser: jest.fn(),
   findPersonById: jest.fn(),
   getFamilyForUser: jest.fn(),
   getMembership: jest.fn(),
+  getMembershipByIdOrSlug: jest.fn(),
   getMembershipForUser: jest.fn(),
   listAllParentChild: jest.fn(async () => []),
   listFamiliesForPerson: jest.fn(async () => []),
@@ -63,6 +67,7 @@ function person(overrides: Partial<Person> = {}): Person {
     id: "person_1",
     userId: "user_1",
     email: "ada@example.com",
+    slug: "ada-lovelace",
     givenName: "Ada",
     middleName: "",
     familyName: "Lovelace",
@@ -95,6 +100,18 @@ describe("family service", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(getMembershipForUser).mockResolvedValue(member());
+    jest.mocked(findFamilyForUser).mockResolvedValue({
+      id: "family_1",
+      name: "Lovelace",
+      slug: "lovelace",
+      description: "",
+      createdByUserId: "user_1",
+      createdAt: "",
+      updatedAt: "",
+    });
+    jest.mocked(getMembershipByIdOrSlug).mockImplementation(async (_userId, _familyId, personId) =>
+      jest.mocked(getMembership)(_userId, _familyId, personId),
+    );
     jest.mocked(listFamilyMembers).mockResolvedValue([member()]);
     jest.mocked(listAllParentChild).mockResolvedValue([]);
     jest.mocked(addClaimedMemberToFamilyConversation).mockResolvedValue(undefined);

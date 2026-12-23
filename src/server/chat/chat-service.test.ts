@@ -21,6 +21,7 @@ jest.mock("../db/chat-records", () => ({
 }));
 
 jest.mock("../db/family-records", () => ({
+  findFamilyForUser: jest.fn(),
   getMembershipForUser: jest.fn(),
 }));
 

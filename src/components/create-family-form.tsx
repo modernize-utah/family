@@ -8,17 +8,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateFamily } from "@/hooks/use-families";
+import { familyPath, slugFromName } from "@/lib/slug";
 
 export function CreateFamilyForm() {
   const router = useRouter();
   const create = useCreateFamily();
   const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
   const [description, setDescription] = useState("");
+  const previewSlug = slugTouched ? slug : slugFromName(name, "");
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = await create.mutateAsync({ name, description });
-    router.push(`/families/${result.family.id}/identity`);
+    const result = await create.mutateAsync({ name, description, slug: previewSlug || undefined });
+    router.push(`${familyPath(result.family)}/identity`);
   }
 
   return (
@@ -32,6 +36,17 @@ export function CreateFamilyForm() {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="name">Name</Label>
             <Input id="name" value={name} onChange={(event) => setName(event.target.value)} required />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="slug">Slug</Label>
+            <Input
+              id="slug"
+              value={previewSlug}
+              onChange={(event) => {
+                setSlugTouched(true);
+                setSlug(event.target.value);
+              }}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="description">Description</Label>

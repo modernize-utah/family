@@ -11,7 +11,8 @@ import { countFamiliesForUser } from "@/server/db/family-records";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
 import { normalizeAltEmail, normalizeGender } from "@/server/family/person-fields";
 import { isSlug, toKebabCase } from "@/lib/slug";
-import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/server/tenancy/errors";
+import { isUniqueConflict } from "@/server/db/map";
 
 function requireUser(actor: Actor): string {
   if (!actor.userId) {
@@ -96,7 +97,14 @@ export function createProfileService() {
       await ensureProfile({ id: userId });
       const next = normalizeProfileInput(input);
       assertSlug(next.slug);
-      return updateProfile(userId, next);
+      try {
+        return await updateProfile(userId, next);
+      } catch (error) {
+        if (isUniqueConflict(error)) {
+          throw new ConflictError("That slug is already in use");
+        }
+        throw error;
+      }
     },
 
     async complete(actor: Actor, input: ProfileInput): Promise<Profile> {

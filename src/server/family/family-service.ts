@@ -35,16 +35,48 @@ import {
 import { canEditFamily, isAccessRole, isKinship } from "@/server/family/constants";
 import { normalizeEmail } from "@/server/family/email";
 import { displayNameFrom, normalizePersonDetails } from "@/server/family/person-fields";
+import {
+  isSlug,
+  personFullName,
+  RESERVED_FAMILY_SLUGS,
+  RESERVED_MEMBER_SLUGS,
+  slugFromName,
+} from "@/lib/slug";
 import { assertNoCycle, edgesForMemberships } from "@/server/family/relationships";
 import type { Family, FamilyInvite, FamilyMember, FamilyTreeNode, Relationship } from "@/server/family/types";
 import type { Person, PersonDetailsPatch } from "@/server/profile/types";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
+import { isUniqueConflict } from "@/server/db/map";
 
 function requireUser(actor: Actor): string {
   if (!actor.userId) {
     throw new ForbiddenError("A signed-in user is required");
   }
   return actor.userId;
+}
+
+function normalizeFamilySlug(value: string | undefined, fallback: string): string {
+  const slug = slugFromName(value || fallback, "family");
+  if (!isSlug(slug) || RESERVED_FAMILY_SLUGS.has(slug)) {
+    throw new ValidationError("Family slug must be kebab-case");
+  }
+  return slug;
+}
+
+function normalizeMemberSlug(value: string | undefined, fallback: string): string {
+  const slug = slugFromName(value || fallback, "member");
+  if (!isSlug(slug) || RESERVED_MEMBER_SLUGS.has(slug)) {
+    throw new ValidationError("Member slug must be kebab-case");
+  }
+  return slug;
+}
+
+async function resolveFamily(userId: string, idOrSlug: string): Promise<Family> {
+  const family = (await findFamilyForUser(userId, idOrSlug)) ?? (await getFamilyForUser(userId, idOrSlug));
+  if (!family) {
+    throw new NotFoundError("Family not found");
+  }
+  return family;
 }
 
 async function requireMember(userId: string, familyId: string): Promise<FamilyMember> {
@@ -96,7 +128,7 @@ export function createFamilyService() {
       return listFamiliesForUser(requireUser(actor));
     },
 
-    async create(actor: Actor, input: { name: string; description?: string }): Promise<Family> {
+    async create(actor: Actor, input: { name: string; description?: string; slug?: string }): Promise<Family> {
       const userId = requireUser(actor);
       const name = input.name.trim();
       const description = (input.description ?? "").trim();
@@ -106,51 +138,73 @@ export function createFamilyService() {
       if (description.length > 2000) {
         throw new ValidationError("Description must be 2000 characters or fewer");
       }
+      const slug = input.slug ? normalizeFamilySlug(input.slug, name) : undefined;
       const person = (await findPersonForUser(userId)) ?? (await ensurePersonForUser({ id: userId }));
-      const family = await createFamilyRecord(userId, person.id, { name, description });
-      await ensureFamilyConversation(userId, family.id, person.id);
-      return family;
+      try {
+        const family = await createFamilyRecord(userId, person.id, { name, description, slug });
+        await ensureFamilyConversation(userId, family.id, person.id);
+        return family;
+      } catch (error) {
+        if (isUniqueConflict(error)) {
+          throw new ConflictError("That family slug is already in use");
+        }
+        throw error;
+      }
     },
 
     async get(actor: Actor, familyId: string): Promise<Family> {
       const userId = requireUser(actor);
-      await requireMember(userId, familyId);
-      const family = await getFamilyForUser(userId, familyId);
-      if (!family) {
-        throw new NotFoundError("Family not found");
-      }
+      const family = await resolveFamily(userId, familyId);
+      await requireMember(userId, family.id);
       return family;
     },
 
-    async update(actor: Actor, familyId: string, input: { name?: string; description?: string }): Promise<Family> {
+    async update(
+      actor: Actor,
+      familyId: string,
+      input: { name?: string; description?: string; slug?: string },
+    ): Promise<Family> {
       const userId = requireUser(actor);
-      await requireEditor(userId, familyId);
-      const family = await updateFamilyRecord(userId, familyId, {
-        name: input.name?.trim(),
-        description: input.description?.trim(),
-      });
-      if (!family) {
-        throw new NotFoundError("Family not found");
+      const current = await resolveFamily(userId, familyId);
+      await requireEditor(userId, current.id);
+      const slug = input.slug !== undefined ? normalizeFamilySlug(input.slug, input.name || current.name) : undefined;
+      try {
+        const family = await updateFamilyRecord(userId, current.id, {
+          name: input.name?.trim(),
+          description: input.description?.trim(),
+          slug,
+        });
+        if (!family) {
+          throw new NotFoundError("Family not found");
+        }
+        return family;
+      } catch (error) {
+        if (isUniqueConflict(error)) {
+          throw new ConflictError("That family slug is already in use");
+        }
+        throw error;
       }
-      return family;
     },
 
     async remove(actor: Actor, familyId: string): Promise<void> {
       const userId = requireUser(actor);
-      await requireOwner(userId, familyId);
-      await deleteFamilyRecord(userId, familyId);
+      const family = await resolveFamily(userId, familyId);
+      await requireOwner(userId, family.id);
+      await deleteFamilyRecord(userId, family.id);
     },
 
     async listMembers(actor: Actor, familyId: string): Promise<FamilyMember[]> {
       const userId = requireUser(actor);
-      await requireMember(userId, familyId);
-      return listFamilyMembers(userId, familyId);
+      const family = await resolveFamily(userId, familyId);
+      await requireMember(userId, family.id);
+      return listFamilyMembers(userId, family.id);
     },
 
     async getMember(actor: Actor, familyId: string, personId: string): Promise<FamilyMember> {
       const userId = requireUser(actor);
-      await requireMember(userId, familyId);
-      const member = await getMembership(userId, familyId, personId);
+      const family = await resolveFamily(userId, familyId);
+      await requireMember(userId, family.id);
+      const member = await getMembershipByIdOrSlug(userId, family.id, personId);
       if (!member) {
         throw new NotFoundError("Member not found");
       }
@@ -171,9 +225,12 @@ export function createFamilyService() {
         accessRole?: string;
         birthDate?: string | null;
         sex?: string | null;
+        slug?: string;
       },
     ): Promise<FamilyMember> {
       const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      familyId = family.id;
       await requireEditor(userId, familyId);
       const details = normalizePersonDetails(input, { requireGivenName: true });
       const givenName = details.givenName ?? "";
@@ -202,16 +259,43 @@ export function createFamilyService() {
         }
       }
       if (!person) {
-        person = await createPersonRecord(userId, familyId, {
-          givenName,
-          middleName,
-          familyName,
-          email,
-          altEmail: details.altEmail,
-          phone: details.phone,
-          birthDate: details.birthDate,
-          sex: details.sex,
+        try {
+          person = await createPersonRecord(userId, familyId, {
+            givenName,
+            middleName,
+            familyName,
+            slug: input.slug ? normalizeMemberSlug(input.slug, personFullName({ givenName, middleName, familyName })) : undefined,
+            email,
+            altEmail: details.altEmail,
+            phone: details.phone,
+            birthDate: details.birthDate,
+            sex: details.sex,
+          });
+        } catch (error) {
+          if (isUniqueConflict(error)) {
+            throw new ConflictError("That member slug is already in use");
+          }
+          throw error;
+        }
+      }
+      if (person && !person.slug) {
+        await updatePersonDetailsRecord(userId, familyId, person.id, {
+          slug: normalizeMemberSlug(input.slug, personFullName(person)),
         });
+        person = (await findPersonById(userId, person.id, familyId)) ?? person;
+      } else if (person && input.slug) {
+        const slug = normalizeMemberSlug(input.slug, personFullName(person));
+        if (slug !== person.slug) {
+          try {
+            await updatePersonDetailsRecord(userId, familyId, person.id, { slug });
+            person = (await findPersonById(userId, person.id, familyId)) ?? person;
+          } catch (error) {
+            if (isUniqueConflict(error)) {
+              throw new ConflictError("That member slug is already in use");
+            }
+            throw error;
+          }
+        }
       }
 
       const existing = await getMembership(userId, familyId, person.id);
@@ -245,11 +329,14 @@ export function createFamilyService() {
       input: { kinship?: string; accessRole?: string } & PersonDetailsPatch,
     ): Promise<FamilyMember> {
       const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      familyId = family.id;
       const actorMembership = await requireMember(userId, familyId);
-      const target = await getMembership(userId, familyId, personId);
+      const target = await getMembershipByIdOrSlug(userId, familyId, personId);
       if (!target) {
         throw new NotFoundError("Member not found");
       }
+      personId = target.personId;
       const editingSelf = actorMembership.personId === personId;
       if (!editingSelf && !canEditFamily(actorMembership.accessRole)) {
         throw new ForbiddenError("You cannot change this member");
@@ -268,6 +355,7 @@ export function createFamilyService() {
         input.phone !== undefined ||
         input.birthDate !== undefined ||
         input.sex !== undefined;
+      const wantsSlug = input.slug !== undefined;
       if (wantsDetails) {
         if (target.person.userId) {
           throw new ForbiddenError("Claimed members update their own profile");
@@ -289,6 +377,28 @@ export function createFamilyService() {
             familyName: details.familyName ?? target.person.familyName,
           }),
         });
+      }
+      if (wantsSlug) {
+        if (!editingSelf && !canEditFamily(actorMembership.accessRole)) {
+          throw new ForbiddenError("You cannot change this member");
+        }
+        const slug = normalizeMemberSlug(
+          input.slug,
+          personFullName({
+            givenName: details.givenName ?? target.person.givenName,
+            middleName: details.middleName ?? target.person.middleName,
+            familyName: details.familyName ?? target.person.familyName,
+            displayName: target.person.displayName,
+          }),
+        );
+        try {
+          await updatePersonDetailsRecord(userId, familyId, personId, { slug });
+        } catch (error) {
+          if (isUniqueConflict(error)) {
+            throw new ConflictError("That member slug is already in use");
+          }
+          throw error;
+        }
       }
       if (input.accessRole !== undefined) {
         if (actorMembership.accessRole !== "owner") {
@@ -318,11 +428,14 @@ export function createFamilyService() {
 
     async removeMember(actor: Actor, familyId: string, personId: string): Promise<void> {
       const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      familyId = family.id;
       await requireEditor(userId, familyId);
-      const target = await getMembership(userId, familyId, personId);
+      const target = await getMembershipByIdOrSlug(userId, familyId, personId);
       if (!target) {
         throw new NotFoundError("Member not found");
       }
+      personId = target.personId;
       if (target.accessRole === "owner") {
         const owners = (await listFamilyMembers(userId, familyId)).filter((member) => member.accessRole === "owner");
         if (owners.length < 2) {
@@ -334,14 +447,16 @@ export function createFamilyService() {
 
     async listInvites(actor: Actor, familyId: string): Promise<FamilyInvite[]> {
       const userId = requireUser(actor);
-      await requireEditor(userId, familyId);
-      return listInvites(userId, familyId);
+      const family = await resolveFamily(userId, familyId);
+      await requireEditor(userId, family.id);
+      return listInvites(userId, family.id);
     },
 
     async revokeInvite(actor: Actor, familyId: string, inviteId: string): Promise<void> {
       const userId = requireUser(actor);
-      await requireEditor(userId, familyId);
-      const revoked = await revokeInvite(userId, familyId, inviteId);
+      const family = await resolveFamily(userId, familyId);
+      await requireEditor(userId, family.id);
+      const revoked = await revokeInvite(userId, family.id, inviteId);
       if (!revoked) {
         throw new NotFoundError("Invite not found");
       }
@@ -349,11 +464,9 @@ export function createFamilyService() {
 
     async tree(actor: Actor, familyId: string, depth = 1): Promise<FamilyTreeNode> {
       const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      familyId = family.id;
       await requireMember(userId, familyId);
-      const family = await getFamilyForUser(userId, familyId);
-      if (!family) {
-        throw new NotFoundError("Family not found");
-      }
       const members = await listFamilyMembers(userId, familyId);
       const linked = new Map<string, Family>();
       const hops = Math.min(Math.max(depth, 1), 3);
@@ -411,8 +524,9 @@ export function createFamilyService() {
 
     async familyRelationships(actor: Actor, familyId: string): Promise<Relationship[]> {
       const userId = requireUser(actor);
-      await requireMember(userId, familyId);
-      return listRelationshipsForFamily(userId, familyId);
+      const family = await resolveFamily(userId, familyId);
+      await requireMember(userId, family.id);
+      return listRelationshipsForFamily(userId, family.id);
     },
   };
 }

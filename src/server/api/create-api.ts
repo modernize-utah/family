@@ -31,17 +31,20 @@ const profileInput = z.object({
   sex: z.string().nullable().optional(),
   phone: z.string().optional(),
   altEmail: z.string().optional(),
+  slug: z.string().optional(),
   image: z.string().nullable().optional(),
 });
 
 const familyInput = z.object({
   name: z.string(),
   description: z.string().optional(),
+  slug: z.string().optional(),
 });
 
 const familyPatch = z.object({
   name: z.string().optional(),
   description: z.string().optional(),
+  slug: z.string().optional(),
 });
 
 const memberInput = z.object({
@@ -55,6 +58,7 @@ const memberInput = z.object({
   accessRole: z.string().optional(),
   birthDate: z.string().nullable().optional(),
   sex: z.string().nullable().optional(),
+  slug: z.string().optional(),
 });
 
 const memberPatch = z.object({
@@ -63,6 +67,7 @@ const memberPatch = z.object({
   givenName: z.string().optional(),
   middleName: z.string().optional(),
   familyName: z.string().optional(),
+  slug: z.string().optional(),
   altEmail: z.string().nullable().optional(),
   phone: z.string().nullable().optional(),
   birthDate: z.string().nullable().optional(),

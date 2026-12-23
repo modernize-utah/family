@@ -166,7 +166,7 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
     await db.profile.updateMany({ where: { userId }, data: next });
     const person = await db.person.findFirst({ where: { userId } });
     const nextSlug =
-      input.slug?.trim() ||
+      (input.slug ? slugFromName(input.slug, "member") : "") ||
       asString(person?.slug) ||
       slugFromName(
         personFullName({

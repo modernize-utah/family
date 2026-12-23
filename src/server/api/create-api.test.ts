@@ -84,6 +84,7 @@ describe("family API", () => {
   const family = {
     id: "family_1",
     name: "Lovelace",
+    slug: "lovelace",
     description: "",
     createdByUserId: "user_1",
     createdAt: "2026-12-23T00:00:00.000Z",

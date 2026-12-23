@@ -7,10 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { GenderSelect } from "@/components/gender-select";
-import { useProfile, useUpdateProfile } from "@/hooks/use-me";
+import { useMe, useProfile, useUpdateProfile } from "@/hooks/use-me";
 import type { Profile } from "@/server/profile/types";
 
-function ProfileFields({ profile }: { profile: Profile }) {
+function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
   const update = useUpdateProfile();
   const [givenName, setGivenName] = useState(profile.givenName);
   const [middleName, setMiddleName] = useState(profile.middleName);
@@ -21,6 +21,7 @@ function ProfileFields({ profile }: { profile: Profile }) {
   const [phone, setPhone] = useState(profile.phone);
   const [altEmail, setAltEmail] = useState(profile.altEmail);
   const [bio, setBio] = useState(profile.bio);
+  const [personSlug, setPersonSlug] = useState(slug);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,6 +35,7 @@ function ProfileFields({ profile }: { profile: Profile }) {
       phone,
       altEmail,
       bio,
+      slug: personSlug,
     });
   }
 
@@ -62,6 +64,10 @@ function ProfileFields({ profile }: { profile: Profile }) {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="preferredName">Preferred name</Label>
             <Input id="preferredName" value={preferredName} onChange={(event) => setPreferredName(event.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="personSlug">Slug</Label>
+            <Input id="personSlug" value={personSlug} onChange={(event) => setPersonSlug(event.target.value)} />
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -100,13 +106,14 @@ function ProfileFields({ profile }: { profile: Profile }) {
 
 export function ProfileForm() {
   const profile = useProfile();
+  const me = useMe();
 
-  if (profile.isLoading) {
+  if (profile.isLoading || me.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading profile…</p>;
   }
   if (profile.isError || !profile.data) {
     return <p className="text-sm text-destructive">Profile could not be loaded.</p>;
   }
 
-  return <ProfileFields key={profile.data.id} profile={profile.data} />;
+  return <ProfileFields key={profile.data.id} profile={profile.data} slug={me.data?.person.slug ?? ""} />;
 }

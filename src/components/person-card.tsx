@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
+import { familyPath } from "@/lib/slug";
 import { useMe } from "@/hooks/use-me";
 
 function detail(label: string, value: string | null | undefined) {
@@ -82,7 +83,7 @@ export function PersonCard({ personId }: { personId: string }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {families.map((family) => (
-            <Link key={family.id} href={`/families/${family.id}`} className="hover:underline">
+            <Link key={family.id} href={familyPath(family)} className="hover:underline">
               {family.name}
             </Link>
           ))}

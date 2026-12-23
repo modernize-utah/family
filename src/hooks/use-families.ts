@@ -85,7 +85,7 @@ function useInvalidateFamily(familyId?: string) {
 export function useCreateFamily() {
   const invalidate = useInvalidateFamily();
   return useMutation({
-    mutationFn: (input: { name: string; description: string }) =>
+    mutationFn: (input: { name: string; description: string; slug?: string }) =>
       api<{ family: Family }>("/api/v1/families", {
         method: "POST",
         body: JSON.stringify(input),
@@ -97,7 +97,7 @@ export function useCreateFamily() {
 export function useUpdateFamily(familyId: string) {
   const invalidate = useInvalidateFamily(familyId);
   return useMutation({
-    mutationFn: (input: { name?: string; description?: string }) =>
+    mutationFn: (input: { name?: string; description?: string; slug?: string }) =>
       api<{ family: Family }>(`/api/v1/families/${familyId}`, {
         method: "PATCH",
         body: JSON.stringify(input),
@@ -120,6 +120,7 @@ export function useAddMember(familyId: string) {
       accessRole?: string;
       birthDate?: string;
       sex?: string;
+      slug?: string;
     }) =>
       api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members`, {
         method: "POST",
@@ -143,6 +144,7 @@ export function useUpdateMember(familyId: string) {
       phone?: string;
       birthDate?: string | null;
       sex?: string | null;
+      slug?: string;
     }) =>
       api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members/${input.personId}`, {
         method: "PATCH",
@@ -156,6 +158,7 @@ export function useUpdateMember(familyId: string) {
           phone: input.phone,
           birthDate: input.birthDate,
           sex: input.sex,
+          slug: input.slug,
         }),
       }),
     onSuccess: invalidate,

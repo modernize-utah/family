@@ -1,83 +1,60 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
 import { ACCESS_ROLES, KINSHIPS } from "@/server/family/constants";
-import { useAddMember, useFamilyMembers, useRemoveMember, useUpdateMember } from "@/hooks/use-families";
+import { useAddMember, useFamily, useFamilyMembers, useRemoveMember, useUpdateMember } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
+import { familyPath, memberPath, personFullName, slugFromName } from "@/lib/slug";
 import type { FamilyMember } from "@/server/family/types";
 
-function MemberDetailsEditor({
-  member,
-  onSave,
-  pending,
-}: {
-  member: FamilyMember;
-  onSave: (input: {
-    givenName: string;
-    middleName: string;
-    familyName: string;
-    altEmail: string;
-    phone: string;
-    birthDate: string | null;
-    sex: string | null;
-  }) => Promise<unknown>;
-  pending: boolean;
-}) {
-  const [givenName, setGivenName] = useState(member.person.givenName);
-  const [middleName, setMiddleName] = useState(member.person.middleName);
-  const [familyName, setFamilyName] = useState(member.person.familyName);
-  const [altEmail, setAltEmail] = useState(member.person.altEmail);
-  const [phone, setPhone] = useState(member.person.phone);
-  const [birthDate, setBirthDate] = useState(member.person.birthDate ?? "");
-  const [sex, setSex] = useState(member.person.sex ?? "");
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await onSave({
-      givenName,
-      middleName,
-      familyName,
-      altEmail,
-      phone,
-      birthDate: birthDate || null,
-      sex: sex || null,
-    });
-  }
-
-  return (
-    <form className="grid gap-2 md:grid-cols-2" onSubmit={onSubmit}>
-      <Input aria-label="Given name" value={givenName} onChange={(event) => setGivenName(event.target.value)} required />
-      <Input aria-label="Middle name" value={middleName} onChange={(event) => setMiddleName(event.target.value)} />
-      <Input aria-label="Family name" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
-      <Input aria-label="Phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
-      <Input aria-label="Alternate email" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
-      <Input aria-label="Birth date" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
-      <GenderSelect id={`gender-${member.personId}`} value={sex} onChange={setSex} />
-      <Button type="submit" size="sm" disabled={pending}>
-        Save details
-      </Button>
-    </form>
-  );
+function memberName(member: FamilyMember) {
+  return member.person.displayName || personFullName(member.person) || "Family member";
 }
 
-export function MembersPanel({ familyId }: { familyId: string }) {
-  const members = useFamilyMembers(familyId);
-  const me = useMe();
-  const add = useAddMember(familyId);
-  const update = useUpdateMember(familyId);
-  const remove = useRemoveMember(familyId);
-  const self = members.data?.find((member) => member.personId === me.data?.person.id);
-  const canEdit = self?.accessRole === "owner" || self?.accessRole === "editor";
+function AddMemberForm({
+  familySlug,
+  pending,
+  error,
+  onSubmit,
+}: {
+  familySlug: string;
+  pending: boolean;
+  error?: string;
+  onSubmit: (input: {
+    givenName: string;
+    middleName?: string;
+    familyName: string;
+    slug?: string;
+    email?: string;
+    altEmail?: string;
+    phone?: string;
+    kinship: string;
+    accessRole?: string;
+    birthDate?: string;
+    sex?: string;
+  }) => Promise<FamilyMember>;
+}) {
+  const router = useRouter();
   const [givenName, setGivenName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [familyName, setFamilyName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
   const [email, setEmail] = useState("");
   const [altEmail, setAltEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -85,13 +62,16 @@ export function MembersPanel({ familyId }: { familyId: string }) {
   const [sex, setSex] = useState("");
   const [kinship, setKinship] = useState("child");
   const [accessRole, setAccessRole] = useState("viewer");
+  const fullName = personFullName({ givenName, middleName, familyName });
+  const previewSlug = slugTouched ? slug : fullName ? slugFromName(fullName) : "";
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await add.mutateAsync({
+    const member = await onSubmit({
       givenName,
       middleName: middleName || undefined,
       familyName,
+      slug: previewSlug || undefined,
       email: email || undefined,
       altEmail: altEmail || undefined,
       phone: phone || undefined,
@@ -100,161 +80,385 @@ export function MembersPanel({ familyId }: { familyId: string }) {
       kinship,
       accessRole,
     });
-    setGivenName("");
-    setMiddleName("");
-    setFamilyName("");
-    setEmail("");
-    setAltEmail("");
-    setPhone("");
-    setBirthDate("");
-    setSex("");
+    router.push(memberPath({ slug: familySlug, id: familySlug }, member.person));
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]">
+    <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="givenName">Given name</Label>
+        <Input id="givenName" value={givenName} onChange={(event) => setGivenName(event.target.value)} required />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="middleName">Middle name</Label>
+        <Input id="middleName" value={middleName} onChange={(event) => setMiddleName(event.target.value)} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="familyName">Family name</Label>
+        <Input id="familyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="memberSlug">Slug</Label>
+        <Input
+          id="memberSlug"
+          value={previewSlug}
+          onChange={(event) => {
+            setSlugTouched(true);
+            setSlug(event.target.value);
+          }}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="sex">Gender</Label>
+        <GenderSelect id="sex" value={sex} onChange={setSex} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="birthDate">Birth date</Label>
+        <Input id="birthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="phone">Phone</Label>
+        <Input id="phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="email">Email</Label>
+        <Input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="altEmail">Alternate email</Label>
+        <Input id="altEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="kinship">Identity</Label>
+        <select
+          id="kinship"
+          className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+          value={kinship}
+          onChange={(event) => setKinship(event.target.value)}
+        >
+          {KINSHIPS.map((value) => (
+            <option key={value} value={value}>
+              {value.replace("_", " ")}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="accessRole">Access</Label>
+        <select
+          id="accessRole"
+          className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+          value={accessRole}
+          onChange={(event) => setAccessRole(event.target.value)}
+        >
+          {ACCESS_ROLES.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+      </div>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <Button type="submit" disabled={pending}>
+        Add member
+      </Button>
+    </form>
+  );
+}
+
+function MemberEditor({
+  member,
+  familySlug,
+  canEdit,
+  canChangeAccess,
+  pending,
+  error,
+  onSave,
+  onRemove,
+}: {
+  member: FamilyMember;
+  familySlug: string;
+  canEdit: boolean;
+  canChangeAccess: boolean;
+  pending: boolean;
+  error?: string;
+  onSave: (input: {
+    givenName?: string;
+    middleName?: string;
+    familyName?: string;
+    slug?: string;
+    altEmail?: string;
+    phone?: string;
+    birthDate?: string | null;
+    sex?: string | null;
+    kinship?: string;
+    accessRole?: string;
+  }) => Promise<FamilyMember>;
+  onRemove: () => Promise<unknown>;
+}) {
+  const router = useRouter();
+  const claimed = Boolean(member.person.userId);
+  const [givenName, setGivenName] = useState(member.person.givenName);
+  const [middleName, setMiddleName] = useState(member.person.middleName);
+  const [familyName, setFamilyName] = useState(member.person.familyName);
+  const [slug, setSlug] = useState(member.person.slug);
+  const [altEmail, setAltEmail] = useState(member.person.altEmail);
+  const [phone, setPhone] = useState(member.person.phone);
+  const [birthDate, setBirthDate] = useState(member.person.birthDate ?? "");
+  const [sex, setSex] = useState(member.person.sex ?? "");
+  const [kinship, setKinship] = useState(member.kinship);
+  const [accessRole, setAccessRole] = useState(member.accessRole);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const updated = await onSave({
+      ...(canEdit && !claimed
+        ? {
+            givenName,
+            middleName,
+            familyName,
+            altEmail,
+            phone,
+            birthDate: birthDate || null,
+            sex: sex || null,
+          }
+        : {}),
+      slug,
+      kinship,
+      ...(canChangeAccess ? { accessRole } : {}),
+    });
+    router.replace(memberPath({ slug: familySlug, id: familySlug }, updated.person));
+  }
+
+  return (
+    <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-medium">{memberName(member)}</h2>
+        {member.pendingInvite ? <Badge variant="secondary">Invite pending</Badge> : null}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {member.person.email ? member.person.email : "No email on file"}
+        {claimed ? " · Claimed account" : ""}
+      </p>
+      {canEdit && !claimed ? (
+        <>
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editGivenName">Given name</Label>
+              <Input id="editGivenName" value={givenName} onChange={(event) => setGivenName(event.target.value)} required />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editMiddleName">Middle name</Label>
+              <Input id="editMiddleName" value={middleName} onChange={(event) => setMiddleName(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editFamilyName">Family name</Label>
+              <Input id="editFamilyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editPhone">Phone</Label>
+              <Input id="editPhone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editAltEmail">Alternate email</Label>
+              <Input id="editAltEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editBirthDate">Birth date</Label>
+              <Input id="editBirthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editSex">Gender</Label>
+              <GenderSelect id="editSex" value={sex} onChange={setSex} />
+            </div>
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {member.person.phone ? `${member.person.phone} · ` : ""}
+          {member.person.birthDate ?? ""}
+        </p>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="editSlug">Slug</Label>
+        <Input
+          id="editSlug"
+          value={slug}
+          onChange={(event) => setSlug(event.target.value)}
+          disabled={!canEdit}
+        />
+      </div>
       {canEdit ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Add a member</CardTitle>
-            <CardDescription>Email attaches someone already in the system, or creates a pending invite.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="givenName">Given name</Label>
-                <Input id="givenName" value={givenName} onChange={(event) => setGivenName(event.target.value)} required />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="middleName">Middle name</Label>
-                <Input id="middleName" value={middleName} onChange={(event) => setMiddleName(event.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="familyName">Family name</Label>
-                <Input id="familyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="sex">Gender</Label>
-                <GenderSelect id="sex" value={sex} onChange={setSex} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="birthDate">Birth date</Label>
-                <Input id="birthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="phone">Phone</Label>
-                <Input id="phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="email">Email</Label>
-                <Input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="altEmail">Alternate email</Label>
-                <Input id="altEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="kinship">Identity</Label>
-                <select
-                  id="kinship"
-                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
-                  value={kinship}
-                  onChange={(event) => setKinship(event.target.value)}
-                >
-                  {KINSHIPS.map((value) => (
-                    <option key={value} value={value}>
-                      {value.replace("_", " ")}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="accessRole">Access</Label>
-                <select
-                  id="accessRole"
-                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
-                  value={accessRole}
-                  onChange={(event) => setAccessRole(event.target.value)}
-                >
-                  {ACCESS_ROLES.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {add.isError ? <p className="text-sm text-destructive">{add.error.message}</p> : null}
-              <Button type="submit" disabled={add.isPending}>
-                Add member
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="editKinship">Identity</Label>
+            <select
+              id="editKinship"
+              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              value={kinship}
+              onChange={(event) => setKinship(event.target.value)}
+            >
+              {KINSHIPS.map((value) => (
+                <option key={value} value={value}>
+                  {value.replace("_", " ")}
+                </option>
+              ))}
+            </select>
+          </div>
+          {canChangeAccess ? (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editAccess">Access</Label>
+              <select
+                id="editAccess"
+                className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                value={accessRole}
+                onChange={(event) => setAccessRole(event.target.value)}
+              >
+                {ACCESS_ROLES.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+        </div>
       ) : null}
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        {canEdit ? (
+          <Button type="submit" disabled={pending}>
+            Save member
+          </Button>
+        ) : null}
+        {canEdit ? (
+          <Button type="button" variant="outline" onClick={() => onRemove()} disabled={pending}>
+            Remove
+          </Button>
+        ) : null}
+        <Button asChild variant="ghost">
+          <Link href={`/people/${member.personId}`}>Open profile</Link>
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function MembersPanel({
+  familyId,
+  memberSlug,
+}: {
+  familyId: string;
+  memberSlug?: string;
+}) {
+  const router = useRouter();
+  const family = useFamily(familyId);
+  const members = useFamilyMembers(familyId);
+  const me = useMe();
+  const add = useAddMember(familyId);
+  const update = useUpdateMember(familyId);
+  const remove = useRemoveMember(familyId);
+  const self = members.data?.find((member) => member.personId === me.data?.person.id);
+  const canEdit = self?.accessRole === "owner" || self?.accessRole === "editor";
+  const selected = useMemo(
+    () => members.data?.find((member) => member.person.slug === memberSlug || member.personId === memberSlug),
+    [members.data, memberSlug],
+  );
+  const familySlug = family.data?.slug || familyId;
+  const adding = !memberSlug;
+
+  if (family.isLoading || members.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading members…</p>;
+  }
+  if (family.isError || !family.data) {
+    return <p className="text-sm text-destructive">Family could not be loaded.</p>;
+  }
+  if (memberSlug && members.data && !selected) {
+    return <p className="text-sm text-destructive">Member could not be loaded.</p>;
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_1fr]">
       <Card>
         <CardHeader>
           <CardTitle>Members</CardTitle>
-          <CardDescription>Change identity or access for people in this family.</CardDescription>
+          <CardDescription>Select a person to update them.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {members.data?.map((member) => (
-            <article key={member.id} className="flex flex-col gap-2 rounded-lg border border-border p-3">
-              <div className="flex items-center justify-between gap-3">
-                <Link href={`/people/${member.personId}`} className="font-medium hover:underline">
-                  {member.person.displayName || `${member.person.givenName} ${member.person.familyName}`.trim()}
+        <CardContent>
+          <ItemGroup>
+            {canEdit ? (
+              <Item asChild variant={adding ? "muted" : "outline"} size="sm">
+                <Link href={`${familyPath(family.data)}/members`}>
+                  <ItemContent>
+                    <ItemTitle>Add a member</ItemTitle>
+                    <ItemDescription>Create or invite someone new.</ItemDescription>
+                  </ItemContent>
                 </Link>
-                {member.pendingInvite ? <Badge variant="secondary">Invite pending</Badge> : null}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {member.kinship} · {member.accessRole}
-                {member.person.email ? ` · ${member.person.email}` : ""}
-                {member.person.phone ? ` · ${member.person.phone}` : ""}
-                {member.person.birthDate ? ` · ${member.person.birthDate}` : ""}
-              </p>
-              {canEdit ? (
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
-                    value={member.kinship}
-                    onChange={(event) => update.mutate({ personId: member.personId, kinship: event.target.value })}
-                  >
-                    {KINSHIPS.map((value) => (
-                      <option key={value} value={value}>
-                        {value.replace("_", " ")}
-                      </option>
-                    ))}
-                  </select>
-                  {self?.accessRole === "owner" ? (
-                    <select
-                      className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
-                      value={member.accessRole}
-                      onChange={(event) => update.mutate({ personId: member.personId, accessRole: event.target.value })}
-                    >
-                      {ACCESS_ROLES.map((value) => (
-                        <option key={value} value={value}>
-                          {value}
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => remove.mutate(member.personId)}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              ) : null}
-              {canEdit && !member.person.userId ? (
-                <MemberDetailsEditor
-                  member={member}
-                  pending={update.isPending}
-                  onSave={(input) => update.mutateAsync({ personId: member.personId, ...input })}
-                />
-              ) : null}
-            </article>
-          ))}
+              </Item>
+            ) : null}
+            {members.data?.map((member) => {
+              const active = selected?.personId === member.personId;
+              return (
+                <Item key={member.id} asChild variant={active ? "muted" : "outline"} size="sm">
+                  <Link href={memberPath(family.data, member.person)}>
+                    <ItemContent>
+                      <ItemTitle>{memberName(member)}</ItemTitle>
+                      <ItemDescription>
+                        {member.kinship} · {member.accessRole}
+                        {member.pendingInvite ? " · Invite pending" : ""}
+                      </ItemDescription>
+                    </ItemContent>
+                  </Link>
+                </Item>
+              );
+            })}
+          </ItemGroup>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{adding ? "Add a member" : "Update member"}</CardTitle>
+          <CardDescription>
+            {adding
+              ? "Email attaches someone already in the system, or creates a pending invite."
+              : "Change details, identity, access, or the URL slug for this family member."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {adding ? (
+            canEdit ? (
+              <AddMemberForm
+                familySlug={familySlug}
+                pending={add.isPending}
+                error={add.isError ? add.error.message : undefined}
+                onSubmit={async (input) => {
+                  const result = await add.mutateAsync(input);
+                  return result.member;
+                }}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">You can view members, but you cannot add people.</p>
+            )
+          ) : selected ? (
+            <MemberEditor
+              key={selected.personId}
+              member={selected}
+              familySlug={familySlug}
+              canEdit={Boolean(canEdit)}
+              canChangeAccess={self?.accessRole === "owner"}
+              pending={update.isPending || remove.isPending}
+              error={update.isError ? update.error.message : remove.isError ? remove.error.message : undefined}
+              onSave={(input) => update.mutateAsync({ personId: selected.personId, ...input }).then((result) => result.member)}
+              onRemove={async () => {
+                await remove.mutateAsync(selected.personId);
+                router.push(`${familyPath(family.data!)}/members`);
+              }}
+            />
+          ) : null}
         </CardContent>
       </Card>
     </div>

@@ -9,7 +9,7 @@ import {
   markConversationRead,
   unreadCountForUser,
 } from "@/server/db/chat-records";
-import { getMembershipForUser } from "@/server/db/family-records";
+import { findFamilyForUser, getMembershipForUser } from "@/server/db/family-records";
 import { findPersonForUser } from "@/server/db/profile-records";
 import type { ChatMessage, ConversationDetail, ConversationSummary } from "@/server/chat/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
@@ -75,7 +75,9 @@ export function createChatService() {
 
     async familyConversation(actor: Actor, familyId: string): Promise<ConversationDetail> {
       const userId = requireUser(actor);
-      const membership = await getMembershipForUser(userId, familyId);
+      const family = await findFamilyForUser(userId, familyId);
+      const resolvedId = family?.id ?? familyId;
+      const membership = await getMembershipForUser(userId, resolvedId);
       if (!membership) {
         throw new NotFoundError("Family not found");
       }
@@ -83,7 +85,7 @@ export function createChatService() {
       if (!person) {
         throw new NotFoundError("Person not found");
       }
-      const conversationId = await ensureFamilyConversation(userId, familyId, person.id);
+      const conversationId = await ensureFamilyConversation(userId, resolvedId, person.id);
       return this.get(actor, conversationId);
     },
 
