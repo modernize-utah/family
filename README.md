@@ -76,6 +76,7 @@ npx tsx scripts/create-api-key.ts <tenantId> [name]
 | Script | Purpose |
 | --- | --- |
 | `npm run dev` | Next.js dev server |
+| `npm run build` | Generate Prisma Client and build Next.js. Production Vercel builds also run `prisma migrate deploy`. |
 | `npm test` | Jest |
 | `npm run db:migrate` | Apply SQL migrations |
 | `npm run db:seed` | Insert the demo tenant |
