@@ -4,6 +4,8 @@ import { assertTenantId, assertTenantSlug, assertUserId } from "@/server/tenancy
 export type ScopeMode =
   | { type: "tenant"; tenantId: string }
   | { type: "user"; userId: string }
+  | { type: "family"; familyId: string; userId: string }
+  | { type: "lookup"; email: string; userId?: string }
   | { type: "slug"; slug: string }
   | { type: "api-key"; hash: string }
   | { type: "provision"; tenantId: string };
@@ -15,6 +17,15 @@ export type ScopeArgs = {
 };
 
 const CHILD_MODELS = new Set(["Note", "Membership", "ApiKey"]);
+const USER_MODELS = new Set(["Membership", "Profile", "Person"]);
+const FAMILY_MODELS = new Set([
+  "Family",
+  "FamilyMembership",
+  "FamilyInvite",
+  "Person",
+  "Relationship",
+]);
+const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "User"]);
 
 const PUBLIC_TENANT_SELECT = {
   id: true,
@@ -36,6 +47,18 @@ function mergeTenantWhere(tenantId: string, where: Record<string, unknown> | und
   return { AND: [where ?? {}, { tenantId }] };
 }
 
+function mergeFieldWhere(
+  field: string,
+  value: string,
+  where: Record<string, unknown> | undefined,
+  mismatch: string,
+) {
+  if (where && field in where && where[field] !== value) {
+    throw new TenantScopeError(mismatch);
+  }
+  return { AND: [where ?? {}, { [field]: value }] };
+}
+
 function scopeChild(tenantId: string, operation: string, args: ScopeArgs): ScopeArgs {
   if (operation === "create") {
     const data = asRecord(args.data, "Create data");
@@ -54,17 +77,26 @@ function scopeChild(tenantId: string, operation: string, args: ScopeArgs): Scope
   return { ...args, where: mergeTenantWhere(tenantId, args.where) };
 }
 
+function rejectUnique(operation: string) {
+  if (operation === "findUnique" || operation === "findUniqueOrThrow") {
+    throw new TenantScopeError(
+      "findUnique cannot take a tenant filter. Use findFirst or updateMany.",
+    );
+  }
+  if (operation === "update" || operation === "delete" || operation === "upsert") {
+    throw new TenantScopeError(
+      "Use updateMany or deleteMany so the tenant filter cannot be dropped",
+    );
+  }
+}
+
 export function applyScope(
   mode: ScopeMode,
   model: string,
   operation: string,
   args: ScopeArgs = {},
 ): ScopeArgs {
-  if (operation === "findUnique" || operation === "findUniqueOrThrow") {
-    throw new TenantScopeError(
-      "findUnique cannot take a tenant filter. Use findFirst or updateMany.",
-    );
-  }
+  rejectUnique(operation);
 
   if (mode.type === "tenant") {
     assertTenantId(mode.tenantId);
@@ -88,15 +120,98 @@ export function applyScope(
 
   if (mode.type === "user") {
     assertUserId(mode.userId);
-    const readsMembership = model === "Membership" && (operation === "findFirst" || operation === "findMany");
-    if (!readsMembership) {
-      throw new TenantScopeError("User lookup can only read memberships");
+    if (
+      !USER_MODELS.has(model) &&
+      model !== "Family" &&
+      model !== "FamilyMembership" &&
+      model !== "Relationship"
+    ) {
+      throw new TenantScopeError("User lookup cannot access this model");
     }
-    const where = args.where ?? {};
-    if ("userId" in where && where.userId !== mode.userId) {
-      throw new TenantScopeError("Query user does not match the active user");
+    if (model === "Membership") {
+      const readsMembership = operation === "findFirst" || operation === "findMany";
+      if (!readsMembership) {
+        throw new TenantScopeError("User lookup can only read memberships");
+      }
+      const where = args.where ?? {};
+      if ("userId" in where && where.userId !== mode.userId) {
+        throw new TenantScopeError("Query user does not match the active user");
+      }
+      return { ...args, where: { AND: [where, { userId: mode.userId }] } };
     }
-    return { ...args, where: { AND: [where, { userId: mode.userId }] } };
+    if (model === "Profile") {
+      if (operation === "create") {
+        const data = asRecord(args.data, "Create data");
+        if (data.userId !== undefined && data.userId !== mode.userId) {
+          throw new TenantScopeError("Create user does not match the active user");
+        }
+        return { ...args, data: { ...data, userId: mode.userId } };
+      }
+      return {
+        ...args,
+        where: mergeFieldWhere("userId", mode.userId, args.where, "Query user does not match the active user"),
+      };
+    }
+    if (model === "Person" && operation === "create") {
+      const data = asRecord(args.data, "Create data");
+      if (data.userId !== undefined && data.userId !== mode.userId) {
+        throw new TenantScopeError("Create user does not match the active user");
+      }
+      return { ...args, data: { ...data, userId: data.userId ?? mode.userId } };
+    }
+    return args;
+  }
+
+  if (mode.type === "family") {
+    assertUserId(mode.userId);
+    if (!FAMILY_MODELS.has(model)) {
+      throw new TenantScopeError(`Model ${model} is not family scoped`);
+    }
+    if (model === "Family") {
+      if (operation === "create") {
+        const data = asRecord(args.data, "Create data");
+        if (data.id !== undefined && data.id !== mode.familyId) {
+          throw new TenantScopeError("Create family does not match the active family");
+        }
+        return { ...args, data: { ...data, id: mode.familyId, createdByUserId: mode.userId } };
+      }
+      return {
+        ...args,
+        where: mergeFieldWhere("id", mode.familyId, args.where, "Query family does not match the active family"),
+      };
+    }
+    if (model === "Person") {
+      return args;
+    }
+    if (operation === "create") {
+      const data = asRecord(args.data, "Create data");
+      if (data.familyId !== undefined && data.familyId !== mode.familyId) {
+        throw new TenantScopeError("Create family does not match the active family");
+      }
+      return { ...args, data: { ...data, familyId: mode.familyId } };
+    }
+    return {
+      ...args,
+      where: mergeFieldWhere(
+        "familyId",
+        mode.familyId,
+        args.where,
+        "Query family does not match the active family",
+      ),
+    };
+  }
+
+  if (mode.type === "lookup") {
+    if (!LOOKUP_MODELS.has(model) || (operation !== "findFirst" && operation !== "findMany" && operation !== "updateMany")) {
+      throw new TenantScopeError("Email lookup can only read or claim matching records");
+    }
+    if (model === "User" || model === "Person" || model === "FamilyInvite") {
+      return {
+        ...args,
+        where: mergeFieldWhere("email", mode.email, args.where, "Query email does not match the lookup"),
+      };
+    }
+    return args;
   }
 
   if (mode.type === "slug") {

@@ -2,7 +2,7 @@ import type { Actor } from "@/server/auth/actor";
 import { hashApiKey, readApiKey, readCredential } from "@/server/auth/credentials";
 
 export type AuthDependencies = {
-  findApiKey: (hash: string) => Promise<{ tenantId: string } | null>;
+  findApiKey: (hash: string) => Promise<{ tenantId: string; userId?: string | null } | null>;
   verifyJwt: (token: string) => Promise<{ userId: string; tenantId: string } | null>;
   confirmMembership: (userId: string, tenantId: string) => Promise<boolean>;
 };
@@ -21,7 +21,7 @@ export async function authenticateRequest(
     if (!record) {
       return null;
     }
-    return { tenantId: record.tenantId, userId: null, method: "api-key" };
+    return { tenantId: record.tenantId, userId: record.userId ?? null, method: "api-key" };
   }
 
   const claims = await deps.verifyJwt(credential.token);
@@ -47,5 +47,5 @@ export async function authenticateApiKey(
   if (!record) {
     return null;
   }
-  return { tenantId: record.tenantId, userId: null, method: "api-key" };
+  return { tenantId: record.tenantId, userId: record.userId ?? null, method: "api-key" };
 }

@@ -20,4 +20,13 @@ describe("applyScope", () => {
       applyScope(tenant, "Note", "findMany", { where: { tenantId: "tenant_other" } }),
     ).toThrow(TenantScopeError);
   });
+
+  it("scopes family reads to the active family", () => {
+    expect(
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "FamilyMembership", "findMany", {})
+        .where,
+    ).toEqual({
+      AND: [{}, { familyId: "family_1" }],
+    });
+  });
 });

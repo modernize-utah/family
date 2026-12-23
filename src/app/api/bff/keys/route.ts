@@ -17,6 +17,6 @@ export async function POST(request: Request) {
   }
   const body = (await request.json().catch(() => null)) as { name?: string } | null;
   const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim() : "external";
-  const key = await issueApiKey(actor.tenantId, name);
+  const key = await issueApiKey(actor.tenantId, name, actor.userId);
   return Response.json({ token: key.token, prefix: key.prefix }, { status: 201 });
 }

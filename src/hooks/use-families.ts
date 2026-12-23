@@ -1,0 +1,146 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import type { Family, FamilyInvite, FamilyMember, FamilyTreeNode, Relationship } from "@/server/family/types";
+import type { Person } from "@/server/profile/types";
+
+export function useFamilies() {
+  return useQuery({
+    queryKey: ["families"],
+    queryFn: async () => {
+      const body = await api<{ families: Family[] }>("/api/v1/families");
+      return body.families;
+    },
+  });
+}
+
+export function useFamily(familyId: string) {
+  return useQuery({
+    queryKey: ["families", familyId],
+    queryFn: async () => {
+      const body = await api<{ family: Family }>(`/api/v1/families/${familyId}`);
+      return body.family;
+    },
+    enabled: Boolean(familyId),
+  });
+}
+
+export function useFamilyMembers(familyId: string) {
+  return useQuery({
+    queryKey: ["families", familyId, "members"],
+    queryFn: async () => {
+      const body = await api<{ members: FamilyMember[] }>(`/api/v1/families/${familyId}/members`);
+      return body.members;
+    },
+    enabled: Boolean(familyId),
+  });
+}
+
+export function useFamilyInvites(familyId: string) {
+  return useQuery({
+    queryKey: ["families", familyId, "invites"],
+    queryFn: async () => {
+      const body = await api<{ invites: FamilyInvite[] }>(`/api/v1/families/${familyId}/invites`);
+      return body.invites;
+    },
+    enabled: Boolean(familyId),
+  });
+}
+
+export function useFamilyTree(familyId: string) {
+  return useQuery({
+    queryKey: ["families", familyId, "tree"],
+    queryFn: async () => {
+      const body = await api<{ tree: FamilyTreeNode }>(`/api/v1/families/${familyId}/tree?depth=3`);
+      return body.tree;
+    },
+    enabled: Boolean(familyId),
+  });
+}
+
+export function usePerson(personId: string) {
+  return useQuery({
+    queryKey: ["people", personId],
+    queryFn: () =>
+      api<{ person: Person; families: Family[]; relationships: Relationship[] }>(`/api/v1/people/${personId}`),
+    enabled: Boolean(personId),
+  });
+}
+
+function useInvalidateFamily(familyId?: string) {
+  const queryClient = useQueryClient();
+  return async () => {
+    await queryClient.invalidateQueries({ queryKey: ["families"] });
+    await queryClient.invalidateQueries({ queryKey: ["me"] });
+    if (familyId) {
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId] });
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId, "members"] });
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId, "invites"] });
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId, "tree"] });
+    }
+  };
+}
+
+export function useCreateFamily() {
+  const invalidate = useInvalidateFamily();
+  return useMutation({
+    mutationFn: (input: { name: string; description: string }) =>
+      api<{ family: Family }>("/api/v1/families", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateFamily(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (input: { name?: string; description?: string }) =>
+      api<{ family: Family }>(`/api/v1/families/${familyId}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useAddMember(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (input: {
+      givenName: string;
+      familyName: string;
+      email?: string;
+      kinship: string;
+      accessRole?: string;
+    }) =>
+      api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateMember(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (input: { personId: string; kinship?: string; accessRole?: string }) =>
+      api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members/${input.personId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ kinship: input.kinship, accessRole: input.accessRole }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemoveMember(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (personId: string) =>
+      api<void>(`/api/v1/families/${familyId}/members/${personId}`, { method: "DELETE" }),
+    onSuccess: invalidate,
+  });
+}

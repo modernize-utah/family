@@ -1,5 +1,13 @@
 import { createApi } from "@/server/api/create-api";
-import { authenticateProduction, getNotesService } from "@/server/composition";
+import {
+  authenticateProduction,
+  createSessionKey,
+  getFamilyService,
+  getNotesService,
+  getProfileService,
+  issueSessionToken,
+  listSessionKeys,
+} from "@/server/composition";
 
 async function handle(request: Request) {
   const actor = await authenticateProduction(request);
@@ -10,6 +18,11 @@ async function handle(request: Request) {
   const app = createApi({
     authenticate: async () => actor,
     notes: getNotesService(),
+    profiles: getProfileService(),
+    families: getFamilyService(),
+    issueToken: issueSessionToken,
+    listKeys: listSessionKeys,
+    createKey: createSessionKey,
   });
   return app.fetch(request);
 }

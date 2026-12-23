@@ -1,0 +1,60 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import type { Person, Profile, ProfileInput } from "@/server/profile/types";
+
+export type MeResponse = {
+  userId: string;
+  profile: Profile;
+  person: Person;
+  onboardingComplete: boolean;
+  familyCount: number;
+};
+
+export function useMe() {
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: () => api<MeResponse>("/api/v1/me"),
+  });
+}
+
+export function useProfile() {
+  return useQuery({
+    queryKey: ["profile"],
+    queryFn: async () => {
+      const body = await api<{ profile: Profile }>("/api/v1/profile");
+      return body.profile;
+    },
+  });
+}
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ProfileInput) =>
+      api<{ profile: Profile }>("/api/v1/profile", {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["profile"] });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+}
+
+export function useCompleteOnboarding() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ProfileInput) =>
+      api<{ profile: Profile }>("/api/v1/profile/complete", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["profile"] });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+}

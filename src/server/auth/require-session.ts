@@ -4,7 +4,7 @@ import type { Actor } from "@/server/auth/actor";
 import { hasDatabase } from "@/server/db/client";
 import { confirmMembership, findTenantIdForUser } from "@/server/db/records";
 
-export async function requireSessionActor(): Promise<Actor | Response> {
+export async function requireSessionUser(): Promise<{ userId: string } | Response> {
   if (!process.env.AUTH_SECRET || !hasDatabase()) {
     return Response.json({ error: "database is not configured" }, { status: 503 });
   }
@@ -13,13 +13,21 @@ export async function requireSessionActor(): Promise<Actor | Response> {
   if (!userId) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
-  const tenantId = await findTenantIdForUser(userId);
-  if (!tenantId || !(await confirmMembership(userId, tenantId))) {
-    return Response.json({ error: "select a tenant" }, { status: 409 });
-  }
-  return { tenantId, userId, method: "session" };
+  return { userId };
 }
 
-export function isResponse(value: Actor | Response): value is Response {
+export async function requireSessionActor(): Promise<Actor | Response> {
+  const user = await requireSessionUser();
+  if (user instanceof Response) {
+    return user;
+  }
+  const tenantId = await findTenantIdForUser(user.userId);
+  if (!tenantId || !(await confirmMembership(user.userId, tenantId))) {
+    return Response.json({ error: "select a tenant" }, { status: 409 });
+  }
+  return { tenantId, userId: user.userId, method: "session" };
+}
+
+export function isResponse(value: Actor | { userId: string } | Response): value is Response {
   return value instanceof Response;
 }

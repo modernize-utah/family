@@ -6,47 +6,31 @@ export function createId(prefix: string): string {
   return `${prefix}_${randomBytes(12).toString("base64url")}`;
 }
 
-type Row = {
-  id: string;
-  tenantId: string;
-  slug: string;
-  name: string;
-  title: string;
-  body: string;
-  createdAt: Date;
-  hash: string;
-  userId?: string;
-  role?: string;
-  prefix?: string;
-  revokedAt?: Date | null;
+type Delegate = {
+  findFirst: (args?: object) => Promise<Record<string, unknown> | null>;
+  findMany: (args?: object) => Promise<Record<string, unknown>[]>;
+  create: (args: { data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
+  updateMany: (args: { where?: object; data: Record<string, unknown> }) => Promise<unknown>;
+  deleteMany: (args: { where?: object }) => Promise<unknown>;
 };
 
 export type ScopedClient = {
   $executeRaw: (query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
-  tenant: {
-    findFirst: (args?: object) => Promise<Row | null>;
-    create: (args: { data: Record<string, unknown> }) => Promise<Row>;
-    updateMany: (args: { where?: object; data: Record<string, unknown> }) => Promise<unknown>;
-  };
-  note: {
-    findMany: (args?: object) => Promise<Row[]>;
-    create: (args: { data: Record<string, unknown> }) => Promise<Row>;
-  };
-  apiKey: {
-    findFirst: (args?: object) => Promise<Row | null>;
-    findMany: (args?: object) => Promise<Row[]>;
-    create: (args: { data: Record<string, unknown> }) => Promise<unknown>;
-    updateMany: (args: { where?: object; data: Record<string, unknown> }) => Promise<unknown>;
-  };
-  membership: {
-    findFirst: (args?: object) => Promise<Row | null>;
-    findMany: (args?: object) => Promise<Row[]>;
-    create: (args: { data: Record<string, unknown> }) => Promise<unknown>;
-  };
+  tenant: Delegate;
+  note: Delegate;
+  apiKey: Delegate;
+  membership: Delegate;
+  profile: Delegate;
+  person: Delegate;
+  family: Delegate;
+  familyMembership: Delegate;
+  familyInvite: Delegate;
+  relationship: Delegate;
+  user: Delegate;
 };
 
 async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
-  if (mode.type === "tenant") {
+  if (mode.type === "tenant" || mode.type === "provision") {
     await tx.$executeRaw`SELECT set_config('app.tenant_id', ${mode.tenantId}, true)`;
     return;
   }
@@ -54,15 +38,23 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
     await tx.$executeRaw`SELECT set_config('app.user_id', ${mode.userId}, true)`;
     return;
   }
+  if (mode.type === "family") {
+    await tx.$executeRaw`SELECT set_config('app.user_id', ${mode.userId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.family_id', ${mode.familyId}, true)`;
+    return;
+  }
+  if (mode.type === "lookup") {
+    await tx.$executeRaw`SELECT set_config('app.lookup_email', ${mode.email}, true)`;
+    if (mode.userId) {
+      await tx.$executeRaw`SELECT set_config('app.user_id', ${mode.userId}, true)`;
+    }
+    return;
+  }
   if (mode.type === "slug") {
     await tx.$executeRaw`SELECT set_config('app.tenant_slug', ${mode.slug}, true)`;
     return;
   }
-  if (mode.type === "api-key") {
-    await tx.$executeRaw`SELECT set_config('app.api_key_hash', ${mode.hash}, true)`;
-    return;
-  }
-  await tx.$executeRaw`SELECT set_config('app.tenant_id', ${mode.tenantId}, true)`;
+  await tx.$executeRaw`SELECT set_config('app.api_key_hash', ${mode.hash}, true)`;
 }
 
 export async function withScope<T>(mode: ScopeMode, run: (db: ScopedClient) => Promise<T>): Promise<T> {
@@ -88,6 +80,7 @@ export async function withScope<T>(mode: ScopeMode, run: (db: ScopedClient) => P
 
   return prisma.$transaction(async (tx) => {
     const db = tx as unknown as ScopedClient;
+    await db.$executeRaw`SELECT set_config('role', 'app_rls', true)`;
     await applySessionSettings(db, mode);
     return run(db);
   });

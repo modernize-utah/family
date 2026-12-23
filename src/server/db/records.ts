@@ -6,7 +6,7 @@ import { personalTenantSlug } from "@/server/tenancy/tenant-id";
 export async function findTenantIdBySlug(slug: string): Promise<string | null> {
   return withScope({ type: "slug", slug }, async (db) => {
     const tenant = await db.tenant.findFirst({ where: { slug } });
-    return tenant?.id ?? null;
+    return typeof tenant?.id === "string" ? tenant.id : null;
   });
 }
 
@@ -43,7 +43,8 @@ export async function ensureTenant(input: { slug: string; name: string }) {
 export async function findTenantIdForUser(userId: string): Promise<string | null> {
   return withScope({ type: "user", userId }, async (db) => {
     const memberships = await db.membership.findMany({ where: { userId } });
-    return memberships[0]?.tenantId ?? null;
+    const tenantId = memberships[0]?.tenantId;
+    return typeof tenantId === "string" ? tenantId : null;
   });
 }
 
@@ -84,11 +85,11 @@ export async function listTenantNotes(tenantId: string): Promise<Note[]> {
   return withScope({ type: "tenant", tenantId }, async (db) => {
     const notes = await db.note.findMany({ orderBy: { createdAt: "desc" } });
     return notes.map((note) => ({
-      id: note.id,
-      tenantId: note.tenantId,
-      title: note.title,
-      body: note.body,
-      createdAt: note.createdAt.toISOString(),
+      id: String(note.id),
+      tenantId: String(note.tenantId),
+      title: String(note.title),
+      body: String(note.body ?? ""),
+      createdAt: note.createdAt instanceof Date ? note.createdAt.toISOString() : String(note.createdAt),
     }));
   });
 }
@@ -107,29 +108,38 @@ export async function createTenantNote(
       },
     });
     return {
-      id: note.id,
-      tenantId: note.tenantId,
-      title: note.title,
-      body: note.body,
-      createdAt: note.createdAt.toISOString(),
+      id: String(note.id),
+      tenantId: String(note.tenantId),
+      title: String(note.title),
+      body: String(note.body ?? ""),
+      createdAt: note.createdAt instanceof Date ? note.createdAt.toISOString() : String(note.createdAt),
     };
   });
 }
 
-export async function findActiveApiKey(hash: string): Promise<{ tenantId: string } | null> {
+export async function findActiveApiKey(
+  hash: string,
+): Promise<{ tenantId: string; userId: string | null } | null> {
   return withScope({ type: "api-key", hash }, async (db) => {
     const key = await db.apiKey.findFirst({ where: { hash, revokedAt: null } });
-    return key ? { tenantId: key.tenantId } : null;
+    if (!key || typeof key.tenantId !== "string") {
+      return null;
+    }
+    return {
+      tenantId: key.tenantId,
+      userId: typeof key.userId === "string" ? key.userId : null,
+    };
   });
 }
 
-export async function issueApiKey(tenantId: string, name: string) {
+export async function issueApiKey(tenantId: string, name: string, userId?: string | null) {
   const key = generateApiKey();
   await withScope({ type: "tenant", tenantId }, async (db) => {
     await db.apiKey.create({
       data: {
         id: createId("key"),
         tenantId,
+        userId: userId ?? null,
         name,
         prefix: key.prefix,
         hash: key.hash,
@@ -144,9 +154,9 @@ export async function listApiKeys(tenantId: string) {
     const keys = await db.apiKey.findMany({ orderBy: { createdAt: "desc" } });
     return keys.map((key) => ({
       id: key.id,
-      name: key.name ?? "",
-      prefix: key.prefix ?? "",
-      createdAt: key.createdAt.toISOString(),
+      name: typeof key.name === "string" ? key.name : "",
+      prefix: typeof key.prefix === "string" ? key.prefix : "",
+      createdAt: key.createdAt instanceof Date ? key.createdAt.toISOString() : String(key.createdAt),
     }));
   });
 }

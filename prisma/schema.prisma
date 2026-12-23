@@ -16,6 +16,9 @@ model User {
   accounts      Account[]
   sessions      Session[]
   memberships   Membership[]
+  profile       Profile?
+  person        Person?
+  apiKeys       ApiKey[]
 
   @@map("users")
 }
@@ -89,6 +92,7 @@ model Membership {
 model ApiKey {
   id         String    @id
   tenantId   String    @map("tenant_id")
+  userId     String?   @map("user_id")
   name       String
   prefix     String
   hash       String    @unique
@@ -96,8 +100,10 @@ model ApiKey {
   revokedAt  DateTime? @map("revoked_at")
   lastUsedAt DateTime? @map("last_used_at")
   tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
+  @@index([userId])
   @@map("api_keys")
 }
 
@@ -112,4 +118,114 @@ model Note {
 
   @@index([tenantId, createdAt])
   @@map("notes")
+}
+
+model Profile {
+  id                    String    @id
+  userId                String    @unique @map("user_id")
+  givenName             String    @default("") @map("given_name")
+  familyName            String    @default("") @map("family_name")
+  preferredName         String    @default("") @map("preferred_name")
+  displayName           String    @default("") @map("display_name")
+  bio                   String    @default("")
+  birthDate             DateTime? @map("birth_date") @db.Date
+  sex                   String?
+  phone                 String    @default("")
+  image                 String?
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+model Person {
+  id              String              @id
+  userId          String?             @unique @map("user_id")
+  email           String?             @unique
+  givenName       String              @default("") @map("given_name")
+  familyName      String              @default("") @map("family_name")
+  displayName     String              @default("") @map("display_name")
+  birthDate       DateTime?           @map("birth_date") @db.Date
+  sex             String?
+  living          Boolean             @default(true)
+  createdByUserId String?             @map("created_by_user_id")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+  user            User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  memberships     FamilyMembership[]
+  invites         FamilyInvite[]
+  relationshipsFrom Relationship[]    @relation("RelationshipFrom")
+  relationshipsTo   Relationship[]    @relation("RelationshipTo")
+
+  @@map("persons")
+}
+
+model Family {
+  id              String             @id
+  name            String
+  description     String             @default("")
+  createdByUserId String             @map("created_by_user_id")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+  memberships     FamilyMembership[]
+  invites         FamilyInvite[]
+  relationships   Relationship[]
+
+  @@map("families")
+}
+
+model FamilyMembership {
+  id              String   @id
+  familyId        String   @map("family_id")
+  personId        String   @map("person_id")
+  kinship         String   @default("other")
+  accessRole      String   @default("viewer") @map("access_role")
+  invitedByUserId String?  @map("invited_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  family          Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person          Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, personId])
+  @@index([familyId])
+  @@index([personId])
+  @@map("family_memberships")
+}
+
+model FamilyInvite {
+  id        String   @id
+  familyId  String   @map("family_id")
+  personId  String   @map("person_id")
+  email     String
+  status    String   @default("pending")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([email, status])
+  @@map("family_invites")
+}
+
+model Relationship {
+  id           String   @id
+  fromPersonId String   @map("from_person_id")
+  toPersonId   String   @map("to_person_id")
+  type         String
+  subtype      String   @default("biological")
+  familyId     String?  @map("family_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  fromPerson   Person   @relation("RelationshipFrom", fields: [fromPersonId], references: [id], onDelete: Cascade)
+  toPerson     Person   @relation("RelationshipTo", fields: [toPersonId], references: [id], onDelete: Cascade)
+  family       Family?  @relation(fields: [familyId], references: [id], onDelete: SetNull)
+
+  @@unique([fromPersonId, toPersonId, type])
+  @@index([fromPersonId])
+  @@index([toPersonId])
+  @@index([familyId])
+  @@map("relationships")
 }

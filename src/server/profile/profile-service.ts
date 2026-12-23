@@ -1,0 +1,98 @@
+import type { Actor } from "@/server/auth/actor";
+import {
+  completeOnboarding,
+  ensurePersonForUser,
+  ensureProfile,
+  findPersonForUser,
+  findProfile,
+  updateProfile,
+} from "@/server/db/profile-records";
+import { countFamiliesForUser } from "@/server/db/family-records";
+import type { Person, Profile, ProfileInput } from "@/server/profile/types";
+import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
+
+function requireUser(actor: Actor): string {
+  if (!actor.userId) {
+    throw new ForbiddenError("A signed-in user is required");
+  }
+  return actor.userId;
+}
+
+function trim(value: string | undefined, max: number, label: string): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const next = value.trim();
+  if (next.length > max) {
+    throw new ValidationError(`${label} must be ${max} characters or fewer`);
+  }
+  return next;
+}
+
+export function normalizeProfileInput(input: ProfileInput, { completing = false } = {}): ProfileInput {
+  const givenName = trim(input.givenName, 80, "Given name");
+  const familyName = trim(input.familyName, 80, "Family name");
+  if (completing && !givenName) {
+    throw new ValidationError("Given name is required");
+  }
+  if (completing && !familyName) {
+    throw new ValidationError("Family name is required");
+  }
+  if (input.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.birthDate)) {
+    throw new ValidationError("Birth date must be YYYY-MM-DD");
+  }
+  return {
+    givenName,
+    familyName,
+    preferredName: trim(input.preferredName, 80, "Preferred name"),
+    displayName: trim(input.displayName, 160, "Display name"),
+    bio: trim(input.bio, 2000, "Bio"),
+    birthDate: input.birthDate === undefined ? undefined : input.birthDate,
+    sex: input.sex === undefined ? undefined : input.sex?.trim() || null,
+    phone: trim(input.phone, 40, "Phone"),
+    image: input.image,
+  };
+}
+
+export function createProfileService() {
+  return {
+    async me(actor: Actor): Promise<{
+      userId: string;
+      profile: Profile;
+      person: Person;
+      onboardingComplete: boolean;
+      familyCount: number;
+    }> {
+      const userId = requireUser(actor);
+      const profile = (await findProfile(userId)) ?? (await ensureProfile({ id: userId }));
+      const person = (await findPersonForUser(userId)) ?? (await ensurePersonForUser({ id: userId }));
+      return {
+        userId,
+        profile,
+        person,
+        onboardingComplete: Boolean(profile.onboardingCompletedAt),
+        familyCount: await countFamiliesForUser(userId),
+      };
+    },
+
+    async get(actor: Actor): Promise<Profile> {
+      const userId = requireUser(actor);
+      return (await findProfile(userId)) ?? (await ensureProfile({ id: userId }));
+    },
+
+    async update(actor: Actor, input: ProfileInput): Promise<Profile> {
+      const userId = requireUser(actor);
+      await ensureProfile({ id: userId });
+      return updateProfile(userId, normalizeProfileInput(input));
+    },
+
+    async complete(actor: Actor, input: ProfileInput): Promise<Profile> {
+      const userId = requireUser(actor);
+      await ensureProfile({ id: userId });
+      await ensurePersonForUser({ id: userId });
+      return completeOnboarding(userId, normalizeProfileInput(input, { completing: true }));
+    },
+  };
+}
+
+export type ProfileService = ReturnType<typeof createProfileService>;

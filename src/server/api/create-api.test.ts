@@ -61,4 +61,103 @@ describe("external notes API", () => {
     expect(body.notes).toHaveLength(1);
     expect(body.notes[0]?.tenantId).toBe("tenant_acme");
   });
+
+  it("lets a session actor read the same notes route", async () => {
+    const store = new Map<string, Note[]>();
+    const app = createApi({
+      notes: createNotesService({
+        async list(tenantId) {
+          return store.get(tenantId) ?? [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_acme", userId: "user_1", method: "session" }),
+    });
+    const response = await app.request("http://localhost/api/v1/notes");
+    expect(response.status).toBe(200);
+  });
+});
+
+describe("family API", () => {
+  const family = {
+    id: "family_1",
+    name: "Lovelace",
+    description: "",
+    createdByUserId: "user_1",
+    createdAt: "2026-12-23T00:00:00.000Z",
+    updatedAt: "2026-12-23T00:00:00.000Z",
+  };
+
+  function familyApp(method: Actor["method"]) {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async (request) => {
+        if (method === "session" && request.headers.get("cookie")?.includes("authjs.session-token")) {
+          return { tenantId: "tenant_1", userId: "user_1", method: "session" };
+        }
+        if (method === "jwt" && request.headers.get("authorization") === "Bearer jwt-token") {
+          return { tenantId: "tenant_1", userId: "user_1", method: "jwt" };
+        }
+        if (method === "api-key" && request.headers.get("x-api-key") === "wak_user") {
+          return { tenantId: "tenant_1", userId: "user_1", method: "api-key" };
+        }
+        return null;
+      },
+      families: {
+        async list() {
+          return [family];
+        },
+        async update() {
+          const { ForbiddenError } = await import("@/server/tenancy/errors");
+          throw new ForbiddenError("You cannot change this family");
+        },
+        async addMember() {
+          const { ConflictError } = await import("@/server/tenancy/errors");
+          throw new ConflictError("That person is already in this family");
+        },
+      } as never,
+    });
+  }
+
+  it("rejects family reads without a credential", async () => {
+    const response = await familyApp("session").request("http://localhost/api/v1/families");
+    expect(response.status).toBe(401);
+  });
+
+  it.each([
+    ["session", { cookie: "authjs.session-token=abc", origin: "http://localhost" }],
+    ["jwt", { authorization: "Bearer jwt-token" }],
+    ["api-key", { "x-api-key": "wak_user" }],
+  ] as const)("lets a %s caller list families", async (method, headers) => {
+    const response = await familyApp(method).request("http://localhost/api/v1/families", { headers });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ families: [family] });
+  });
+
+  it("returns 403 when a viewer writes", async () => {
+    const response = await familyApp("jwt").request("http://localhost/api/v1/families/family_1", {
+      method: "PATCH",
+      headers: { authorization: "Bearer jwt-token", "content-type": "application/json" },
+      body: JSON.stringify({ name: "New" }),
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("returns 409 when the person is already a member", async () => {
+    const response = await familyApp("api-key").request("http://localhost/api/v1/families/family_1/members", {
+      method: "POST",
+      headers: { "x-api-key": "wak_user", "content-type": "application/json" },
+      body: JSON.stringify({ givenName: "Ada", kinship: "mother" }),
+    });
+    expect(response.status).toBe(409);
+  });
 });

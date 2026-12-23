@@ -1,0 +1,198 @@
+import type { Actor } from "@/server/auth/actor";
+import { createFamilyService } from "@/server/family/family-service";
+import type { FamilyMember } from "@/server/family/types";
+import type { Person } from "@/server/profile/types";
+import { ConflictError, ForbiddenError } from "@/server/tenancy/errors";
+import {
+  addMembershipRecord,
+  createInviteRecord,
+  createPersonRecord,
+  getMembership,
+  getMembershipForUser,
+  listAllParentChild,
+  listFamilyMembers,
+} from "@/server/db/family-records";
+import {
+  ensurePersonForUser,
+  findPersonByEmail,
+  findUserByEmail,
+} from "@/server/db/profile-records";
+
+jest.mock("../db/family-records", () => ({
+  addMembershipRecord: jest.fn(),
+  createFamilyRecord: jest.fn(),
+  createInviteRecord: jest.fn(),
+  createPersonRecord: jest.fn(),
+  deleteFamilyRecord: jest.fn(),
+  findPersonById: jest.fn(),
+  getFamilyForUser: jest.fn(),
+  getMembership: jest.fn(),
+  getMembershipForUser: jest.fn(),
+  listAllParentChild: jest.fn(async () => []),
+  listFamiliesForPerson: jest.fn(async () => []),
+  listFamiliesForUser: jest.fn(async () => []),
+  listFamilyMembers: jest.fn(async () => []),
+  listInvites: jest.fn(async () => []),
+  listRelationshipsForFamily: jest.fn(async () => []),
+  listRelationshipsForPerson: jest.fn(async () => []),
+  removeMembershipRecord: jest.fn(),
+  revokeInvite: jest.fn(),
+  updateFamilyRecord: jest.fn(),
+  updateMembershipRecord: jest.fn(),
+  upsertRelationship: jest.fn(),
+}));
+
+jest.mock("../db/profile-records", () => ({
+  findPersonForUser: jest.fn(),
+  ensurePersonForUser: jest.fn(),
+  findPersonByEmail: jest.fn(),
+  findUserByEmail: jest.fn(),
+}));
+
+const actor: Actor = { tenantId: "tenant_1", userId: "user_1", method: "session" };
+
+function person(overrides: Partial<Person> = {}): Person {
+  return {
+    id: "person_1",
+    userId: "user_1",
+    email: "ada@example.com",
+    givenName: "Ada",
+    familyName: "Lovelace",
+    displayName: "Ada Lovelace",
+    birthDate: null,
+    sex: null,
+    living: true,
+    ...overrides,
+  };
+}
+
+function member(overrides: Partial<FamilyMember> = {}): FamilyMember {
+  const nextPerson = overrides.person ?? person();
+  return {
+    id: "fmem_1",
+    familyId: "family_1",
+    personId: nextPerson.id,
+    kinship: "mother",
+    accessRole: "owner",
+    invitedByUserId: null,
+    pendingInvite: false,
+    ...overrides,
+    person: nextPerson,
+  };
+}
+
+describe("family service", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getMembershipForUser).mockResolvedValue(member());
+    jest.mocked(listFamilyMembers).mockResolvedValue([member()]);
+    jest.mocked(listAllParentChild).mockResolvedValue([]);
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
+      if (personId === "person_1") {
+        return member();
+      }
+      if (personId === "person_new") {
+        return member({
+          id: "fmem_new",
+          personId: "person_new",
+          kinship: "child",
+          accessRole: "viewer",
+          person: person({ id: "person_new", userId: null, email: null, givenName: "Byron", displayName: "Byron" }),
+        });
+      }
+      return null;
+    });
+  });
+
+  it("blocks a viewer from editing a family", async () => {
+    jest.mocked(getMembershipForUser).mockResolvedValue(member({ accessRole: "viewer" }));
+    const families = createFamilyService();
+    await expect(families.update(actor, "family_1", { name: "New" })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("creates a person and pending invite for an unknown email", async () => {
+    jest.mocked(findPersonByEmail).mockResolvedValue(null);
+    jest.mocked(findUserByEmail).mockResolvedValue(null);
+    jest.mocked(createPersonRecord).mockResolvedValue(
+      person({ id: "person_new", userId: null, email: "new@example.com", givenName: "Annabella" }),
+    );
+    jest.mocked(getMembership)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        member({
+          personId: "person_new",
+          kinship: "spouse",
+          accessRole: "editor",
+          pendingInvite: true,
+          person: person({ id: "person_new", userId: null, email: "new@example.com" }),
+        }),
+      );
+
+    const families = createFamilyService();
+    const added = await families.addMember(actor, "family_1", {
+      givenName: "Annabella",
+      familyName: "Milbanke",
+      email: " New@Example.COM ",
+      kinship: "spouse",
+    });
+
+    expect(createPersonRecord).toHaveBeenCalled();
+    expect(createInviteRecord).toHaveBeenCalledWith("user_1", "family_1", {
+      personId: "person_new",
+      email: "new@example.com",
+    });
+    expect(addMembershipRecord).toHaveBeenCalled();
+    expect(added.pendingInvite).toBe(true);
+  });
+
+  it("attaches an existing person by email without creating a new invite target", async () => {
+    const existing = person({ id: "person_existing", userId: "user_2", email: "claimed@example.com" });
+    jest.mocked(findPersonByEmail).mockResolvedValue(existing);
+    jest.mocked(getMembership)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        member({
+          personId: "person_existing",
+          kinship: "father",
+          accessRole: "editor",
+          person: existing,
+        }),
+      );
+
+    const families = createFamilyService();
+    await families.addMember(actor, "family_1", {
+      givenName: "William",
+      familyName: "King",
+      email: "claimed@example.com",
+      kinship: "father",
+    });
+
+    expect(createPersonRecord).not.toHaveBeenCalled();
+    expect(ensurePersonForUser).not.toHaveBeenCalled();
+    expect(createInviteRecord).not.toHaveBeenCalled();
+    expect(addMembershipRecord).toHaveBeenCalledWith("user_1", "family_1", {
+      personId: "person_existing",
+      kinship: "father",
+      accessRole: "editor",
+    });
+  });
+
+  it("rejects adding the same person to a family twice", async () => {
+    jest.mocked(findPersonByEmail).mockResolvedValue(person());
+    jest.mocked(getMembership).mockResolvedValue(member());
+    const families = createFamilyService();
+    await expect(
+      families.addMember(actor, "family_1", {
+        givenName: "Ada",
+        familyName: "Lovelace",
+        email: "ada@example.com",
+        kinship: "mother",
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("keeps the last owner in the family", async () => {
+    const families = createFamilyService();
+    await expect(families.removeMember(actor, "family_1", "person_1")).rejects.toBeInstanceOf(ConflictError);
+  });
+});

@@ -3,6 +3,7 @@ import NextAuth, { type Session } from "next-auth";
 import type { Provider } from "next-auth/providers";
 import { muAuth, muAuthConfigured } from "@/server/auth/mu-auth";
 import { ensurePersonalTenant } from "@/server/db/records";
+import { claimInvitesForUser, ensurePersonForUser, ensureProfile } from "@/server/db/profile-records";
 import { getPrisma, hasDatabase } from "@/server/db/client";
 
 export const { handlers, auth, signIn, signOut } = NextAuth(() => {
@@ -36,11 +37,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
     ...base,
     adapter: PrismaAdapter(getPrisma() as never),
     events: {
-      async signIn({ user }: { user: { id?: string; name?: string | null; email?: string | null } }) {
+      async signIn({
+        user,
+      }: {
+        user: { id?: string; name?: string | null; email?: string | null; image?: string | null };
+      }) {
         if (!user.id) {
           return;
         }
         await ensurePersonalTenant({ id: user.id, name: user.name, email: user.email });
+        await claimInvitesForUser({ id: user.id, email: user.email });
+        await ensurePersonForUser({ id: user.id, name: user.name, email: user.email });
+        await ensureProfile({ id: user.id, name: user.name, email: user.email, image: user.image });
       },
     },
   };

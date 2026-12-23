@@ -9,8 +9,8 @@ export default function AppPage() {
       <div>
         <h1 className="text-2xl font-semibold">Workspace</h1>
         <p className="text-sm text-muted-foreground">
-          Notes stay inside this tenant. Issue a JWT for the HTTP API, or an API key for the API and
-          MCP.
+          Notes stay inside this tenant. Issue a JWT or an API key for <code>/api/v1</code>. Family
+          pages use that same API.
         </p>
       </div>
       <CredentialsPanel />

@@ -1,7 +1,11 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { apiError } from "@/server/api/errors";
 import type { Actor } from "@/server/auth/actor";
+import { cookieMutationAllowed } from "@/server/auth/origin";
+import type { FamilyService } from "@/server/family/family-service";
 import type { NotesService } from "@/server/notes/notes-service";
+import type { ProfileService } from "@/server/profile/profile-service";
 import { ValidationError } from "@/server/tenancy/errors";
 
 type ApiEnv = {
@@ -15,9 +19,63 @@ const noteInput = z.object({
   body: z.string().default(""),
 });
 
+const profileInput = z.object({
+  givenName: z.string().optional(),
+  familyName: z.string().optional(),
+  preferredName: z.string().optional(),
+  displayName: z.string().optional(),
+  bio: z.string().optional(),
+  birthDate: z.string().nullable().optional(),
+  sex: z.string().nullable().optional(),
+  phone: z.string().optional(),
+  image: z.string().nullable().optional(),
+});
+
+const familyInput = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+});
+
+const familyPatch = z.object({
+  name: z.string().optional(),
+  description: z.string().optional(),
+});
+
+const memberInput = z.object({
+  givenName: z.string(),
+  familyName: z.string().default(""),
+  email: z.string().nullable().optional(),
+  kinship: z.string(),
+  accessRole: z.string().optional(),
+  birthDate: z.string().nullable().optional(),
+  sex: z.string().nullable().optional(),
+});
+
+const memberPatch = z.object({
+  kinship: z.string().optional(),
+  accessRole: z.string().optional(),
+});
+
+async function readJson(c: { req: { json: () => Promise<unknown> } }) {
+  return c.req.json().catch(() => null);
+}
+
+function handleError(error: unknown) {
+  const mapped = apiError(error);
+  if (mapped) {
+    return mapped;
+  }
+  throw error;
+}
+
 export function createApi(deps: {
   authenticate: (request: Request) => Promise<Actor | null>;
   notes: NotesService;
+  profiles?: ProfileService;
+  families?: FamilyService;
+  issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
+  listKeys?: (actor: Actor) => Promise<unknown>;
+  createKey?: (actor: Actor, name: string) => Promise<unknown>;
 }) {
   const app = new Hono<ApiEnv>().basePath("/api/v1");
 
@@ -25,6 +83,9 @@ export function createApi(deps: {
     const actor = await deps.authenticate(c.req.raw);
     if (!actor) {
       return c.json({ error: "unauthorized" }, 401);
+    }
+    if (actor.method === "session" && !cookieMutationAllowed(c.req.raw)) {
+      return c.json({ error: "forbidden" }, 403);
     }
     c.set("actor", actor);
     await next();
@@ -36,7 +97,7 @@ export function createApi(deps: {
   });
 
   app.post("/notes", async (c) => {
-    const parsed = noteInput.safeParse(await c.req.json().catch(() => null));
+    const parsed = noteInput.safeParse(await readJson(c));
     if (!parsed.success) {
       return c.json({ error: "invalid request" }, 400);
     }
@@ -49,6 +110,323 @@ export function createApi(deps: {
       }
       throw error;
     }
+  });
+
+  app.get("/me", async (c) => {
+    if (!deps.profiles) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.profiles.me(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/profile", async (c) => {
+    if (!deps.profiles) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ profile: await deps.profiles.get(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/profile", async (c) => {
+    if (!deps.profiles) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = profileInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ profile: await deps.profiles.update(c.get("actor"), parsed.data) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/profile/complete", async (c) => {
+    if (!deps.profiles) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = profileInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ profile: await deps.profiles.complete(c.get("actor"), parsed.data) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ families: await deps.families.list(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = familyInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ family: await deps.families.create(c.get("actor"), parsed.data) }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ family: await deps.families.get(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = familyPatch.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        family: await deps.families.update(c.get("actor"), c.req.param("familyId"), parsed.data),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.families.remove(c.get("actor"), c.req.param("familyId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/members", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ members: await deps.families.listMembers(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/members", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = memberInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(
+        { member: await deps.families.addMember(c.get("actor"), c.req.param("familyId"), parsed.data) },
+        201,
+      );
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/members/:personId", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        member: await deps.families.getMember(c.get("actor"), c.req.param("familyId"), c.req.param("personId")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/members/:personId", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = memberPatch.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        member: await deps.families.updateMember(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("personId"),
+          parsed.data,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/members/:personId", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.families.removeMember(c.get("actor"), c.req.param("familyId"), c.req.param("personId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/invites", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ invites: await deps.families.listInvites(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/invites/:inviteId", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.families.revokeInvite(c.get("actor"), c.req.param("familyId"), c.req.param("inviteId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/tree", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const depth = Number(c.req.query("depth") ?? "1");
+    try {
+      return c.json({
+        tree: await deps.families.tree(c.get("actor"), c.req.param("familyId"), Number.isFinite(depth) ? depth : 1),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/people/:personId", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.families.getPerson(c.get("actor"), c.req.param("personId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/people/:personId/families", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ families: await deps.families.listPersonFamilies(c.get("actor"), c.req.param("personId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/people/:personId/relationships", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        relationships: await deps.families.listPersonRelationships(c.get("actor"), c.req.param("personId")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/tokens", async (c) => {
+    const actor = c.get("actor");
+    if (actor.method !== "session" || !deps.issueToken) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    try {
+      return c.json(await deps.issueToken(actor));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/keys", async (c) => {
+    const actor = c.get("actor");
+    if (actor.method !== "session" || !deps.listKeys) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    return c.json({ keys: await deps.listKeys(actor) });
+  });
+
+  app.post("/keys", async (c) => {
+    const actor = c.get("actor");
+    if (actor.method !== "session" || !deps.createKey) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    const body = (await readJson(c)) as { name?: string } | null;
+    const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim() : "external";
+    return c.json(await deps.createKey(actor, name), 201);
   });
 
   return app;
