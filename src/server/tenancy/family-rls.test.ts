@@ -16,7 +16,13 @@ async function withClient<T>(run: (client: Client) => Promise<T>): Promise<T> {
 async function asUser<T>(client: Client, userId: string, run: () => Promise<T>): Promise<T> {
   await client.query("BEGIN");
   try {
-    await client.query("SELECT set_config('role', 'app_rls', true)");
+    await client.query(`
+      SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rls')
+        THEN set_config('role', 'app_rls', true)
+        ELSE current_user
+      END
+    `);
     await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
     return await run();
   } finally {
