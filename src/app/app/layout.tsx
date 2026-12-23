@@ -5,6 +5,7 @@ import { io } from "next/cache";
 import { HiOutlineLogout } from "react-icons/hi";
 import { auth } from "@/auth";
 import { AppNav } from "@/components/app-nav";
+import { BrandLogo } from "@/components/brand-logo";
 import { OnboardingGateClient } from "@/components/onboarding-gate";
 import { Button } from "@/components/ui/button";
 import { signOutAction } from "@/server/auth/actions";
@@ -38,7 +39,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
 
   const session = await auth();
   if (!session?.user) {
-    redirect("/sign-in");
+    redirect("/sign-in?callbackUrl=/app");
   }
 
   return (
@@ -46,9 +47,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
       <header className="border-b border-border">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-3 md:px-6">
           <div className="flex items-center justify-between gap-4">
-            <Link href="/app/families" className="font-medium">
-              Family
-            </Link>
+            <BrandLogo href="/app/families" size={36} />
             <div className="flex items-center gap-3">
               <p className="text-sm text-muted-foreground">{session.user.email ?? session.user.name}</p>
               <form action={signOutAction}>

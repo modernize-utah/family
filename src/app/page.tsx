@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { HiOutlineKey, HiOutlineServer, HiOutlineShieldCheck } from "react-icons/hi2";
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { signInWithMuAuth } from "@/server/auth/actions";
+import { muAuthConfigured } from "@/server/auth/mu-auth";
 
 export default function HomePage() {
   return (
     <main id="main" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-16 md:px-6">
       <div className="flex flex-col gap-4">
+        <BrandLogo href="/" size={88} withWordmark={false} preload className="w-fit" />
         <p className="text-sm text-muted-foreground">Modernize Utah</p>
         <h1 className="text-4xl font-semibold tracking-tight">Family app boilerplate</h1>
         <p className="max-w-2xl text-muted-foreground">
@@ -15,9 +19,15 @@ export default function HomePage() {
           key.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Button asChild>
-            <Link href="/sign-in">Sign in</Link>
-          </Button>
+          {muAuthConfigured() ? (
+            <form action={signInWithMuAuth}>
+              <Button type="submit">Sign in</Button>
+            </form>
+          ) : (
+            <Button asChild>
+              <Link href="/sign-in">Sign in</Link>
+            </Button>
+          )}
           <Button asChild variant="outline">
             <Link href="/app">Open workspace</Link>
           </Button>
