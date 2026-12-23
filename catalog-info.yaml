@@ -2,11 +2,14 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: family
-  description: Modernize Utah app boilerplate with mu-auth, Prisma, and an API-key MCP server.
+  description: Modernize Utah app boilerplate where people sign in with mu-auth and machines call the notes API with a JWT or an API key.
   annotations:
     github.com/project-slug: modernize-utah/family
     backstage.io/techdocs-ref: dir:.
 spec:
   type: website
-  lifecycle: experimental
+  lifecycle: production
   owner: modernize-utah
+  links:
+    - url: https://familyis.life
+      title: Family

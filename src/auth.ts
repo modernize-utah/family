@@ -1,15 +1,20 @@
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import NextAuth, { type Session } from "next-auth";
+import NextAuth, { customFetch, type Session } from "next-auth";
 import type { Provider } from "next-auth/providers";
-import { muAuth, muAuthConfigured } from "@/server/auth/mu-auth";
+import { muAuth, muAuthCallbackUrl, muAuthConfigured, muAuthTokenFetch } from "@/server/auth/mu-auth";
 import { ensurePersonalTenant } from "@/server/db/records";
 import { claimInvitesForUser, ensurePersonForUser, ensureProfile } from "@/server/db/profile-records";
 import { getPrisma, hasDatabase } from "@/server/db/client";
 
-export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+export const { handlers, auth, signIn, signOut } = NextAuth((request) => {
   const providers: Provider[] = [];
   if (muAuthConfigured()) {
-    providers.push(muAuth());
+    providers.push({
+      ...muAuth(request),
+      options: {
+        [customFetch]: muAuthTokenFetch(muAuthCallbackUrl(request)),
+      },
+    });
   }
   const base = {
     secret: process.env.AUTH_SECRET,

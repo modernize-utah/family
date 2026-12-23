@@ -27,7 +27,7 @@ The public home page renders without credentials. Sign-in, the workspace, the AP
 
 1. Create a Prisma Postgres database and put the pooled URL in `DATABASE_URL`. Put the direct URL in `DATABASE_URL_UNPOOLED` when you have one.
 2. Generate `AUTH_SECRET` with `npx auth secret`.
-3. Register an application at [mu-auth.org](https://mu-auth.org). Save `http://localhost:3000/api/auth/callback/mu-auth` as a callback. Put the client id and secret in `MU_AUTH_CLIENT_ID` and `MU_AUTH_CLIENT_SECRET`.
+3. Register an application at [mu-auth.org](https://mu-auth.org). Save `http://localhost:3000/api/v1/auth/callback` as a callback. Production uses `https://familyis.life/api/v1/auth/callback`. Put the client id and secret in `MU_AUTH_CLIENT_ID` and `MU_AUTH_SECRET`.
 4. Apply the schema and seed the demo tenant:
 
 ```bash

@@ -9,6 +9,6 @@ npm test
 npm run dev
 ```
 
-Register `http://localhost:3000/api/auth/callback/mu-auth` on the Modernize Utah account. The host must be an approved domain.
+Register `http://localhost:3000/api/v1/auth/callback` on the Modernize Utah account for local sign-in. Production uses `https://familyis.life/api/v1/auth/callback`. The host must be an approved domain.
 
 `/api/v1` accepts a JWT or a `wak_` API key. `/mcp` accepts the API key only.

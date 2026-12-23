@@ -41,7 +41,7 @@ export default async function SignInPage({
           ) : (
             <p className="text-sm text-muted-foreground">
               Set <code>AUTH_SECRET</code>, <code>DATABASE_URL</code>, <code>MU_AUTH_CLIENT_ID</code>,
-              and <code>MU_AUTH_CLIENT_SECRET</code> before sign-in can start.
+              and <code>MU_AUTH_SECRET</code> before sign-in can start.
             </p>
           )}
           <Button asChild variant="ghost">

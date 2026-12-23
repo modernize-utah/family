@@ -3,6 +3,50 @@ import { muAuthIssuer } from "@/lib/mu-auth-issuer";
 
 export { muAuthIssuer };
 export const muAuthProviderId = "mu-auth";
+export const muAuthCallbackPath = "/api/v1/auth/callback";
+
+export function muAuthOrigin(request?: { url: string } | null) {
+  for (const value of [process.env.AUTH_URL, process.env.NEXT_PUBLIC_APP_URL]) {
+    if (!value) {
+      continue;
+    }
+    try {
+      return new URL(value).origin;
+    } catch {
+      // Ignore a malformed configured origin and keep looking.
+    }
+  }
+  if (request?.url) {
+    try {
+      return new URL(request.url).origin;
+    } catch {
+      // Ignore a malformed request URL.
+    }
+  }
+  if (process.env.VERCEL_ENV === "production") {
+    return "https://familyis.life";
+  }
+  return "http://localhost:3000";
+}
+
+export function muAuthCallbackUrl(request?: { url: string } | null) {
+  return `${muAuthOrigin(request)}${muAuthCallbackPath}`;
+}
+
+export function muAuthHandlerUrl(requestUrl: string) {
+  const url = new URL(requestUrl);
+  url.pathname = `/api/auth/callback/${muAuthProviderId}`;
+  return url;
+}
+
+export function muAuthTokenFetch(callbackUrl: string): typeof fetch {
+  return (input, init) => {
+    if (init?.body instanceof URLSearchParams && init.body.has("redirect_uri")) {
+      init.body.set("redirect_uri", callbackUrl);
+    }
+    return fetch(input, init);
+  };
+}
 
 type MuAuthProfile = {
   sub: string;
@@ -22,7 +66,7 @@ export function muAuthConfigured() {
     process.env.AUTH_SECRET &&
       process.env.DATABASE_URL &&
       process.env.MU_AUTH_CLIENT_ID &&
-      process.env.MU_AUTH_CLIENT_SECRET,
+      process.env.MU_AUTH_SECRET,
   );
 }
 
@@ -36,21 +80,22 @@ export function muAuthConfigured() {
  * that token as RS256 and reject the callback, so the ID token is removed
  * before the response is accepted. The person is read from GET /oauth/userinfo.
  * PKCE S256 and state are required. The confidential client authenticates with
- * client_secret_post. The callback path is /api/auth/callback/mu-auth.
+ * client_secret_post. The callback path is /api/v1/auth/callback.
  */
-export function muAuth(): OAuthConfig<MuAuthProfile> {
+export function muAuth(request?: { url: string } | null): OAuthConfig<MuAuthProfile> {
   const issuer = muAuthIssuer();
+  const callbackUrl = muAuthCallbackUrl(request);
   return {
     id: muAuthProviderId,
     name: "Modernize Utah",
     type: "oauth",
     issuer,
     clientId: process.env.MU_AUTH_CLIENT_ID,
-    clientSecret: process.env.MU_AUTH_CLIENT_SECRET,
+    clientSecret: process.env.MU_AUTH_SECRET,
     checks: ["pkce", "state"],
     authorization: {
       url: `${issuer}/oauth/authorize`,
-      params: { scope: "openid profile email" },
+      params: { scope: "openid profile email", redirect_uri: callbackUrl },
     },
     token: {
       url: `${issuer}/oauth/token`,
