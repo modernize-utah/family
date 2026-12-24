@@ -7,6 +7,7 @@ import {
   deleteFamilyRecord,
   findFamilyForUser,
   findPersonById,
+  getDefaultFamilyForUser,
   getFamilyForUser,
   getMembership,
   getMembershipByIdOrSlug,
@@ -20,6 +21,7 @@ import {
   listRelationshipsForPerson,
   removeMembershipRecord,
   revokeInvite,
+  setDefaultFamilyForUser,
   updateFamilyRecord,
   updateMembershipRecord,
   updatePersonDetailsRecord,
@@ -128,6 +130,21 @@ export function createFamilyService() {
       return listFamiliesForUser(requireUser(actor));
     },
 
+    async getDefault(actor: Actor): Promise<Family | null> {
+      return getDefaultFamilyForUser(requireUser(actor));
+    },
+
+    async setDefault(actor: Actor, familyId: string): Promise<Family> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      await requireMember(userId, family.id);
+      const updated = await setDefaultFamilyForUser(userId, family.id);
+      if (!updated) {
+        throw new NotFoundError("Family not found");
+      }
+      return updated;
+    },
+
     async create(actor: Actor, input: { name: string; description?: string; slug?: string }): Promise<Family> {
       const userId = requireUser(actor);
       const name = input.name.trim();
@@ -143,7 +160,7 @@ export function createFamilyService() {
       try {
         const family = await createFamilyRecord(userId, person.id, { name, description, slug });
         await ensureFamilyConversation(userId, family.id, person.id);
-        return family;
+        return this.setDefault(actor, family.id);
       } catch (error) {
         if (isUniqueConflict(error)) {
           throw new ConflictError("That family slug is already in use");
@@ -166,7 +183,7 @@ export function createFamilyService() {
     ): Promise<Family> {
       const userId = requireUser(actor);
       const current = await resolveFamily(userId, familyId);
-      await requireEditor(userId, current.id);
+      await requireOwner(userId, current.id);
       const slug = input.slug !== undefined ? normalizeFamilySlug(input.slug, input.name || current.name) : undefined;
       try {
         const family = await updateFamilyRecord(userId, current.id, {
@@ -191,6 +208,7 @@ export function createFamilyService() {
       const family = await resolveFamily(userId, familyId);
       await requireOwner(userId, family.id);
       await deleteFamilyRecord(userId, family.id);
+      await getDefaultFamilyForUser(userId);
     },
 
     async listMembers(actor: Actor, familyId: string): Promise<FamilyMember[]> {

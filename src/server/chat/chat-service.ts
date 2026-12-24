@@ -9,7 +9,7 @@ import {
   markConversationRead,
   unreadCountForUser,
 } from "@/server/db/chat-records";
-import { findFamilyForUser, getMembershipForUser } from "@/server/db/family-records";
+import { findFamilyForUser, getDefaultFamilyForUser, getMembershipForUser } from "@/server/db/family-records";
 import { findPersonForUser } from "@/server/db/profile-records";
 import type { ChatMessage, ConversationDetail, ConversationSummary } from "@/server/chat/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
@@ -79,6 +79,10 @@ export function createChatService() {
       const resolvedId = family?.id ?? familyId;
       const membership = await getMembershipForUser(userId, resolvedId);
       if (!membership) {
+        throw new NotFoundError("Family not found");
+      }
+      const defaultFamily = await getDefaultFamilyForUser(userId);
+      if (!defaultFamily || defaultFamily.id !== resolvedId) {
         throw new NotFoundError("Family not found");
       }
       const person = await findPersonForUser(userId);

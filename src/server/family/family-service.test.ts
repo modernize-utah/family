@@ -29,6 +29,7 @@ jest.mock("../db/family-records", () => ({
   deleteFamilyRecord: jest.fn(),
   findFamilyForUser: jest.fn(),
   findPersonById: jest.fn(),
+  getDefaultFamilyForUser: jest.fn(),
   getFamilyForUser: jest.fn(),
   getMembership: jest.fn(),
   getMembershipByIdOrSlug: jest.fn(),
@@ -42,6 +43,7 @@ jest.mock("../db/family-records", () => ({
   listRelationshipsForPerson: jest.fn(async () => []),
   removeMembershipRecord: jest.fn(),
   revokeInvite: jest.fn(),
+  setDefaultFamilyForUser: jest.fn(),
   updateFamilyRecord: jest.fn(),
   updateMembershipRecord: jest.fn(),
   updatePersonDetailsRecord: jest.fn(),
@@ -108,6 +110,7 @@ describe("family service", () => {
       createdByUserId: "user_1",
       createdAt: "",
       updatedAt: "",
+      default: true,
     });
     jest.mocked(getMembershipByIdOrSlug).mockImplementation(async (_userId, _familyId, personId) =>
       jest.mocked(getMembership)(_userId, _familyId, personId),
@@ -135,6 +138,12 @@ describe("family service", () => {
 
   it("blocks a viewer from editing a family", async () => {
     jest.mocked(getMembershipForUser).mockResolvedValue(member({ accessRole: "viewer" }));
+    const families = createFamilyService();
+    await expect(families.update(actor, "family_1", { name: "New" })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("blocks an editor from editing family settings", async () => {
+    jest.mocked(getMembershipForUser).mockResolvedValue(member({ accessRole: "editor" }));
     const families = createFamilyService();
     await expect(families.update(actor, "family_1", { name: "New" })).rejects.toBeInstanceOf(ForbiddenError);
   });
@@ -208,7 +217,7 @@ describe("family service", () => {
       altEmail: "anna@example.com",
       phone: "555-0100",
       birthDate: "1815-12-10",
-      sex: "female",
+      sex: "Female",
       kinship: "spouse",
     });
 
@@ -221,7 +230,7 @@ describe("family service", () => {
         altEmail: "anna@example.com",
         phone: "555-0100",
         birthDate: "1815-12-10",
-        sex: "female",
+        sex: "Female",
       }),
     );
   });

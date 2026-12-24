@@ -1,6 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const protectedPrefixes = ["/families", "/messages", "/people", "/profile", "/onboarding", "/workspace"];
+const protectedPrefixes = [
+  "/families",
+  "/messages",
+  "/people",
+  "/profile",
+  "/onboarding",
+  "/workspace",
+  "/settings",
+  "/home",
+];
 
 function isProtectedPath(pathname: string) {
   return protectedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

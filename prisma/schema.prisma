@@ -193,6 +193,7 @@ model FamilyMembership {
   personId        String   @map("person_id")
   kinship         String   @default("other")
   accessRole      String   @default("viewer") @map("access_role")
+  isDefault       Boolean  @default(false) @map("default")
   invitedByUserId String?  @map("invited_by_user_id")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")

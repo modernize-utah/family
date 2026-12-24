@@ -36,7 +36,7 @@ export function OnboardingForm() {
       altEmail,
       bio,
     });
-    router.push("/families");
+    router.push("/home");
   }
 
   return (

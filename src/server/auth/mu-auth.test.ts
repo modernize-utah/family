@@ -12,9 +12,9 @@ import {
 describe("sign-in return path", () => {
   it("keeps a local path and drops anything else", () => {
     expect(signInRedirectPath("/families")).toBe("/families");
-    expect(signInRedirectPath("https://mu-auth.org")).toBe("/workspace");
-    expect(signInRedirectPath("//mu-auth.org")).toBe("/workspace");
-    expect(signInRedirectPath(undefined)).toBe("/workspace");
+    expect(signInRedirectPath("https://mu-auth.org")).toBe("/home");
+    expect(signInRedirectPath("//mu-auth.org")).toBe("/home");
+    expect(signInRedirectPath(undefined)).toBe("/home");
   });
 });
 

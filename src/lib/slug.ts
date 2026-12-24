@@ -1,6 +1,6 @@
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export const RESERVED_FAMILY_SLUGS = new Set(["new"]);
+export const RESERVED_FAMILY_SLUGS = new Set(["new", "default"]);
 export const RESERVED_MEMBER_SLUGS = new Set(["members", "chat", "tree", "identity", "new"]);
 
 export function toKebabCase(value: string): string {

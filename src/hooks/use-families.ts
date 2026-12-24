@@ -15,6 +15,16 @@ export function useFamilies() {
   });
 }
 
+export function useDefaultFamily() {
+  return useQuery({
+    queryKey: ["families", "default"],
+    queryFn: async () => {
+      const body = await api<{ family: Family | null }>("/api/v1/families/default");
+      return body.family;
+    },
+  });
+}
+
 export function useFamily(familyId: string) {
   return useQuery({
     queryKey: ["families", familyId],
@@ -72,6 +82,7 @@ function useInvalidateFamily(familyId?: string) {
   const queryClient = useQueryClient();
   return async () => {
     await queryClient.invalidateQueries({ queryKey: ["families"] });
+    await queryClient.invalidateQueries({ queryKey: ["conversations"] });
     await queryClient.invalidateQueries({ queryKey: ["me"] });
     if (familyId) {
       await queryClient.invalidateQueries({ queryKey: ["families", familyId] });
@@ -89,6 +100,17 @@ export function useCreateFamily() {
       api<{ family: Family }>("/api/v1/families", {
         method: "POST",
         body: JSON.stringify(input),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useSetDefaultFamily() {
+  const invalidate = useInvalidateFamily();
+  return useMutation({
+    mutationFn: (familyId: string) =>
+      api<{ family: Family }>(`/api/v1/families/${familyId}/default`, {
+        method: "POST",
       }),
     onSuccess: invalidate,
   });

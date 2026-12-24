@@ -87,6 +87,7 @@ describe("family API", () => {
     slug: "lovelace",
     description: "",
     createdByUserId: "user_1",
+    default: true,
     createdAt: "2026-12-23T00:00:00.000Z",
     updatedAt: "2026-12-23T00:00:00.000Z",
   };

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CHILD_KINSHIPS, PARENT_KINSHIPS } from "@/server/family/constants";
 import { useFamilyTree } from "@/hooks/use-families";
-import { familyPath } from "@/lib/slug";
+import { OpenFamilyLink } from "@/components/open-family-link";
 
 export function FamilyTree({ familyId }: { familyId: string }) {
   const tree = useFamilyTree(familyId);
@@ -80,9 +80,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
             <p className="text-sm text-muted-foreground">No linked families yet.</p>
           ) : null}
           {tree.data.linkedFamilies.map((family) => (
-            <Link key={family.id} href={familyPath(family)} className="hover:underline">
-              {family.name}
-            </Link>
+            <OpenFamilyLink key={family.id} family={family} />
           ))}
         </CardContent>
       </Card>

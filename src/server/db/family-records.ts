@@ -1,12 +1,12 @@
 import { createId, withScope } from "@/server/db/scoped";
-import { asIso, asString, asStringOrNull, isUniqueConflict } from "@/server/db/map";
+import { asBoolean, asIso, asString, asStringOrNull, isUniqueConflict } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import { normalizeEmail } from "@/server/family/email";
 import type { Family, FamilyInvite, FamilyMember, Relationship } from "@/server/family/types";
 import type { Person } from "@/server/profile/types";
 import { personFullName, slugCandidate, slugFromName } from "@/lib/slug";
 
-function mapFamily(row: Record<string, unknown>): Family {
+function mapFamily(row: Record<string, unknown>, isDefault = false): Family {
   return {
     id: asString(row.id),
     name: asString(row.name),
@@ -15,7 +15,40 @@ function mapFamily(row: Record<string, unknown>): Family {
     createdByUserId: asString(row.createdByUserId),
     createdAt: asIso(row.createdAt) ?? "",
     updatedAt: asIso(row.updatedAt) ?? "",
+    default: isDefault,
   };
+}
+
+async function ensureDefaultMembership(
+  db: {
+    familyMembership: {
+      findMany: (args?: object) => Promise<Record<string, unknown>[]>;
+      updateMany: (args: { where?: object; data: Record<string, unknown> }) => Promise<unknown>;
+    };
+  },
+  personId: string,
+): Promise<void> {
+  const memberships = await db.familyMembership.findMany({
+    where: { personId },
+    orderBy: { createdAt: "asc" },
+  });
+  if (memberships.length === 0) {
+    return;
+  }
+  const defaults = memberships.filter((membership) => asBoolean(membership.isDefault));
+  if (defaults.length === 1) {
+    return;
+  }
+  if (defaults.length > 1) {
+    await db.familyMembership.updateMany({
+      where: { personId },
+      data: { isDefault: false },
+    });
+  }
+  await db.familyMembership.updateMany({
+    where: { id: asString(memberships[0].id) },
+    data: { isDefault: true },
+  });
 }
 
 function mapInvite(row: Record<string, unknown>): FamilyInvite {
@@ -53,6 +86,7 @@ export async function listFamiliesForUser(userId: string): Promise<Family[]> {
     if (!person) {
       return [];
     }
+    await ensureDefaultMembership(db, asString(person.id));
     const memberships = await db.familyMembership.findMany({
       where: { personId: person.id },
     });
@@ -60,10 +94,10 @@ export async function listFamiliesForUser(userId: string): Promise<Family[]> {
     for (const membership of memberships) {
       const family = await db.family.findFirst({ where: { id: membership.familyId } });
       if (family) {
-        families.push(mapFamily(family));
+        families.push(mapFamily(family, asBoolean(membership.isDefault)));
       }
     }
-    return families.sort((a, b) => a.name.localeCompare(b.name));
+    return families.sort((a, b) => Number(b.default) - Number(a.default) || a.name.localeCompare(b.name));
   });
 }
 
@@ -100,7 +134,9 @@ export async function createFamilyRecord(
             updatedAt: new Date(),
           },
         });
-        return mapFamily(family);
+        await ensureDefaultMembership(db, personId);
+        const membership = await db.familyMembership.findFirst({ where: { familyId, personId } });
+        return mapFamily(family, asBoolean(membership?.isDefault));
       });
     } catch (error) {
       lastError = error;
@@ -112,19 +148,82 @@ export async function createFamilyRecord(
   throw lastError;
 }
 
+async function membershipDefault(
+  db: {
+    person: { findFirst: (args?: object) => Promise<Record<string, unknown> | null> };
+    familyMembership: { findFirst: (args?: object) => Promise<Record<string, unknown> | null> };
+  },
+  userId: string,
+  familyId: string,
+): Promise<boolean> {
+  const person = await db.person.findFirst({ where: { userId } });
+  if (!person) {
+    return false;
+  }
+  const membership = await db.familyMembership.findFirst({
+    where: { familyId, personId: asString(person.id) },
+  });
+  return asBoolean(membership?.isDefault);
+}
+
 export async function findFamilyForUser(userId: string, idOrSlug: string): Promise<Family | null> {
   return withScope({ type: "user", userId }, async (db) => {
     const family = await db.family.findFirst({
       where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
     });
-    return family ? mapFamily(family) : null;
+    if (!family) {
+      return null;
+    }
+    return mapFamily(family, await membershipDefault(db, userId, asString(family.id)));
   });
 }
 
 export async function getFamilyForUser(userId: string, familyId: string): Promise<Family | null> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
     const family = await db.family.findFirst({ where: { id: familyId } });
-    return family ? mapFamily(family) : null;
+    if (!family) {
+      return null;
+    }
+    return mapFamily(family, await membershipDefault(db, userId, familyId));
+  });
+}
+
+export async function getDefaultFamilyForUser(userId: string): Promise<Family | null> {
+  const families = await listFamiliesForUser(userId);
+  return families.find((family) => family.default) ?? families[0] ?? null;
+}
+
+export async function setDefaultFamilyForUser(userId: string, familyId: string): Promise<Family | null> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const person = await db.person.findFirst({ where: { userId } });
+    if (!person) {
+      return null;
+    }
+    const personId = asString(person.id);
+    const membership = await db.familyMembership.findFirst({ where: { familyId, personId } });
+    if (!membership) {
+      return null;
+    }
+    await db.familyMembership.updateMany({
+      where: { personId },
+      data: { isDefault: false },
+    });
+    await db.familyMembership.updateMany({
+      where: { id: asString(membership.id) },
+      data: { isDefault: true },
+    });
+    const family = await db.family.findFirst({ where: { id: familyId } });
+    return family ? mapFamily(family, true) : null;
+  });
+}
+
+export async function ensureDefaultFamilyForUser(userId: string): Promise<void> {
+  await withScope({ type: "user", userId }, async (db) => {
+    const person = await db.person.findFirst({ where: { userId } });
+    if (!person) {
+      return;
+    }
+    await ensureDefaultMembership(db, asString(person.id));
   });
 }
 
@@ -143,7 +242,10 @@ export async function updateFamilyRecord(
       },
     });
     const family = await db.family.findFirst({ where: { id: familyId } });
-    return family ? mapFamily(family) : null;
+    if (!family) {
+      return null;
+    }
+    return mapFamily(family, await membershipDefault(db, userId, familyId));
   });
 }
 
@@ -335,6 +437,7 @@ export async function addMembershipRecord(
         updatedAt: new Date(),
       },
     });
+    await ensureDefaultMembership(db, input.personId);
   });
 }
 
@@ -363,6 +466,7 @@ export async function removeMembershipRecord(userId: string, familyId: string, p
       where: { familyId, personId, status: "pending" },
       data: { status: "revoked" },
     });
+    await ensureDefaultMembership(db, personId);
   });
 }
 
@@ -479,7 +583,7 @@ export async function listFamiliesForPerson(userId: string, personId: string): P
       const familyId = asString(membership.familyId);
       const family = await db.family.findFirst({ where: { id: familyId } });
       if (family) {
-        families.push(mapFamily(family));
+        families.push(mapFamily(family, await membershipDefault(db, userId, familyId)));
       }
     }
     return families;

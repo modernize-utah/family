@@ -8,6 +8,7 @@ export type Family = {
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;
+  default: boolean;
 };
 
 export type FamilyMember = {

@@ -207,6 +207,18 @@ export function createApi(deps: {
     }
   });
 
+  app.get("/families/default", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ family: await deps.families.getDefault(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
   app.post("/families", async (c) => {
     if (!deps.families) {
       return c.json({ error: "not found" }, 404);
@@ -217,6 +229,18 @@ export function createApi(deps: {
     }
     try {
       return c.json({ family: await deps.families.create(c.get("actor"), parsed.data) }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/default", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ family: await deps.families.setDefault(c.get("actor"), c.req.param("familyId")) });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

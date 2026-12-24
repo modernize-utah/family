@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
-import { familyPath } from "@/lib/slug";
+import { OpenFamilyLink } from "@/components/open-family-link";
+import { canonicalGender } from "@/server/family/person-fields";
 import { useMe } from "@/hooks/use-me";
 
 function detail(label: string, value: string | null | undefined) {
@@ -67,7 +67,7 @@ export function PersonCard({ personId }: { personId: string }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-1">
           {detail("Middle name", record.middleName)}
-          {detail("Gender", record.sex)}
+          {detail("Gender", canonicalGender(record.sex) ?? record.sex)}
           {detail("Birth date", record.birthDate)}
           {detail("Phone", record.phone)}
           {detail("Alternate email", record.altEmail)}
@@ -83,9 +83,7 @@ export function PersonCard({ personId }: { personId: string }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {families.map((family) => (
-            <Link key={family.id} href={familyPath(family)} className="hover:underline">
-              {family.name}
-            </Link>
+            <OpenFamilyLink key={family.id} family={family} />
           ))}
         </CardContent>
       </Card>

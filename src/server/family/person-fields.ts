@@ -1,11 +1,22 @@
 import { normalizeEmail } from "@/server/family/email";
 import { ValidationError } from "@/server/tenancy/errors";
 
-export const GENDERS = ["female", "male", "nonbinary", "unspecified"] as const;
+export const GENDERS = ["Male", "Female"] as const;
 export type Gender = (typeof GENDERS)[number];
 
 export function isGender(value: string): value is Gender {
   return (GENDERS as readonly string[]).includes(value);
+}
+
+export function canonicalGender(value: string | null | undefined): Gender | null {
+  const next = value?.trim().toLowerCase();
+  if (next === "male") {
+    return "Male";
+  }
+  if (next === "female") {
+    return "Female";
+  }
+  return null;
 }
 
 export function displayNameFrom(input: {
@@ -57,8 +68,8 @@ export function normalizeGender(value: string | null | undefined): string | null
   if (value === null || value.trim() === "") {
     return null;
   }
-  const next = value.trim();
-  if (!isGender(next)) {
+  const next = canonicalGender(value);
+  if (!next) {
     throw new ValidationError("Unknown gender");
   }
   return next;

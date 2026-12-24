@@ -13,7 +13,7 @@ type BrandLogoProps = {
 export function BrandLogo({
   href = "/",
   size = 40,
-  withWordmark = true,
+  withWordmark = false,
   preload = false,
   className,
 }: BrandLogoProps) {
