@@ -1,4 +1,7 @@
 export function pageTitle(pathname: string, familyName?: string | null): string {
+  if (pathname === "/messages/new") {
+    return "New message";
+  }
   if (pathname === "/messages" || pathname.startsWith("/messages/")) {
     return "Messages";
   }

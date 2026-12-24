@@ -8,5 +8,5 @@ export default async function ConversationPage({
   params: Promise<{ conversationId: string }>;
 }) {
   const { conversationId } = await params;
-  return <ConversationThread conversationId={conversationId} />;
+  return <ConversationThread conversationId={conversationId} showBack />;
 }

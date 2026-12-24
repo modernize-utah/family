@@ -3,12 +3,19 @@ import { asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import type { ChatMessage, ConversationDetail, ConversationKind, ConversationSummary } from "@/server/chat/types";
 
-function dmKeyFor(personA: string, personB: string): string {
-  return [personA, personB].sort().join(":");
+function memberKeyFor(personIds: string[]): string {
+  return [...new Set(personIds)].sort().join(":");
 }
 
 function asKind(value: unknown): ConversationKind {
-  return value === "dm" ? "dm" : "family_group";
+  if (value === "dm" || value === "group") {
+    return value;
+  }
+  return "family_group";
+}
+
+function personLabel(person: { displayName?: string; givenName?: string } | null | undefined): string {
+  return person?.displayName || person?.givenName || "Family member";
 }
 
 async function currentPerson(db: { person: { findFirst: (args?: object) => Promise<Record<string, unknown> | null> } }, userId: string) {
@@ -51,8 +58,8 @@ function conversationInDefaultFamily(
   if (kind === "family_group") {
     return asStringOrNull(conversation.familyId) === scope.familyId;
   }
-  const other = members.find((member) => asString(member.personId) !== selfPersonId);
-  return Boolean(other && scope.memberIds.has(asString(other.personId)));
+  const others = members.filter((member) => asString(member.personId) !== selfPersonId);
+  return others.length > 0 && others.every((member) => scope.memberIds.has(asString(member.personId)));
 }
 
 async function mapMessage(
@@ -65,7 +72,7 @@ async function mapMessage(
     id: asString(row.id),
     conversationId: asString(row.conversationId),
     senderPersonId: asString(row.senderPersonId),
-    senderName: person?.displayName || person?.givenName || "Family member",
+    senderName: personLabel(person),
     body: asString(row.body),
     createdAt: asIso(row.createdAt) ?? "",
   };
@@ -110,10 +117,14 @@ async function summarizeConversation(
       : null;
     title = family ? `${asString(family.name)} chat` : "Family chat";
   } else {
-    const other = members.find((member) => asString(member.personId) !== selfPersonId);
-    otherPersonId = other ? asString(other.personId) : null;
-    const person = otherPersonId ? await db.person.findFirst({ where: { id: otherPersonId } }) : null;
-    title = person ? mapPerson(person).displayName || mapPerson(person).givenName || "Direct message" : "Direct message";
+    const others = members.filter((member) => asString(member.personId) !== selfPersonId);
+    otherPersonId = others.length === 1 ? asString(others[0]?.personId) : null;
+    const names: string[] = [];
+    for (const member of others) {
+      const person = await db.person.findFirst({ where: { id: asString(member.personId) } });
+      names.push(personLabel(person ? mapPerson(person) : null));
+    }
+    title = names.length > 0 ? names.join(", ") : kind === "group" ? "Group message" : "Direct message";
   }
 
   return {
@@ -348,53 +359,66 @@ export async function markConversationRead(userId: string, conversationId: strin
   });
 }
 
-export async function findOrCreateDm(userId: string, otherPersonId: string): Promise<ConversationDetail | null> {
+export async function findOrCreateThread(userId: string, personIds: string[]): Promise<ConversationDetail | null> {
   return withScope({ type: "user", userId }, async (db) => {
     const self = await currentPerson(db, userId);
-    if (!self || self.id === otherPersonId) {
+    if (!self) {
       return null;
     }
-    const other = await db.person.findFirst({ where: { id: otherPersonId } });
-    if (!other || !other.userId) {
+    const others = [...new Set(personIds.map((personId) => personId.trim()).filter(Boolean))].filter(
+      (personId) => personId !== self.id,
+    );
+    if (others.length === 0) {
       return null;
     }
     const scope = await defaultFamilyScope(db, self.id);
-    if (!scope || !scope.memberIds.has(otherPersonId)) {
+    if (!scope) {
       return null;
     }
-    const dmKey = dmKeyFor(self.id, otherPersonId);
+    for (const personId of others) {
+      const person = await db.person.findFirst({ where: { id: personId } });
+      if (!person || !person.userId || !scope.memberIds.has(personId)) {
+        return null;
+      }
+    }
+    const memberPersonIds = [self.id, ...others];
+    const dmKey = memberKeyFor(memberPersonIds);
     let conversation = await db.conversation.findFirst({ where: { dmKey } });
     if (!conversation) {
       conversation = await db.conversation.create({
         data: {
           id: createId("conv"),
-          kind: "dm",
+          kind: others.length === 1 ? "dm" : "group",
           familyId: null,
           dmKey,
           updatedAt: new Date(),
         },
       });
       const conversationId = asString(conversation.id);
-      await db.conversationMember.create({
-        data: {
-          id: createId("cmem"),
-          conversationId,
-          personId: self.id,
-          familyId: null,
-        },
-      });
-      await db.conversationMember.create({
-        data: {
-          id: createId("cmem"),
-          conversationId,
-          personId: otherPersonId,
-          familyId: null,
-        },
-      });
+      for (const personId of memberPersonIds) {
+        await db.conversationMember.create({
+          data: {
+            id: createId("cmem"),
+            conversationId,
+            personId,
+            familyId: null,
+          },
+        });
+      }
     }
     const summary = await summarizeConversation(db, conversation, self.id);
-    return { ...summary, memberPersonIds: [self.id, otherPersonId] };
+    const members = await db.conversationMember.findMany({
+      where: { conversationId: asString(conversation.id) },
+    });
+    return {
+      ...summary,
+      memberPersonIds: members.map((member) => asString(member.personId)),
+    };
   });
+}
+
+export async function findOrCreateDm(userId: string, otherPersonId: string): Promise<ConversationDetail | null> {
+  return findOrCreateThread(userId, [otherPersonId]);
 }
 
 export async function unreadCountForUser(userId: string): Promise<number> {

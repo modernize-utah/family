@@ -13,5 +13,9 @@ export function FamilyChat({ familyId }: { familyId: string }) {
     return <p className="text-sm text-destructive">Family chat could not be loaded.</p>;
   }
 
-  return <ConversationThread conversationId={conversation.data.id} />;
+  return (
+    <div className="flex min-h-[32rem] flex-col overflow-hidden rounded-xl border border-border">
+      <ConversationThread conversationId={conversation.data.id} />
+    </div>
+  );
 }

@@ -1,4 +1,4 @@
-export type ConversationKind = "family_group" | "dm";
+export type ConversationKind = "family_group" | "dm" | "group";
 
 export type ConversationSummary = {
   id: string;

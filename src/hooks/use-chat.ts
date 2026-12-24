@@ -90,3 +90,19 @@ export function useOpenDm() {
     },
   });
 }
+
+export function useOpenThread() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (personIds: string[]) => {
+      const body = await api<{ conversation: ConversationDetail }>("/api/v1/conversations", {
+        method: "POST",
+        body: JSON.stringify({ personIds }),
+      });
+      return body.conversation;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+  });
+}

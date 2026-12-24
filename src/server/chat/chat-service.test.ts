@@ -4,6 +4,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy
 import {
   createMessageForUser,
   findOrCreateDm,
+  findOrCreateThread,
   getConversationForUser,
   listConversationsForUser,
   listMessagesForUser,
@@ -13,6 +14,7 @@ jest.mock("../db/chat-records", () => ({
   createMessageForUser: jest.fn(),
   ensureFamilyConversation: jest.fn(),
   findOrCreateDm: jest.fn(),
+  findOrCreateThread: jest.fn(),
   getConversationForUser: jest.fn(),
   listConversationsForUser: jest.fn(),
   listMessagesForUser: jest.fn(),
@@ -83,6 +85,27 @@ describe("chat service", () => {
     });
     const chat = createChatService();
     await expect(chat.openDm(actor, "person_2")).resolves.toMatchObject({ id: "conv_dm" });
+  });
+
+  it("opens a thread with several family members", async () => {
+    jest.mocked(findOrCreateThread).mockResolvedValue({
+      id: "conv_group",
+      kind: "group",
+      familyId: null,
+      title: "Byron, Ada",
+      unreadCount: 0,
+      lastMessage: null,
+      otherPersonId: null,
+      memberPersonIds: ["person_1", "person_2", "person_3"],
+    });
+    const chat = createChatService();
+    await expect(chat.openThread(actor, ["person_2", "person_3"])).resolves.toMatchObject({ id: "conv_group" });
+    expect(findOrCreateThread).toHaveBeenCalledWith("user_1", ["person_2", "person_3"]);
+  });
+
+  it("rejects a thread with no people", async () => {
+    const chat = createChatService();
+    await expect(chat.openThread(actor, ["  "])).rejects.toBeInstanceOf(ValidationError);
   });
 
   it("lists conversations for the signed-in user", async () => {

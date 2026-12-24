@@ -48,6 +48,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const defaultFamily = families.data?.find((family) => family.default) ?? families.data?.[0] ?? null;
   const unread = conversations.data?.unreadCount ?? 0;
   const title = pageTitle(pathname, defaultFamily?.name);
+  const messagesLayout = pathname === "/messages" || pathname.startsWith("/messages/");
   const showPicker = (families.data?.length ?? 0) > 1;
   const initials = useMemo(() => {
     const source = user.name || user.email || "A";
@@ -222,12 +223,21 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             </DropdownMenuContent>
           </DropdownMenu>
         </header>
-        <main id="main" className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6">
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">{children}</div>
+        <main
+          id="main"
+          className={
+            messagesLayout
+              ? "min-h-0 flex-1 overflow-hidden"
+              : "min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6"
+          }
+        >
+          {messagesLayout ? children : <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">{children}</div>}
         </main>
-        <footer className="flex h-12 shrink-0 items-center border-t border-border px-4 text-sm text-muted-foreground">
-          {defaultFamily?.name ?? ""}
-        </footer>
+        {messagesLayout ? null : (
+          <footer className="flex h-12 shrink-0 items-center border-t border-border px-4 text-sm text-muted-foreground">
+            {defaultFamily?.name ?? ""}
+          </footer>
+        )}
       </div>
     </div>
   );

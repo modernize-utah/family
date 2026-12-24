@@ -82,6 +82,10 @@ const dmInput = z.object({
   personId: z.string(),
 });
 
+const threadInput = z.object({
+  personIds: z.array(z.string()).min(1),
+});
+
 async function readJson(c: { req: { json: () => Promise<unknown> } }) {
   return c.req.json().catch(() => null);
 }
@@ -458,6 +462,22 @@ export function createApi(deps: {
         conversations: await deps.chat.list(c.get("actor")),
         unreadCount: await deps.chat.unreadCount(c.get("actor")),
       });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/conversations", async (c) => {
+    if (!deps.chat) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = threadInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ conversation: await deps.chat.openThread(c.get("actor"), parsed.data.personIds) }, 201);
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

@@ -3,6 +3,7 @@ import {
   createMessageForUser,
   ensureFamilyConversation,
   findOrCreateDm,
+  findOrCreateThread,
   getConversationForUser,
   listConversationsForUser,
   listMessagesForUser,
@@ -97,6 +98,18 @@ export function createChatService() {
       const conversation = await findOrCreateDm(requireUser(actor), personId);
       if (!conversation) {
         throw new NotFoundError("That person cannot be messaged");
+      }
+      return conversation;
+    },
+
+    async openThread(actor: Actor, personIds: string[]): Promise<ConversationDetail> {
+      const uniqueIds = [...new Set(personIds.map((personId) => personId.trim()).filter(Boolean))];
+      if (uniqueIds.length === 0) {
+        throw new ValidationError("Choose at least one person");
+      }
+      const conversation = await findOrCreateThread(requireUser(actor), uniqueIds);
+      if (!conversation) {
+        throw new NotFoundError("Those people cannot be messaged");
       }
       return conversation;
     },
