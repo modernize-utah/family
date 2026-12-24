@@ -18,7 +18,9 @@ import {
   ensurePersonForUser,
   findPersonByEmail,
   findUserByEmail,
+  updateProfile,
 } from "@/server/db/profile-records";
+import { updatePersonDetailsRecord } from "@/server/db/family-records";
 import { addClaimedMemberToFamilyConversation, ensureFamilyConversation } from "@/server/db/chat-records";
 
 jest.mock("../db/family-records", () => ({
@@ -55,6 +57,7 @@ jest.mock("../db/profile-records", () => ({
   ensurePersonForUser: jest.fn(),
   findPersonByEmail: jest.fn(),
   findUserByEmail: jest.fn(),
+  updateProfile: jest.fn(),
 }));
 
 jest.mock("../db/chat-records", () => ({
@@ -284,5 +287,78 @@ describe("family service", () => {
   it("keeps the last owner in the family", async () => {
     const families = createFamilyService();
     await expect(families.removeMember(actor, "family_1", "person_1")).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("lets a claimed member update their own person details", async () => {
+    jest.mocked(updateProfile).mockResolvedValue({
+      id: "profile_1",
+      userId: "user_1",
+      givenName: "Augusta",
+      middleName: "Ada",
+      familyName: "Lovelace",
+      preferredName: "",
+      displayName: "Augusta Ada Lovelace",
+      bio: "",
+      birthDate: "1815-12-10",
+      sex: "Female",
+      phone: "555-0100",
+      altEmail: "ada.alt@example.com",
+      image: null,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const families = createFamilyService();
+    await families.updateMember(actor, "family_1", "person_1", {
+      givenName: "Augusta",
+      middleName: "Ada",
+      familyName: "Lovelace",
+      altEmail: "ada.alt@example.com",
+      phone: "555-0100",
+      birthDate: "1815-12-10",
+      sex: "Female",
+      slug: "ada-lovelace",
+    });
+
+    expect(updateProfile).toHaveBeenCalledWith(
+      "user_1",
+      expect.objectContaining({
+        givenName: "Augusta",
+        middleName: "Ada",
+        familyName: "Lovelace",
+        altEmail: "ada.alt@example.com",
+        phone: "555-0100",
+        birthDate: "1815-12-10",
+        sex: "Female",
+        slug: "ada-lovelace",
+      }),
+    );
+    expect(updatePersonDetailsRecord).not.toHaveBeenCalled();
+  });
+
+  it("rejects editing another claimed member's person details", async () => {
+    const other = person({ id: "person_2", userId: "user_2", email: "other@example.com" });
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
+      if (personId === "person_1") {
+        return member();
+      }
+      if (personId === "person_2") {
+        return member({
+          id: "fmem_2",
+          personId: "person_2",
+          kinship: "father",
+          accessRole: "editor",
+          person: other,
+        });
+      }
+      return null;
+    });
+    const families = createFamilyService();
+    await expect(
+      families.updateMember(actor, "family_1", "person_2", {
+        givenName: "William",
+        familyName: "King",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(updateProfile).not.toHaveBeenCalled();
+    expect(updatePersonDetailsRecord).not.toHaveBeenCalled();
   });
 });

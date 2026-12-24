@@ -33,6 +33,7 @@ import {
   findPersonByEmail,
   findPersonForUser,
   findUserByEmail,
+  updateProfile,
 } from "@/server/db/profile-records";
 import { canEditFamily, isAccessRole, isKinship } from "@/server/family/constants";
 import { normalizeEmail } from "@/server/family/email";
@@ -375,47 +376,75 @@ export function createFamilyService() {
         input.sex !== undefined;
       const wantsSlug = input.slug !== undefined;
       if (wantsDetails) {
-        if (target.person.userId) {
+        if (target.person.userId && !editingSelf) {
           throw new ForbiddenError("Claimed members update their own profile");
         }
-        if (!canEditFamily(actorMembership.accessRole)) {
-          throw new ForbiddenError("You cannot change this member");
-        }
-        await updatePersonDetailsRecord(userId, familyId, personId, {
-          givenName: details.givenName,
-          middleName: details.middleName,
-          familyName: details.familyName,
-          altEmail: details.altEmail,
-          phone: details.phone,
-          birthDate: details.birthDate,
-          sex: details.sex,
-          displayName: displayNameFrom({
-            givenName: details.givenName ?? target.person.givenName,
-            middleName: details.middleName ?? target.person.middleName,
-            familyName: details.familyName ?? target.person.familyName,
-          }),
-        });
-      }
-      if (wantsSlug) {
         if (!editingSelf && !canEditFamily(actorMembership.accessRole)) {
           throw new ForbiddenError("You cannot change this member");
         }
-        const slug = normalizeMemberSlug(
-          input.slug,
-          personFullName({
-            givenName: details.givenName ?? target.person.givenName,
-            middleName: details.middleName ?? target.person.middleName,
-            familyName: details.familyName ?? target.person.familyName,
-            displayName: target.person.displayName,
-          }),
-        );
+      }
+      if (wantsSlug && !editingSelf && !canEditFamily(actorMembership.accessRole)) {
+        throw new ForbiddenError("You cannot change this member");
+      }
+      const nextSlug = wantsSlug
+        ? normalizeMemberSlug(
+            input.slug,
+            personFullName({
+              givenName: details.givenName ?? target.person.givenName,
+              middleName: details.middleName ?? target.person.middleName,
+              familyName: details.familyName ?? target.person.familyName,
+              displayName: target.person.displayName,
+            }),
+          )
+        : undefined;
+      if (editingSelf && (wantsDetails || wantsSlug)) {
         try {
-          await updatePersonDetailsRecord(userId, familyId, personId, { slug });
+          await updateProfile(userId, {
+            ...(wantsDetails
+              ? {
+                  givenName: details.givenName,
+                  middleName: details.middleName,
+                  familyName: details.familyName,
+                  altEmail: details.altEmail,
+                  phone: details.phone,
+                  birthDate: details.birthDate,
+                  sex: details.sex,
+                }
+              : {}),
+            ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
+          });
         } catch (error) {
           if (isUniqueConflict(error)) {
             throw new ConflictError("That member slug is already in use");
           }
           throw error;
+        }
+      } else {
+        if (wantsDetails) {
+          await updatePersonDetailsRecord(userId, familyId, personId, {
+            givenName: details.givenName,
+            middleName: details.middleName,
+            familyName: details.familyName,
+            altEmail: details.altEmail,
+            phone: details.phone,
+            birthDate: details.birthDate,
+            sex: details.sex,
+            displayName: displayNameFrom({
+              givenName: details.givenName ?? target.person.givenName,
+              middleName: details.middleName ?? target.person.middleName,
+              familyName: details.familyName ?? target.person.familyName,
+            }),
+          });
+        }
+        if (nextSlug !== undefined) {
+          try {
+            await updatePersonDetailsRecord(userId, familyId, personId, { slug: nextSlug });
+          } catch (error) {
+            if (isUniqueConflict(error)) {
+              throw new ConflictError("That member slug is already in use");
+            }
+            throw error;
+          }
         }
       }
       if (input.accessRole !== undefined) {

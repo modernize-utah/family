@@ -171,6 +171,7 @@ function MemberEditor({
   familySlug,
   canEdit,
   canChangeAccess,
+  isSelf,
   pending,
   error,
   onSave,
@@ -180,6 +181,7 @@ function MemberEditor({
   familySlug: string;
   canEdit: boolean;
   canChangeAccess: boolean;
+  isSelf: boolean;
   pending: boolean;
   error?: string;
   onSave: (input: {
@@ -198,6 +200,8 @@ function MemberEditor({
 }) {
   const router = useRouter();
   const claimed = Boolean(member.person.userId);
+  const canEditDetails = isSelf || (canEdit && !claimed);
+  const canSave = canEdit || isSelf;
   const [givenName, setGivenName] = useState(member.person.givenName);
   const [middleName, setMiddleName] = useState(member.person.middleName);
   const [familyName, setFamilyName] = useState(member.person.familyName);
@@ -212,7 +216,7 @@ function MemberEditor({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const updated = await onSave({
-      ...(canEdit && !claimed
+      ...(canEditDetails
         ? {
             givenName,
             middleName,
@@ -240,7 +244,7 @@ function MemberEditor({
         {member.person.email ? member.person.email : "No email on file"}
         {claimed ? " · Claimed account" : ""}
       </p>
-      {canEdit && !claimed ? (
+      {canEditDetails ? (
         <>
           <div className="grid gap-3 md:grid-cols-3">
             <div className="flex flex-col gap-1.5">
@@ -289,10 +293,10 @@ function MemberEditor({
           id="editSlug"
           value={slug}
           onChange={(event) => setSlug(event.target.value)}
-          disabled={!canEdit}
+          disabled={!canSave}
         />
       </div>
-      {canEdit ? (
+      {canSave ? (
         <div className="grid gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="editKinship">Identity</Label>
@@ -330,7 +334,7 @@ function MemberEditor({
       ) : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        {canEdit ? (
+        {canSave ? (
           <Button type="submit" disabled={pending}>
             Save member
           </Button>
@@ -371,7 +375,7 @@ export function MembersPanel({
   const familySlug = family.data?.slug || familyId;
   const adding = !memberSlug;
 
-  if (family.isLoading || members.isLoading) {
+  if (family.isLoading || members.isLoading || me.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading members…</p>;
   }
   if (family.isError || !family.data) {
@@ -450,6 +454,7 @@ export function MembersPanel({
               familySlug={familySlug}
               canEdit={Boolean(canEdit)}
               canChangeAccess={self?.accessRole === "owner"}
+              isSelf={selected.personId === me.data?.person.id}
               pending={update.isPending || remove.isPending}
               error={update.isError ? update.error.message : remove.isError ? remove.error.message : undefined}
               onSave={(input) => update.mutateAsync({ personId: selected.personId, ...input }).then((result) => result.member)}
