@@ -59,6 +59,14 @@ const memberInput = z.object({
   birthDate: z.string().nullable().optional(),
   sex: z.string().nullable().optional(),
   slug: z.string().optional(),
+  username: z.string().nullable().optional(),
+  password: z.string().nullable().optional(),
+});
+
+const childAccountInput = z.object({
+  username: z.string().optional(),
+  password: z.string(),
+  email: z.string().nullable().optional(),
 });
 
 const memberPatch = z.object({
@@ -362,6 +370,32 @@ export function createApi(deps: {
     }
   });
 
+  app.post("/families/:familyId/members/:personId/account", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = childAccountInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(
+        {
+          member: await deps.families.createChildAccount(
+            c.get("actor"),
+            c.req.param("familyId"),
+            c.req.param("personId"),
+            parsed.data,
+          ),
+        },
+        201,
+      );
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
   app.delete("/families/:familyId/members/:personId", async (c) => {
     if (!deps.families) {
       return c.json({ error: "not found" }, 404);
@@ -381,6 +415,19 @@ export function createApi(deps: {
     }
     try {
       return c.json({ invites: await deps.families.listInvites(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/members/:personId/invite", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.families.resendInvite(c.get("actor"), c.req.param("familyId"), c.req.param("personId"));
+      return c.body(null, 204);
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

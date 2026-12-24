@@ -16,8 +16,16 @@ import {
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
-import { ACCESS_ROLES, KINSHIPS } from "@/server/family/constants";
-import { useAddMember, useFamily, useFamilyMembers, useRemoveMember, useUpdateMember } from "@/hooks/use-families";
+import { ACCESS_ROLES, CHILD_KINSHIPS, KINSHIPS } from "@/server/family/constants";
+import {
+  useAddMember,
+  useCreateChildAccount,
+  useFamily,
+  useFamilyMembers,
+  useRemoveMember,
+  useResendInvite,
+  useUpdateMember,
+} from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { familyPath, memberPath, personFullName, slugFromName } from "@/lib/slug";
 import type { FamilyMember } from "@/server/family/types";
@@ -47,6 +55,8 @@ function AddMemberForm({
     accessRole?: string;
     birthDate?: string;
     sex?: string;
+    username?: string;
+    password?: string;
   }) => Promise<FamilyMember>;
 }) {
   const router = useRouter();
@@ -62,8 +72,14 @@ function AddMemberForm({
   const [sex, setSex] = useState("");
   const [kinship, setKinship] = useState("child");
   const [accessRole, setAccessRole] = useState("viewer");
+  const [createLogin, setCreateLogin] = useState(true);
+  const [username, setUsername] = useState("");
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [password, setPassword] = useState("");
   const fullName = personFullName({ givenName, middleName, familyName });
   const previewSlug = slugTouched ? slug : fullName ? slugFromName(fullName) : "";
+  const previewUsername = usernameTouched ? username : previewSlug;
+  const childKinship = CHILD_KINSHIPS.has(kinship);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -79,6 +95,9 @@ function AddMemberForm({
       sex: sex || undefined,
       kinship,
       accessRole,
+      ...(childKinship && createLogin
+        ? { username: previewUsername || undefined, password: password || undefined }
+        : {}),
     });
     router.push(memberPath({ slug: familySlug, id: familySlug }, member.person));
   }
@@ -122,7 +141,13 @@ function AddMemberForm({
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="email">Email</Label>
-        <Input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+        <Input
+          id="email"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required={childKinship && createLogin}
+        />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="altEmail">Alternate email</Label>
@@ -158,6 +183,50 @@ function AddMemberForm({
           ))}
         </select>
       </div>
+      {childKinship ? (
+        <div className="flex flex-col gap-3 rounded-lg border border-input p-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={createLogin}
+              onChange={(event) => setCreateLogin(event.target.checked)}
+            />
+            Create a Modernize Utah account for this child
+          </label>
+          {createLogin ? (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="childUsername">Username</Label>
+                <Input
+                  id="childUsername"
+                  value={previewUsername}
+                  onChange={(event) => {
+                    setUsernameTouched(true);
+                    setUsername(event.target.value);
+                  }}
+                  autoComplete="off"
+                  required
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="childPassword">Password</Label>
+                <Input
+                  id="childPassword"
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="new-password"
+                  minLength={12}
+                  required
+                />
+              </div>
+              <p className="text-sm text-muted-foreground">
+                The child signs in with Modernize Utah using this email and password.
+              </p>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <Button type="submit" disabled={pending}>
         Add member
@@ -176,6 +245,11 @@ function MemberEditor({
   error,
   onSave,
   onRemove,
+  onResendInvite,
+  onCreateAccount,
+  invitePending,
+  inviteSent,
+  accountPending,
 }: {
   member: FamilyMember;
   familySlug: string;
@@ -197,6 +271,11 @@ function MemberEditor({
     accessRole?: string;
   }) => Promise<FamilyMember>;
   onRemove: () => Promise<unknown>;
+  onResendInvite?: () => Promise<unknown>;
+  onCreateAccount?: (input: { username: string; password: string; email?: string }) => Promise<unknown>;
+  invitePending?: boolean;
+  inviteSent?: boolean;
+  accountPending?: boolean;
 }) {
   const router = useRouter();
   const claimed = Boolean(member.person.userId);
@@ -212,6 +291,10 @@ function MemberEditor({
   const [sex, setSex] = useState(member.person.sex ?? "");
   const [kinship, setKinship] = useState(member.kinship);
   const [accessRole, setAccessRole] = useState(member.accessRole);
+  const [username, setUsername] = useState(member.person.username || member.person.slug);
+  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(member.person.email ?? "");
+  const childKinship = CHILD_KINSHIPS.has(member.kinship);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -243,6 +326,7 @@ function MemberEditor({
       <p className="text-sm text-muted-foreground">
         {member.person.email ? member.person.email : "No email on file"}
         {claimed ? " · Claimed account" : ""}
+        {member.person.username ? ` · Username ${member.person.username}` : ""}
       </p>
       {canEditDetails ? (
         <>
@@ -344,10 +428,62 @@ function MemberEditor({
             Remove
           </Button>
         ) : null}
+        {canEdit && member.pendingInvite && onResendInvite ? (
+          <Button type="button" variant="outline" onClick={() => onResendInvite()} disabled={pending || invitePending}>
+            {invitePending ? "Sending invite…" : "Send invite email"}
+          </Button>
+        ) : null}
+        {inviteSent ? <p className="text-sm text-muted-foreground">Invite email sent.</p> : null}
         <Button asChild variant="ghost">
           <Link href={`/people/${member.personId}`}>Open profile</Link>
         </Button>
       </div>
+      {canEdit && childKinship && !claimed && !member.person.username && onCreateAccount ? (
+        <div className="flex flex-col gap-3 rounded-lg border border-input p-3">
+          <p className="text-sm font-medium">Create a Modernize Utah account</p>
+          <p className="text-sm text-muted-foreground">
+            This child signs in with Modernize Utah using the email and password you set.
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="createChildEmail">Email</Label>
+            <Input
+              id="createChildEmail"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="createChildUsername">Username</Label>
+            <Input
+              id="createChildUsername"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="createChildPassword">Password</Label>
+            <Input
+              id="createChildPassword"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="new-password"
+              minLength={12}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending || accountPending || !username || !email || password.length < 12}
+            onClick={() => onCreateAccount({ username, password, email })}
+          >
+            {accountPending ? "Creating account…" : "Create account"}
+          </Button>
+        </div>
+      ) : null}
     </form>
   );
 }
@@ -366,6 +502,9 @@ export function MembersPanel({
   const add = useAddMember(familyId);
   const update = useUpdateMember(familyId);
   const remove = useRemoveMember(familyId);
+  const resendInvite = useResendInvite(familyId);
+  const createAccount = useCreateChildAccount(familyId);
+  const [inviteSent, setInviteSent] = useState(false);
   const self = members.data?.find((member) => member.personId === me.data?.person.id);
   const canEdit = self?.accessRole === "owner" || self?.accessRole === "editor";
   const selected = useMemo(
@@ -428,7 +567,7 @@ export function MembersPanel({
           <CardTitle>{adding ? "Add a member" : "Update member"}</CardTitle>
           <CardDescription>
             {adding
-              ? "Email attaches someone already in the system, or creates a pending invite."
+              ? "Email attaches someone already in the system, or creates a pending invite and sends an email. For a child, you can create a Modernize Utah account."
               : "Change details, identity, access, or the URL slug for this family member."}
           </CardDescription>
         </CardHeader>
@@ -455,12 +594,38 @@ export function MembersPanel({
               canEdit={Boolean(canEdit)}
               canChangeAccess={self?.accessRole === "owner"}
               isSelf={selected.personId === me.data?.person.id}
-              pending={update.isPending || remove.isPending}
-              error={update.isError ? update.error.message : remove.isError ? remove.error.message : undefined}
+              pending={
+                update.isPending ||
+                remove.isPending ||
+                resendInvite.isPending ||
+                createAccount.isPending
+              }
+              error={
+                update.isError
+                  ? update.error.message
+                  : remove.isError
+                    ? remove.error.message
+                    : resendInvite.isError
+                      ? resendInvite.error.message
+                      : createAccount.isError
+                        ? createAccount.error.message
+                        : undefined
+              }
+              invitePending={resendInvite.isPending}
+              inviteSent={inviteSent}
+              accountPending={createAccount.isPending}
               onSave={(input) => update.mutateAsync({ personId: selected.personId, ...input }).then((result) => result.member)}
               onRemove={async () => {
                 await remove.mutateAsync(selected.personId);
                 router.push(`${familyPath(family.data!)}/members`);
+              }}
+              onResendInvite={async () => {
+                setInviteSent(false);
+                await resendInvite.mutateAsync(selected.personId);
+                setInviteSent(true);
+              }}
+              onCreateAccount={async (input) => {
+                await createAccount.mutateAsync({ personId: selected.personId, ...input });
               }}
             />
           ) : null}

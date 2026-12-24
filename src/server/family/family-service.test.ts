@@ -8,6 +8,7 @@ import {
   createInviteRecord,
   createPersonRecord,
   findFamilyForUser,
+  findPendingInvite,
   getMembership,
   getMembershipByIdOrSlug,
   getMembershipForUser,
@@ -20,8 +21,10 @@ import {
   findUserByEmail,
   updateProfile,
 } from "@/server/db/profile-records";
+import { createChildOnMuAuth, parentEmailForUser } from "@/server/auth/mu-auth-child";
 import { updatePersonDetailsRecord } from "@/server/db/family-records";
 import { addClaimedMemberToFamilyConversation, ensureFamilyConversation } from "@/server/db/chat-records";
+import { sendFamilyInviteEmail } from "@/server/email/invite-email";
 
 jest.mock("../db/family-records", () => ({
   addMembershipRecord: jest.fn(),
@@ -30,6 +33,7 @@ jest.mock("../db/family-records", () => ({
   createPersonRecord: jest.fn(),
   deleteFamilyRecord: jest.fn(),
   findFamilyForUser: jest.fn(),
+  findPendingInvite: jest.fn(),
   findPersonById: jest.fn(),
   getDefaultFamilyForUser: jest.fn(),
   getFamilyForUser: jest.fn(),
@@ -60,9 +64,18 @@ jest.mock("../db/profile-records", () => ({
   updateProfile: jest.fn(),
 }));
 
+jest.mock("../auth/mu-auth-child", () => ({
+  createChildOnMuAuth: jest.fn(),
+  parentEmailForUser: jest.fn(async () => "ada@example.com"),
+}));
+
 jest.mock("../db/chat-records", () => ({
   addClaimedMemberToFamilyConversation: jest.fn(),
   ensureFamilyConversation: jest.fn(),
+}));
+
+jest.mock("../email/invite-email", () => ({
+  sendFamilyInviteEmail: jest.fn(),
 }));
 
 const actor: Actor = { tenantId: "tenant_1", userId: "user_1", method: "session" };
@@ -72,6 +85,7 @@ function person(overrides: Partial<Person> = {}): Person {
     id: "person_1",
     userId: "user_1",
     email: "ada@example.com",
+    username: null,
     slug: "ada-lovelace",
     givenName: "Ada",
     middleName: "",
@@ -122,6 +136,7 @@ describe("family service", () => {
     jest.mocked(listAllParentChild).mockResolvedValue([]);
     jest.mocked(addClaimedMemberToFamilyConversation).mockResolvedValue(undefined);
     jest.mocked(ensureFamilyConversation).mockResolvedValue("conv_1");
+    jest.mocked(parentEmailForUser).mockResolvedValue("ada@example.com");
     jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
       if (personId === "person_1") {
         return member();
@@ -182,6 +197,12 @@ describe("family service", () => {
       personId: "person_new",
       email: "new@example.com",
     });
+    expect(sendFamilyInviteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "new@example.com",
+        familyName: "Lovelace",
+      }),
+    );
     expect(addMembershipRecord).toHaveBeenCalled();
     expect(added.pendingInvite).toBe(true);
   });
@@ -334,6 +355,32 @@ describe("family service", () => {
     expect(updatePersonDetailsRecord).not.toHaveBeenCalled();
   });
 
+  it("resends a pending invite email", async () => {
+    jest.mocked(getMembership).mockResolvedValue(
+      member({
+        personId: "person_new",
+        pendingInvite: true,
+        person: person({ id: "person_new", userId: null, email: "new@example.com", displayName: "Annabella" }),
+      }),
+    );
+    jest.mocked(findPendingInvite).mockResolvedValue({
+      id: "invite_1",
+      familyId: "family_1",
+      personId: "person_new",
+      email: "new@example.com",
+      status: "pending",
+    });
+    const families = createFamilyService();
+    await families.resendInvite(actor, "family_1", "person_new");
+    expect(sendFamilyInviteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "new@example.com",
+        familyName: "Lovelace",
+        inviteeName: "Annabella",
+      }),
+    );
+  });
+
   it("rejects editing another claimed member's person details", async () => {
     const other = person({ id: "person_2", userId: "user_2", email: "other@example.com" });
     jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
@@ -360,5 +407,68 @@ describe("family service", () => {
     ).rejects.toBeInstanceOf(ForbiddenError);
     expect(updateProfile).not.toHaveBeenCalled();
     expect(updatePersonDetailsRecord).not.toHaveBeenCalled();
+  });
+
+  it("creates a Modernize Utah account for a child", async () => {
+    const child = person({
+      id: "person_new",
+      userId: null,
+      email: "byron@example.com",
+      slug: "byron",
+      givenName: "Byron",
+      familyName: "Lovelace",
+      displayName: "Byron Lovelace",
+    });
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
+      if (personId === "person_1") {
+        return member();
+      }
+      if (personId === "person_new") {
+        return member({
+          id: "fmem_new",
+          personId: "person_new",
+          kinship: "son",
+          accessRole: "viewer",
+          person: {
+            ...child,
+            username: jest.mocked(updatePersonDetailsRecord).mock.calls.length ? "byron" : null,
+          },
+        });
+      }
+      return null;
+    });
+    jest.mocked(createChildOnMuAuth).mockResolvedValue({
+      id: "user_child",
+      username: "byron",
+      firstName: "Byron",
+      lastName: "Lovelace",
+      allowOauth: true,
+      childAccountEmail: "byron@example.com",
+    });
+    jest.mocked(updatePersonDetailsRecord).mockResolvedValue({ ...child, username: "byron" });
+
+    const families = createFamilyService();
+    const created = await families.createChildAccount(actor, "family_1", "person_new", {
+      username: "byron",
+      password: "correct-horse-battery",
+    });
+
+    expect(createChildOnMuAuth).toHaveBeenCalledWith(
+      "user_1",
+      expect.objectContaining({
+        username: "byron",
+        password: "correct-horse-battery",
+        parentAccountEmail: "ada@example.com",
+        firstName: "Byron",
+        lastName: "Lovelace",
+        allowOauth: true,
+        childAccountEmail: "byron@example.com",
+      }),
+    );
+    expect(updatePersonDetailsRecord).toHaveBeenCalledWith("user_1", "family_1", "person_new", {
+      email: "byron@example.com",
+      username: "byron",
+    });
+    expect(created.person.username).toBe("byron");
   });
 });

@@ -38,7 +38,9 @@ export default function HomePage() {
           <CardHeader>
             <HiOutlineShieldCheck className="size-6 text-primary" aria-hidden />
             <CardTitle>mu-auth</CardTitle>
-            <CardDescription>People sign in with the Modernize Utah OAuth 2.1 flow.</CardDescription>
+            <CardDescription>
+              People sign in with Modernize Utah. Parents can create a child account there.
+            </CardDescription>
           </CardHeader>
         </Card>
         <Card>

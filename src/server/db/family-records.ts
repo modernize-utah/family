@@ -375,6 +375,33 @@ export async function createPersonRecord(
   throw lastError;
 }
 
+export async function linkPersonToUser(
+  userId: string,
+  familyId: string,
+  personId: string,
+  childUserId: string,
+): Promise<Person | null> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const current = await db.person.findFirst({ where: { id: personId } });
+    if (!current) {
+      return null;
+    }
+    if (current.userId && current.userId !== childUserId) {
+      return mapPerson(current);
+    }
+    await db.person.updateMany({
+      where: { id: personId },
+      data: { userId: childUserId },
+    });
+    await db.familyInvite.updateMany({
+      where: { familyId, personId, status: "pending" },
+      data: { status: "claimed" },
+    });
+    const updated = await db.person.findFirst({ where: { id: personId } });
+    return updated ? mapPerson(updated) : mapPerson(current);
+  });
+}
+
 export async function updatePersonDetailsRecord(
   userId: string,
   familyId: string,
@@ -389,6 +416,8 @@ export async function updatePersonDetailsRecord(
     birthDate?: string | null;
     sex?: string | null;
     displayName?: string;
+    email?: string | null;
+    username?: string | null;
   },
 ): Promise<Person | null> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
@@ -413,6 +442,8 @@ export async function updatePersonDetailsRecord(
         ...(input.phone !== undefined ? { phone: input.phone } : {}),
         ...(input.birthDate !== undefined ? { birthDate: input.birthDate ? new Date(input.birthDate) : null } : {}),
         ...(input.sex !== undefined ? { sex: input.sex } : {}),
+        ...(input.email !== undefined ? { email: input.email } : {}),
+        ...(input.username !== undefined ? { username: input.username } : {}),
       },
     });
     const updated = await db.person.findFirst({ where: { id: personId } });
@@ -487,6 +518,19 @@ export async function createInviteRecord(
       },
     });
     return mapInvite(invite);
+  });
+}
+
+export async function findPendingInvite(
+  userId: string,
+  familyId: string,
+  personId: string,
+): Promise<FamilyInvite | null> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const invite = await db.familyInvite.findFirst({
+      where: { familyId, personId, status: "pending" },
+    });
+    return invite ? mapInvite(invite) : null;
   });
 }
 

@@ -43,7 +43,7 @@ npm run db:seed
 | HTTP client | `Authorization: Bearer <jwt>` or a `wak_` API key | `/api/v1` |
 | MCP client | `wak_` API key in `Authorization` or `X-Api-Key` | `/mcp` |
 
-A signed-in person can issue a 15-minute JWT from the workspace. The first successful sign-in creates a personal tenant.
+A signed-in person can issue a 15-minute JWT from the workspace. The first successful sign-in creates a personal tenant. Family owners and editors can create a Modernize Utah account for a child member. The child then signs in with Modernize Utah.
 
 ```bash
 npx tsx scripts/create-api-key.ts <tenantId> [name]

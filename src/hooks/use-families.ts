@@ -143,6 +143,8 @@ export function useAddMember(familyId: string) {
       birthDate?: string;
       sex?: string;
       slug?: string;
+      username?: string;
+      password?: string;
     }) =>
       api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members`, {
         method: "POST",
@@ -183,6 +185,27 @@ export function useUpdateMember(familyId: string) {
           slug: input.slug,
         }),
       }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useCreateChildAccount(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (input: { personId: string; username: string; password: string; email?: string }) =>
+      api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members/${input.personId}/account`, {
+        method: "POST",
+        body: JSON.stringify({ username: input.username, password: input.password, email: input.email }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useResendInvite(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (personId: string) =>
+      api<void>(`/api/v1/families/${familyId}/members/${personId}/invite`, { method: "POST" }),
     onSuccess: invalidate,
   });
 }

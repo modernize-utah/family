@@ -14,3 +14,5 @@ Register `http://localhost:3000/api/v1/auth/callback` on the Modernize Utah acco
 Production Vercel builds run `prisma migrate deploy` before `next build`. Preview builds skip migrations because the database URL is production-only.
 
 `/api/v1` accepts a JWT or a `wak_` API key. `/mcp` accepts the API key only.
+
+Set `RESEND_API_KEY` and `FROM_EMAIL` to send family invite emails through Resend.

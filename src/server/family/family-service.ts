@@ -6,6 +6,7 @@ import {
   createPersonRecord,
   deleteFamilyRecord,
   findFamilyForUser,
+  findPendingInvite,
   findPersonById,
   getDefaultFamilyForUser,
   getFamilyForUser,
@@ -35,7 +36,10 @@ import {
   findUserByEmail,
   updateProfile,
 } from "@/server/db/profile-records";
-import { canEditFamily, isAccessRole, isKinship } from "@/server/family/constants";
+import { createChildOnMuAuth, parentEmailForUser } from "@/server/auth/mu-auth-child";
+import { normalizeChildUsername } from "@/server/auth/mu-auth-child-contract";
+import { canEditFamily, CHILD_KINSHIPS, isAccessRole, isKinship } from "@/server/family/constants";
+import { sendFamilyInviteEmail } from "@/server/email/invite-email";
 import { normalizeEmail } from "@/server/family/email";
 import { displayNameFrom, normalizePersonDetails } from "@/server/family/person-fields";
 import {
@@ -50,6 +54,7 @@ import type { Family, FamilyInvite, FamilyMember, FamilyTreeNode, Relationship }
 import type { Person, PersonDetailsPatch } from "@/server/profile/types";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 import { isUniqueConflict } from "@/server/db/map";
+import { metric } from "@vercel/functions";
 
 function requireUser(actor: Actor): string {
   if (!actor.userId) {
@@ -104,6 +109,27 @@ async function requireOwner(userId: string, familyId: string): Promise<FamilyMem
     throw new ForbiddenError("Only an owner can do that");
   }
   return membership;
+}
+
+function requireChildAccountTarget(member: FamilyMember) {
+  if (!CHILD_KINSHIPS.has(member.kinship)) {
+    throw new ValidationError("Accounts can be created for children in this family");
+  }
+}
+
+async function deliverFamilyInvite(userId: string, family: Family, person: Person, email: string) {
+  const inviter = await findPersonForUser(userId);
+  try {
+    await sendFamilyInviteEmail({
+      to: email,
+      familyName: family.name,
+      inviteeName: person.displayName || personFullName(person) || email,
+      inviterName: inviter?.displayName || (inviter ? personFullName(inviter) : "") || "A family member",
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The email could not be sent";
+    throw new ValidationError(message);
+  }
 }
 
 async function syncRelationships(userId: string, familyId: string) {
@@ -245,6 +271,8 @@ export function createFamilyService() {
         birthDate?: string | null;
         sex?: string | null;
         slug?: string;
+        username?: string | null;
+        password?: string | null;
       },
     ): Promise<FamilyMember> {
       const userId = requireUser(actor);
@@ -257,6 +285,9 @@ export function createFamilyService() {
       const familyName = details.familyName ?? "";
       if (!isKinship(input.kinship)) {
         throw new ValidationError("Unknown kinship");
+      }
+      if ((input.username || input.password) && !CHILD_KINSHIPS.has(input.kinship)) {
+        throw new ValidationError("Accounts can be created for children in this family");
       }
       const accessRole = input.accessRole ?? (input.kinship === "child" || input.kinship === "son" || input.kinship === "daughter" ? "viewer" : "editor");
       if (!isAccessRole(accessRole)) {
@@ -328,8 +359,16 @@ export function createFamilyService() {
         accessRole,
       });
 
-      if (email && !person.userId) {
+      const username = input.username?.trim() || "";
+      const password = input.password?.trim() || "";
+      if (username || password) {
+        if (!username || !password) {
+          throw new ValidationError("Username and password are both required to create a login");
+        }
+        await this.createChildAccount(actor, familyId, person.id, { username, password, email });
+      } else if (email && !person.userId) {
         await createInviteRecord(userId, familyId, { personId: person.id, email });
+        await deliverFamilyInvite(userId, family, person, email);
       }
 
       await addClaimedMemberToFamilyConversation(userId, familyId, person.id);
@@ -473,6 +512,63 @@ export function createFamilyService() {
       return member;
     },
 
+    async createChildAccount(
+      actor: Actor,
+      familyId: string,
+      personId: string,
+      input: { username?: string; password: string; email?: string | null },
+    ): Promise<FamilyMember> {
+      const startedAt = Date.now();
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      familyId = family.id;
+      await requireEditor(userId, familyId);
+      const target = await getMembershipByIdOrSlug(userId, familyId, personId);
+      if (!target) {
+        throw new NotFoundError("Member not found");
+      }
+      requireChildAccountTarget(target);
+      if (target.person.userId || target.person.username) {
+        throw new ConflictError("That child already has an account");
+      }
+      const username = normalizeChildUsername(input.username, target.person.slug);
+      const childEmail = normalizeEmail(input.email) ?? target.person.email;
+      if (!childEmail) {
+        throw new ValidationError("A child email is required so they can sign in with Modernize Utah");
+      }
+      const firstName = target.person.givenName.trim();
+      const lastName = target.person.familyName.trim() || firstName;
+      if (!firstName) {
+        throw new ValidationError("The child needs a given name before an account can be created");
+      }
+      try {
+        const created = await createChildOnMuAuth(userId, {
+          username,
+          password: input.password,
+          parentAccountEmail: await parentEmailForUser(userId),
+          firstName,
+          lastName,
+          allowOauth: true,
+          childAccountEmail: childEmail,
+        });
+        await updatePersonDetailsRecord(userId, familyId, target.personId, {
+          email: created.childAccountEmail ?? childEmail,
+          username: created.username,
+        });
+        metric("child_accounts.created", 1, { outcome: "success" });
+      } catch (error) {
+        metric("child_accounts.created", 1, { outcome: "error" });
+        throw error;
+      } finally {
+        metric("child_accounts.create_duration_ms", Date.now() - startedAt);
+      }
+      const member = await getMembership(userId, familyId, target.personId);
+      if (!member) {
+        throw new NotFoundError("Member not found");
+      }
+      return member;
+    },
+
     async removeMember(actor: Actor, familyId: string, personId: string): Promise<void> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyId);
@@ -507,6 +603,22 @@ export function createFamilyService() {
       if (!revoked) {
         throw new NotFoundError("Invite not found");
       }
+    },
+
+    async resendInvite(actor: Actor, familyId: string, personId: string): Promise<void> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      familyId = family.id;
+      await requireEditor(userId, familyId);
+      const member = await getMembershipByIdOrSlug(userId, familyId, personId);
+      if (!member) {
+        throw new NotFoundError("Member not found");
+      }
+      const invite = await findPendingInvite(userId, familyId, member.personId);
+      if (!invite) {
+        throw new NotFoundError("Invite not found");
+      }
+      await deliverFamilyInvite(userId, family, member.person, invite.email);
     },
 
     async tree(actor: Actor, familyId: string, depth = 1): Promise<FamilyTreeNode> {

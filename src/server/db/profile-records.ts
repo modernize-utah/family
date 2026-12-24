@@ -29,6 +29,7 @@ export function mapPerson(row: Record<string, unknown>): Person {
     id: asString(row.id),
     userId: asStringOrNull(row.userId),
     email: asStringOrNull(row.email),
+    username: asStringOrNull(row.username),
     slug: asString(row.slug),
     altEmail: asString(row.altEmail),
     givenName: asString(row.givenName),

@@ -19,6 +19,7 @@ export type Person = {
   id: string;
   userId: string | null;
   email: string | null;
+  username: string | null;
   slug: string;
   altEmail: string;
   givenName: string;
