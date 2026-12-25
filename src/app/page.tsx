@@ -6,8 +6,6 @@ import { auth } from "@/auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { signInWithMuAuth } from "@/server/auth/actions";
-import { muAuthConfigured } from "@/server/auth/mu-auth";
 
 export const instant = false;
 
@@ -32,15 +30,9 @@ export default async function HomePage() {
           key.
         </p>
         <div className="flex flex-wrap gap-3">
-          {muAuthConfigured() ? (
-            <form action={signInWithMuAuth}>
-              <Button type="submit">Sign in</Button>
-            </form>
-          ) : (
-            <Button asChild>
-              <Link href="/sign-in">Sign in</Link>
-            </Button>
-          )}
+          <Button asChild>
+            <Link href="/sign-in">Sign in</Link>
+          </Button>
           <Button asChild variant="outline">
             <Link href="/home">Open workspace</Link>
           </Button>

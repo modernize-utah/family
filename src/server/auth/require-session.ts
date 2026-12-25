@@ -1,8 +1,8 @@
 import "server-only";
 import { auth } from "@/auth";
 import type { Actor } from "@/server/auth/actor";
+import { authenticateSessionActor } from "@/server/auth/session-actor";
 import { hasDatabase } from "@/server/db/client";
-import { confirmMembership, findTenantIdForUser } from "@/server/db/records";
 
 export async function requireSessionUser(): Promise<{ userId: string } | Response> {
   if (!process.env.AUTH_SECRET || !hasDatabase()) {
@@ -21,11 +21,11 @@ export async function requireSessionActor(): Promise<Actor | Response> {
   if (user instanceof Response) {
     return user;
   }
-  const tenantId = await findTenantIdForUser(user.userId);
-  if (!tenantId || !(await confirmMembership(user.userId, tenantId))) {
+  const actor = await authenticateSessionActor();
+  if (!actor) {
     return Response.json({ error: "select a tenant" }, { status: 409 });
   }
-  return { tenantId, userId: user.userId, method: "session" };
+  return actor;
 }
 
 export function isResponse(value: Actor | { userId: string } | Response): value is Response {

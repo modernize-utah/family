@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { currentActingContext } from "@/server/auth/acting-context";
 import { applyScope, type ScopeMode } from "@/server/tenancy/apply-scope";
 import { getPrisma } from "@/server/db/client";
 
@@ -32,17 +33,29 @@ export type ScopedClient = {
   user: Delegate;
 };
 
+async function applyActingPerson(tx: ScopedClient, mode: Extract<ScopeMode, { type: "user" | "family" }>) {
+  const acting = currentActingContext();
+  const personId = mode.personId ?? acting?.actingPersonId ?? null;
+  if (!personId) {
+    await tx.$executeRaw`SELECT set_config('app.user_id', ${mode.userId}, true)`;
+    return;
+  }
+  const actingUserId = acting?.actingUserId ?? "";
+  await tx.$executeRaw`SELECT set_config('app.person_id', ${personId}, true)`;
+  await tx.$executeRaw`SELECT set_config('app.user_id', ${actingUserId}, true)`;
+}
+
 async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   if (mode.type === "tenant" || mode.type === "provision") {
     await tx.$executeRaw`SELECT set_config('app.tenant_id', ${mode.tenantId}, true)`;
     return;
   }
   if (mode.type === "user") {
-    await tx.$executeRaw`SELECT set_config('app.user_id', ${mode.userId}, true)`;
+    await applyActingPerson(tx, mode);
     return;
   }
   if (mode.type === "family") {
-    await tx.$executeRaw`SELECT set_config('app.user_id', ${mode.userId}, true)`;
+    await applyActingPerson(tx, mode);
     await tx.$executeRaw`SELECT set_config('app.family_id', ${mode.familyId}, true)`;
     return;
   }

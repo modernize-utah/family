@@ -1,3 +1,4 @@
+import { isProxying } from "@/server/auth/actor";
 import { isResponse, requireSessionActor } from "@/server/auth/require-session";
 import { signAccessToken } from "@/server/auth/jwt";
 import { appTokenIssuer } from "@/server/composition";
@@ -8,6 +9,9 @@ export async function POST() {
   const actor = await requireSessionActor();
   if (isResponse(actor)) {
     return actor;
+  }
+  if (isProxying(actor)) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
   }
   const secret = process.env.AUTH_SECRET;
   if (!secret || !actor.userId) {

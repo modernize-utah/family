@@ -2,6 +2,7 @@ import {
   muAuth,
   muAuthCallbackPath,
   muAuthCallbackUrl,
+  muAuthChildSignInUrl,
   muAuthHandlerUrl,
   muAuthIssuer,
   muAuthProviderId,
@@ -15,6 +16,26 @@ describe("sign-in return path", () => {
     expect(signInRedirectPath("https://mu-auth.org")).toBe("/home");
     expect(signInRedirectPath("//mu-auth.org")).toBe("/home");
     expect(signInRedirectPath(undefined)).toBe("/home");
+  });
+});
+
+describe("child sign-in URL", () => {
+  it("sends a Modernize Utah authorize URL to child sign-in and keeps the return path", () => {
+    const authorize =
+      "https://mu-auth.org/oauth/authorize?response_type=code&client_id=muc_test&state=abc";
+    const child = new URL(muAuthChildSignInUrl(authorize));
+    expect(child.origin).toBe("https://mu-auth.org");
+    expect(child.pathname).toBe("/sign-in/child");
+    expect(child.searchParams.get("client_id")).toBe("muc_test");
+    expect(child.searchParams.get("return_to")).toBe(
+      "/oauth/authorize?response_type=code&client_id=muc_test&state=abc",
+    );
+  });
+
+  it("leaves a non-authorize URL unchanged", () => {
+    expect(muAuthChildSignInUrl("https://familyis.life/sign-in?error=OAuthCallback")).toBe(
+      "https://familyis.life/sign-in?error=OAuthCallback",
+    );
   });
 });
 

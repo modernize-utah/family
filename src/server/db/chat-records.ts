@@ -1,3 +1,4 @@
+import { findPersonRowInScope } from "@/server/db/current-person";
 import { createId, withScope } from "@/server/db/scoped";
 import { asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
@@ -19,7 +20,7 @@ function personLabel(person: { displayName?: string; givenName?: string } | null
 }
 
 async function currentPerson(db: { person: { findFirst: (args?: object) => Promise<Record<string, unknown> | null> } }, userId: string) {
-  const person = await db.person.findFirst({ where: { userId } });
+  const person = await findPersonRowInScope(db, userId);
   return person ? mapPerson(person) : null;
 }
 

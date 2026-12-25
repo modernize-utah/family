@@ -8,7 +8,7 @@ export function OnboardingGateClient({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const router = useRouter();
   const me = useMe();
-  const needsOnboarding = Boolean(me.data && !me.data.onboardingComplete);
+  const needsOnboarding = Boolean(me.data && !me.data.onboardingComplete && !me.data.proxy?.active);
 
   useEffect(() => {
     if (needsOnboarding && pathname !== "/onboarding") {

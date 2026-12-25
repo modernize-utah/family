@@ -70,6 +70,26 @@ export function muAuthConfigured() {
   );
 }
 
+export function muAuthChildSignInUrl(authorizeUrl: string) {
+  const issuer = muAuthIssuer();
+  let authorize: URL;
+  try {
+    authorize = new URL(authorizeUrl, issuer);
+  } catch {
+    return authorizeUrl;
+  }
+  if (authorize.origin !== new URL(issuer).origin || authorize.pathname !== "/oauth/authorize") {
+    return authorizeUrl;
+  }
+  const child = new URL("/sign-in/child", authorize.origin);
+  const clientId = authorize.searchParams.get("client_id");
+  if (clientId) {
+    child.searchParams.set("client_id", clientId);
+  }
+  child.searchParams.set("return_to", `${authorize.pathname}${authorize.search}`);
+  return child.toString();
+}
+
 /**
  * Modernize Utah sign-in.
  * https://mu-auth.org/documentation

@@ -58,6 +58,7 @@ jest.mock("../db/family-records", () => ({
 
 jest.mock("../db/profile-records", () => ({
   findPersonForUser: jest.fn(),
+  findCurrentPerson: jest.fn(),
   ensurePersonForUser: jest.fn(),
   findPersonByEmail: jest.fn(),
   findUserByEmail: jest.fn(),

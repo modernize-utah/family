@@ -1,8 +1,10 @@
 import { authenticateApiKey, authenticateRequest } from "@/server/auth/authenticate";
 import type { Actor } from "@/server/auth/actor";
 import { verifyAccessToken, signAccessToken } from "@/server/auth/jwt";
+import { authenticateSessionActor } from "@/server/auth/session-actor";
 import { createChatService } from "@/server/chat/chat-service";
 import { createFamilyService } from "@/server/family/family-service";
+import { createProxyService } from "@/server/family/proxy-service";
 import { createNotesService } from "@/server/notes/notes-service";
 import { createProfileService } from "@/server/profile/profile-service";
 import { hasDatabase } from "@/server/db/client";
@@ -10,12 +12,10 @@ import {
   confirmMembership,
   createTenantNote,
   findActiveApiKey,
-  findTenantIdForUser,
   issueApiKey,
   listApiKeys,
   listTenantNotes,
 } from "@/server/db/records";
-import { auth } from "@/auth";
 
 function tokenIssuer() {
   return process.env.AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
@@ -34,19 +34,6 @@ export async function verifyAppJwt(token: string) {
   return { userId: claims.sub, tenantId: claims.tenantId };
 }
 
-async function authenticateSession(): Promise<Actor | null> {
-  const session = await auth();
-  const userId = session?.user?.id ?? null;
-  if (!userId) {
-    return null;
-  }
-  const tenantId = await findTenantIdForUser(userId);
-  if (!tenantId || !(await confirmMembership(userId, tenantId))) {
-    return null;
-  }
-  return { tenantId, userId, method: "session" };
-}
-
 export async function authenticateProduction(request: Request): Promise<Actor | "unavailable" | null> {
   if (!hasDatabase() || !process.env.AUTH_SECRET) {
     return "unavailable";
@@ -59,7 +46,7 @@ export async function authenticateProduction(request: Request): Promise<Actor | 
   if (credentialed) {
     return credentialed;
   }
-  return authenticateSession();
+  return authenticateSessionActor(request);
 }
 
 export async function authenticateMcp(request: Request): Promise<Actor | "unavailable" | null> {
@@ -86,6 +73,10 @@ export function getFamilyService() {
 
 export function getChatService() {
   return createChatService();
+}
+
+export function getProxyService() {
+  return createProxyService();
 }
 
 export async function issueSessionToken(actor: Actor) {

@@ -3,8 +3,8 @@ import { assertTenantId, assertTenantSlug, assertUserId } from "@/server/tenancy
 
 export type ScopeMode =
   | { type: "tenant"; tenantId: string }
-  | { type: "user"; userId: string }
-  | { type: "family"; familyId: string; userId: string }
+  | { type: "user"; userId: string; personId?: string }
+  | { type: "family"; familyId: string; userId: string; personId?: string }
   | { type: "lookup"; email: string; userId?: string }
   | { type: "slug"; slug: string }
   | { type: "api-key"; hash: string }

@@ -15,6 +15,7 @@ import {
   HiOutlineHome,
 } from "react-icons/hi2";
 import { BrandLogo } from "@/components/brand-logo";
+import { ProxyBanner, ProxySwitcher } from "@/components/proxy-switcher";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,6 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useConversations } from "@/hooks/use-chat";
 import { useFamilies, useSetDefaultFamily } from "@/hooks/use-families";
+import { useMe } from "@/hooks/use-me";
 import { pageTitle } from "@/lib/page-title";
 import { familyPath } from "@/lib/slug";
 import { cn } from "@/lib/utils";
@@ -42,7 +44,11 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const router = useRouter();
   const families = useFamilies();
   const conversations = useConversations();
+  const me = useMe();
   const setDefault = useSetDefaultFamily();
+  const acting = me.data?.proxy?.active ? me.data.proxy.actingPerson : null;
+  const displayName = acting?.displayName || acting?.givenName || user.name;
+  const displayImage = acting ? null : user.image;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const defaultFamily = families.data?.find((family) => family.default) ?? families.data?.[0] ?? null;
@@ -51,14 +57,14 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const messagesLayout = pathname === "/messages" || pathname.startsWith("/messages/");
   const showPicker = (families.data?.length ?? 0) > 1;
   const initials = useMemo(() => {
-    const source = user.name || user.email || "A";
+    const source = displayName || user.email || "A";
     return source
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase() ?? "")
       .join("");
-  }, [user.email, user.name]);
+  }, [displayName, user.email]);
 
   async function chooseFamily(familyId: string) {
     const result = await setDefault.mutateAsync(familyId);
@@ -175,23 +181,27 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             </Button>
             <h1 className="truncate text-lg font-semibold">{title}</h1>
           </div>
-          <DropdownMenu>
+          <div className="flex items-center gap-2">
+            <ProxySwitcher />
+            <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 className="inline-flex size-9 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-sm font-medium"
                 aria-label="Account menu"
               >
-                {user.image ? (
+                {displayImage ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={user.image} alt="" className="size-full object-cover" />
+                  <img src={displayImage} alt="" className="size-full object-cover" />
                 ) : (
                   initials || "A"
                 )}
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>{user.email ?? user.name ?? "Account"}</DropdownMenuLabel>
+              <DropdownMenuLabel>
+                {acting ? `Acting as ${displayName}` : (user.email ?? user.name ?? "Account")}
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <Link href="/profile">
@@ -223,8 +233,10 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                 Sign Out
               </DropdownMenuItem>
             </DropdownMenuContent>
-          </DropdownMenu>
+            </DropdownMenu>
+          </div>
         </header>
+        <ProxyBanner />
         <main
           id="main"
           className={

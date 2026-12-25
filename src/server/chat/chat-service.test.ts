@@ -30,6 +30,7 @@ jest.mock("../db/family-records", () => ({
 
 jest.mock("../db/profile-records", () => ({
   findPersonForUser: jest.fn(),
+  findCurrentPerson: jest.fn(),
 }));
 
 const actor: Actor = { tenantId: "tenant_1", userId: "user_1", method: "session" };

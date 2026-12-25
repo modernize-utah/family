@@ -1,3 +1,4 @@
+import { findPersonRowInScope } from "@/server/db/current-person";
 import { createId, withScope } from "@/server/db/scoped";
 import { asDateOnly, asIso, asString, asStringOrNull, isUniqueConflict } from "@/server/db/map";
 import { normalizeEmail } from "@/server/family/email";
@@ -53,6 +54,13 @@ export async function findProfile(userId: string): Promise<Profile | null> {
 export async function findPersonForUser(userId: string): Promise<Person | null> {
   return withScope({ type: "user", userId }, async (db) => {
     const row = await db.person.findFirst({ where: { userId } });
+    return row ? mapPerson(row) : null;
+  });
+}
+
+export async function findCurrentPerson(userId: string): Promise<Person | null> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const row = await findPersonRowInScope(db, userId);
     return row ? mapPerson(row) : null;
   });
 }

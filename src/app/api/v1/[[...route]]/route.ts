@@ -1,4 +1,5 @@
 import { createApi } from "@/server/api/create-api";
+import { runWithActingContext } from "@/server/auth/acting-context";
 import {
   authenticateProduction,
   createSessionKey,
@@ -6,6 +7,7 @@ import {
   getFamilyService,
   getNotesService,
   getProfileService,
+  getProxyService,
   issueSessionToken,
   listSessionKeys,
 } from "@/server/composition";
@@ -22,11 +24,15 @@ async function handle(request: Request) {
     profiles: getProfileService(),
     families: getFamilyService(),
     chat: getChatService(),
+    proxy: getProxyService(),
     issueToken: issueSessionToken,
     listKeys: listSessionKeys,
     createKey: createSessionKey,
   });
-  return app.fetch(request);
+  if (!actor) {
+    return app.fetch(request);
+  }
+  return runWithActingContext(actor, () => app.fetch(request));
 }
 
 export const GET = handle;

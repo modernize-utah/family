@@ -1,0 +1,129 @@
+import type { Actor } from "@/server/auth/actor";
+import { signedInUserId } from "@/server/auth/actor";
+import { runWithoutActingPerson } from "@/server/auth/acting-context";
+import { isPersonId } from "@/server/auth/proxy-cookie";
+import {
+  findPersonById,
+  listFamiliesForUser,
+  listFamilyMembers,
+} from "@/server/db/family-records";
+import { findPersonForUser } from "@/server/db/profile-records";
+import { findTenantIdForUser } from "@/server/db/records";
+import { canActAsChild, proxyTargetsFor, type ProxyState } from "@/server/family/proxy";
+import type { Person } from "@/server/profile/types";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
+
+function requireSignedIn(actor: Actor): string {
+  const userId = signedInUserId(actor);
+  if (!userId) {
+    throw new ForbiddenError("A signed-in user is required");
+  }
+  return userId;
+}
+
+async function membershipsForUser(userId: string) {
+  const person = await findPersonForUser(userId);
+  if (!person) {
+    return { person: null, memberships: [] as Array<{
+      familyId: string;
+      familyName: string;
+      personId: string;
+      kinship: string;
+      displayName: string;
+      slug: string;
+      userId: string | null;
+    }> };
+  }
+  const families = await listFamiliesForUser(userId);
+  const memberships = [];
+  for (const family of families) {
+    const members = await listFamilyMembers(userId, family.id);
+    for (const member of members) {
+      memberships.push({
+        familyId: family.id,
+        familyName: family.name,
+        personId: member.personId,
+        kinship: member.kinship,
+        displayName: member.person.displayName || member.person.givenName || "Child",
+        slug: member.person.slug,
+        userId: member.person.userId,
+      });
+    }
+  }
+  return { person, memberships };
+}
+
+export async function listProxyState(actor: Actor): Promise<ProxyState> {
+  const userId = requireSignedIn(actor);
+  return runWithoutActingPerson(async () => {
+    const { person, memberships } = await membershipsForUser(userId);
+    const targets = person ? proxyTargetsFor(person.id, memberships) : [];
+    let actingPerson: Person | null = null;
+    if (actor.actingPersonId) {
+      actingPerson = (await findPersonById(userId, actor.actingPersonId)) ?? null;
+    }
+    return {
+      active: Boolean(actor.actingPersonId && actingPerson),
+      actingPerson,
+      targets,
+    };
+  });
+}
+
+export async function resolveActingPerson(actor: Actor, personId: string): Promise<Person> {
+  const userId = requireSignedIn(actor);
+  if (!isPersonId(personId)) {
+    throw new ValidationError("Choose a child to act as");
+  }
+  return runWithoutActingPerson(async () => {
+    const { person, memberships } = await membershipsForUser(userId);
+    if (!person || !canActAsChild(person.id, personId, memberships)) {
+      throw new ForbiddenError("You can only act as a child in a family you parent or guard");
+    }
+    const child = await findPersonById(userId, personId);
+    if (!child) {
+      throw new NotFoundError("Child not found");
+    }
+    return child;
+  });
+}
+
+export async function applyProxyToActor(actor: Actor, personId: string | null): Promise<Actor> {
+  if (actor.method !== "session" || !actor.userId || !personId) {
+    return { ...actor, signedInUserId: actor.userId, actingPersonId: null, actingUserId: null };
+  }
+  try {
+    const child = await resolveActingPerson(
+      { ...actor, signedInUserId: actor.userId, actingPersonId: null, actingUserId: null },
+      personId,
+    );
+    if (child.userId) {
+      const tenantId = (await findTenantIdForUser(child.userId)) ?? actor.tenantId;
+      return {
+        tenantId,
+        userId: child.userId,
+        method: "session",
+        signedInUserId: actor.userId,
+        actingPersonId: child.id,
+        actingUserId: child.userId,
+      };
+    }
+    return {
+      ...actor,
+      signedInUserId: actor.userId,
+      actingPersonId: child.id,
+      actingUserId: null,
+    };
+  } catch {
+    return { ...actor, signedInUserId: actor.userId, actingPersonId: null, actingUserId: null };
+  }
+}
+
+export function createProxyService() {
+  return {
+    state: listProxyState,
+    resolve: resolveActingPerson,
+  };
+}
+
+export type ProxyService = ReturnType<typeof createProxyService>;

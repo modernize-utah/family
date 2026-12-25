@@ -11,7 +11,7 @@ import {
   unreadCountForUser,
 } from "@/server/db/chat-records";
 import { findFamilyForUser, getDefaultFamilyForUser, getMembershipForUser } from "@/server/db/family-records";
-import { findPersonForUser } from "@/server/db/profile-records";
+import { findCurrentPerson } from "@/server/db/profile-records";
 import type { ChatMessage, ConversationDetail, ConversationSummary } from "@/server/chat/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -86,7 +86,7 @@ export function createChatService() {
       if (!defaultFamily || defaultFamily.id !== resolvedId) {
         throw new NotFoundError("Family not found");
       }
-      const person = await findPersonForUser(userId);
+      const person = await findCurrentPerson(userId);
       if (!person) {
         throw new NotFoundError("Person not found");
       }

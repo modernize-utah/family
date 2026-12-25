@@ -1,3 +1,4 @@
+import { findPersonRowInScope } from "@/server/db/current-person";
 import { createId, withScope } from "@/server/db/scoped";
 import { asBoolean, asIso, asString, asStringOrNull, isUniqueConflict } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
@@ -82,7 +83,7 @@ async function pendingInvitePersonIds(
 
 export async function listFamiliesForUser(userId: string): Promise<Family[]> {
   return withScope({ type: "user", userId }, async (db) => {
-    const person = await db.person.findFirst({ where: { userId } });
+    const person = await findPersonRowInScope(db, userId);
     if (!person) {
       return [];
     }
@@ -156,7 +157,7 @@ async function membershipDefault(
   userId: string,
   familyId: string,
 ): Promise<boolean> {
-  const person = await db.person.findFirst({ where: { userId } });
+  const person = await findPersonRowInScope(db, userId);
   if (!person) {
     return false;
   }
@@ -195,7 +196,7 @@ export async function getDefaultFamilyForUser(userId: string): Promise<Family | 
 
 export async function setDefaultFamilyForUser(userId: string, familyId: string): Promise<Family | null> {
   return withScope({ type: "user", userId }, async (db) => {
-    const person = await db.person.findFirst({ where: { userId } });
+    const person = await findPersonRowInScope(db, userId);
     if (!person) {
       return null;
     }
@@ -219,7 +220,7 @@ export async function setDefaultFamilyForUser(userId: string, familyId: string):
 
 export async function ensureDefaultFamilyForUser(userId: string): Promise<void> {
   await withScope({ type: "user", userId }, async (db) => {
-    const person = await db.person.findFirst({ where: { userId } });
+    const person = await findPersonRowInScope(db, userId);
     if (!person) {
       return;
     }
@@ -276,7 +277,7 @@ export async function getMembership(
 
 export async function getMembershipForUser(userId: string, familyId: string): Promise<FamilyMember | null> {
   return withScope({ type: "user", userId }, async (db) => {
-    const person = await db.person.findFirst({ where: { userId } });
+    const person = await findPersonRowInScope(db, userId);
     if (!person) {
       return null;
     }

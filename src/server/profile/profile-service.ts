@@ -1,8 +1,10 @@
 import type { Actor } from "@/server/auth/actor";
+import { isProxying } from "@/server/auth/actor";
 import {
   completeOnboarding,
   ensurePersonForUser,
   ensureProfile,
+  findCurrentPerson,
   findPersonForUser,
   findProfile,
   updateProfile,
@@ -19,6 +21,31 @@ function requireUser(actor: Actor): string {
     throw new ForbiddenError("A signed-in user is required");
   }
   return actor.userId;
+}
+
+function profileFromPerson(person: Person, userId: string): Profile {
+  return {
+    id: person.userId ?? person.id,
+    userId: person.userId ?? userId,
+    givenName: person.givenName,
+    middleName: person.middleName,
+    familyName: person.familyName,
+    preferredName: "",
+    displayName: person.displayName,
+    bio: "",
+    birthDate: person.birthDate,
+    sex: person.sex,
+    phone: person.phone,
+    altEmail: person.altEmail,
+    image: null,
+    onboardingCompletedAt: new Date(0).toISOString(),
+  };
+}
+
+function assertNotProxying(actor: Actor) {
+  if (isProxying(actor) && !actor.actingUserId) {
+    throw new ForbiddenError("Stop acting as this child before changing a profile");
+  }
 }
 
 function trim(value: string | undefined, max: number, label: string): string | undefined {
@@ -76,6 +103,22 @@ export function createProfileService() {
       familyCount: number;
     }> {
       const userId = requireUser(actor);
+      if (isProxying(actor)) {
+        const person = await findCurrentPerson(userId);
+        if (!person) {
+          throw new ForbiddenError("That child could not be loaded");
+        }
+        const profile = person.userId
+          ? ((await findProfile(person.userId)) ?? profileFromPerson(person, person.userId))
+          : profileFromPerson(person, userId);
+        return {
+          userId: person.userId ?? userId,
+          profile,
+          person,
+          onboardingComplete: true,
+          familyCount: await countFamiliesForUser(userId),
+        };
+      }
       const profile = (await findProfile(userId)) ?? (await ensureProfile({ id: userId }));
       const person = (await findPersonForUser(userId)) ?? (await ensurePersonForUser({ id: userId }));
       return {
@@ -89,11 +132,16 @@ export function createProfileService() {
 
     async get(actor: Actor): Promise<Profile> {
       const userId = requireUser(actor);
+      if (isProxying(actor)) {
+        const me = await this.me(actor);
+        return me.profile;
+      }
       return (await findProfile(userId)) ?? (await ensureProfile({ id: userId }));
     },
 
     async update(actor: Actor, input: ProfileInput): Promise<Profile> {
       const userId = requireUser(actor);
+      assertNotProxying(actor);
       await ensureProfile({ id: userId });
       const next = normalizeProfileInput(input);
       assertSlug(next.slug);
@@ -109,6 +157,10 @@ export function createProfileService() {
 
     async complete(actor: Actor, input: ProfileInput): Promise<Profile> {
       const userId = requireUser(actor);
+      assertNotProxying(actor);
+      if (isProxying(actor)) {
+        throw new ForbiddenError("Stop acting as this child before finishing onboarding");
+      }
       await ensureProfile({ id: userId });
       await ensurePersonForUser({ id: userId });
       const next = normalizeProfileInput(input, { completing: true });

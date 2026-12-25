@@ -2,9 +2,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { apiError } from "@/server/api/errors";
 import type { Actor } from "@/server/auth/actor";
+import { isProxying } from "@/server/auth/actor";
 import { cookieMutationAllowed } from "@/server/auth/origin";
+import { actingPersonCookie } from "@/server/auth/proxy-cookie";
 import type { ChatService } from "@/server/chat/chat-service";
 import type { FamilyService } from "@/server/family/family-service";
+import type { ProxyService } from "@/server/family/proxy-service";
 import type { NotesService } from "@/server/notes/notes-service";
 import type { ProfileService } from "@/server/profile/profile-service";
 import { ValidationError } from "@/server/tenancy/errors";
@@ -96,6 +99,10 @@ const threadInput = z.object({
   personIds: z.array(z.string()).min(1),
 });
 
+const proxyInput = z.object({
+  personId: z.string(),
+});
+
 async function readJson(c: { req: { json: () => Promise<unknown> } }) {
   return c.req.json().catch(() => null);
 }
@@ -114,6 +121,7 @@ export function createApi(deps: {
   profiles?: ProfileService;
   families?: FamilyService;
   chat?: ChatService;
+  proxy?: ProxyService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -158,11 +166,59 @@ export function createApi(deps: {
       return c.json({ error: "not found" }, 404);
     }
     try {
-      return c.json(await deps.profiles.me(c.get("actor")));
+      const actor = c.get("actor");
+      const me = await deps.profiles.me(actor);
+      const proxy = deps.proxy ? await deps.proxy.state(actor) : { active: false, actingPerson: null, targets: [] };
+      return c.json({ ...me, proxy });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);
     }
+  });
+
+  app.get("/proxy", async (c) => {
+    if (!deps.proxy) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ proxy: await deps.proxy.state(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/proxy", async (c) => {
+    if (!deps.proxy) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const actor = c.get("actor");
+    if (actor.method !== "session") {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    const parsed = proxyInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const child = await deps.proxy.resolve(actor, parsed.data.personId);
+      c.header("Set-Cookie", actingPersonCookie(child.id));
+      return c.json({ proxy: { active: true, actingPerson: child } });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/proxy", async (c) => {
+    if (!deps.proxy) {
+      return c.json({ error: "not found" }, 404);
+    }
+    if (c.get("actor").method !== "session") {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    c.header("Set-Cookie", actingPersonCookie(null));
+    return c.json({ proxy: { active: false, actingPerson: null } });
   });
 
   app.get("/profile", async (c) => {
@@ -619,7 +675,7 @@ export function createApi(deps: {
 
   app.post("/tokens", async (c) => {
     const actor = c.get("actor");
-    if (actor.method !== "session" || !deps.issueToken) {
+    if (actor.method !== "session" || !deps.issueToken || isProxying(actor)) {
       return c.json({ error: "forbidden" }, 403);
     }
     try {
@@ -632,7 +688,7 @@ export function createApi(deps: {
 
   app.get("/keys", async (c) => {
     const actor = c.get("actor");
-    if (actor.method !== "session" || !deps.listKeys) {
+    if (actor.method !== "session" || !deps.listKeys || isProxying(actor)) {
       return c.json({ error: "forbidden" }, 403);
     }
     return c.json({ keys: await deps.listKeys(actor) });
@@ -640,7 +696,7 @@ export function createApi(deps: {
 
   app.post("/keys", async (c) => {
     const actor = c.get("actor");
-    if (actor.method !== "session" || !deps.createKey) {
+    if (actor.method !== "session" || !deps.createKey || isProxying(actor)) {
       return c.json({ error: "forbidden" }, 403);
     }
     const body = (await readJson(c)) as { name?: string } | null;

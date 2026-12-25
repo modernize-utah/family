@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { ProxyState } from "@/server/family/proxy";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
 
 export type MeResponse = {
@@ -10,6 +11,7 @@ export type MeResponse = {
   person: Person;
   onboardingComplete: boolean;
   familyCount: number;
+  proxy?: ProxyState;
 };
 
 export function useMe() {

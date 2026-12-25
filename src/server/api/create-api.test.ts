@@ -163,3 +163,72 @@ describe("family API", () => {
     expect(response.status).toBe(409);
   });
 });
+
+describe("proxy API", () => {
+  const child = {
+    id: "person_child",
+    userId: "user_child",
+    email: null,
+    username: "byron",
+    slug: "byron",
+    altEmail: "",
+    givenName: "Byron",
+    middleName: "",
+    familyName: "Lovelace",
+    displayName: "Byron",
+    birthDate: null,
+    sex: null,
+    phone: "",
+    living: true,
+  };
+
+  function proxyApp(method: "session" | "jwt") {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({
+        tenantId: "tenant_1",
+        userId: "user_1",
+        method,
+        signedInUserId: "user_1",
+      }),
+      proxy: {
+        async state() {
+          return { active: false, actingPerson: null, targets: [] };
+        },
+        async resolve(_actor, personId) {
+          if (personId !== child.id) {
+            const { ForbiddenError } = await import("@/server/tenancy/errors");
+            throw new ForbiddenError("You can only act as a child in a family you parent or guard");
+          }
+          return child;
+        },
+      },
+    });
+  }
+
+  it("lets a session parent start acting as a child", async () => {
+    const response = await proxyApp("session").request("http://localhost/api/v1/proxy", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ personId: child.id }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("family.acting_person=person_child");
+  });
+
+  it("rejects proxy changes from a JWT caller", async () => {
+    const response = await proxyApp("jwt").request("http://localhost/api/v1/proxy", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ personId: child.id }),
+    });
+    expect(response.status).toBe(403);
+  });
+});

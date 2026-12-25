@@ -32,7 +32,7 @@ import { addClaimedMemberToFamilyConversation, ensureFamilyConversation } from "
 import {
   ensurePersonForUser,
   findPersonByEmail,
-  findPersonForUser,
+  findCurrentPerson,
   findUserByEmail,
   updateProfile,
 } from "@/server/db/profile-records";
@@ -118,7 +118,7 @@ function requireChildAccountTarget(member: FamilyMember) {
 }
 
 async function deliverFamilyInvite(userId: string, family: Family, person: Person, email: string) {
-  const inviter = await findPersonForUser(userId);
+  const inviter = await findCurrentPerson(userId);
   try {
     await sendFamilyInviteEmail({
       to: email,
@@ -183,7 +183,7 @@ export function createFamilyService() {
         throw new ValidationError("Description must be 2000 characters or fewer");
       }
       const slug = input.slug ? normalizeFamilySlug(input.slug, name) : undefined;
-      const person = (await findPersonForUser(userId)) ?? (await ensurePersonForUser({ id: userId }));
+      const person = (await findCurrentPerson(userId)) ?? (await ensurePersonForUser({ id: userId }));
       try {
         const family = await createFamilyRecord(userId, person.id, { name, description, slug });
         await ensureFamilyConversation(userId, family.id, person.id);
@@ -664,7 +664,7 @@ export function createFamilyService() {
       relationships: Relationship[];
     }> {
       const userId = requireUser(actor);
-      const own = await findPersonForUser(userId);
+      const own = await findCurrentPerson(userId);
       const families = await listFamiliesForPerson(userId, personId);
       if (families.length === 0 && own?.id !== personId) {
         throw new NotFoundError("Person not found");
