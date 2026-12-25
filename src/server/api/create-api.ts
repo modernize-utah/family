@@ -61,12 +61,14 @@ const memberInput = z.object({
   slug: z.string().optional(),
   username: z.string().nullable().optional(),
   password: z.string().nullable().optional(),
+  allowOauth: z.boolean().optional(),
 });
 
 const childAccountInput = z.object({
   username: z.string().optional(),
   password: z.string(),
   email: z.string().nullable().optional(),
+  allowOauth: z.boolean().optional(),
 });
 
 const memberPatch = z.object({

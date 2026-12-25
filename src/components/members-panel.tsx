@@ -57,6 +57,7 @@ function AddMemberForm({
     sex?: string;
     username?: string;
     password?: string;
+    allowOauth?: boolean;
   }) => Promise<FamilyMember>;
 }) {
   const router = useRouter();
@@ -76,6 +77,7 @@ function AddMemberForm({
   const [username, setUsername] = useState("");
   const [usernameTouched, setUsernameTouched] = useState(false);
   const [password, setPassword] = useState("");
+  const [allowOauth, setAllowOauth] = useState(false);
   const fullName = personFullName({ givenName, middleName, familyName });
   const previewSlug = slugTouched ? slug : fullName ? slugFromName(fullName) : "";
   const previewUsername = usernameTouched ? username : previewSlug;
@@ -96,7 +98,7 @@ function AddMemberForm({
       kinship,
       accessRole,
       ...(childKinship && createLogin
-        ? { username: previewUsername || undefined, password: password || undefined }
+        ? { username: previewUsername || undefined, password: password || undefined, allowOauth }
         : {}),
     });
     router.push(memberPath({ slug: familySlug, id: familySlug }, member.person));
@@ -146,7 +148,7 @@ function AddMemberForm({
           type="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          required={childKinship && createLogin}
+          required={childKinship && createLogin && allowOauth}
         />
       </div>
       <div className="flex flex-col gap-1.5">
@@ -220,8 +222,18 @@ function AddMemberForm({
                   required
                 />
               </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={allowOauth}
+                  onChange={(event) => setAllowOauth(event.target.checked)}
+                />
+                Allow OAuth login
+              </label>
               <p className="text-sm text-muted-foreground">
-                The child signs in with Modernize Utah using this email and password.
+                {allowOauth
+                  ? "The child signs in with Modernize Utah using this email, or with the username and password."
+                  : "The child signs in with Modernize Utah using this username and password."}
               </p>
             </>
           ) : null}
@@ -272,7 +284,12 @@ function MemberEditor({
   }) => Promise<FamilyMember>;
   onRemove: () => Promise<unknown>;
   onResendInvite?: () => Promise<unknown>;
-  onCreateAccount?: (input: { username: string; password: string; email?: string }) => Promise<unknown>;
+  onCreateAccount?: (input: {
+    username: string;
+    password: string;
+    email?: string;
+    allowOauth?: boolean;
+  }) => Promise<unknown>;
   invitePending?: boolean;
   inviteSent?: boolean;
   accountPending?: boolean;
@@ -294,6 +311,7 @@ function MemberEditor({
   const [username, setUsername] = useState(member.person.username || member.person.slug);
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState(member.person.email ?? "");
+  const [allowOauth, setAllowOauth] = useState(false);
   const childKinship = CHILD_KINSHIPS.has(member.kinship);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -442,7 +460,9 @@ function MemberEditor({
         <div className="flex flex-col gap-3 rounded-lg border border-input p-3">
           <p className="text-sm font-medium">Create a Modernize Utah account</p>
           <p className="text-sm text-muted-foreground">
-            This child signs in with Modernize Utah using the email and password you set.
+            {allowOauth
+              ? "This child signs in with Modernize Utah using the email, or with the username and password you set."
+              : "This child signs in with Modernize Utah using the username and password you set."}
           </p>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="createChildEmail">Email</Label>
@@ -474,11 +494,19 @@ function MemberEditor({
               minLength={12}
             />
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={allowOauth}
+              onChange={(event) => setAllowOauth(event.target.checked)}
+            />
+            Allow OAuth login
+          </label>
           <Button
             type="button"
             variant="outline"
-            disabled={pending || accountPending || !username || !email || password.length < 12}
-            onClick={() => onCreateAccount({ username, password, email })}
+            disabled={pending || accountPending || !username || password.length < 12 || (allowOauth && !email)}
+            onClick={() => onCreateAccount({ username, password, email: email || undefined, allowOauth })}
           >
             {accountPending ? "Creating account…" : "Create account"}
           </Button>

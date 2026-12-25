@@ -2,7 +2,7 @@ import type { Actor } from "@/server/auth/actor";
 import { createFamilyService } from "@/server/family/family-service";
 import type { FamilyMember } from "@/server/family/types";
 import type { Person } from "@/server/profile/types";
-import { ConflictError, ForbiddenError } from "@/server/tenancy/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 import {
   addMembershipRecord,
   createInviteRecord,
@@ -442,7 +442,7 @@ describe("family service", () => {
       username: "byron",
       firstName: "Byron",
       lastName: "Lovelace",
-      allowOauth: true,
+      allowOauth: false,
       childAccountEmail: "byron@example.com",
     });
     jest.mocked(updatePersonDetailsRecord).mockResolvedValue({ ...child, username: "byron" });
@@ -461,7 +461,7 @@ describe("family service", () => {
         parentAccountEmail: "ada@example.com",
         firstName: "Byron",
         lastName: "Lovelace",
-        allowOauth: true,
+        allowOauth: false,
         childAccountEmail: "byron@example.com",
       }),
     );
@@ -470,5 +470,153 @@ describe("family service", () => {
       username: "byron",
     });
     expect(created.person.username).toBe("byron");
+  });
+
+  it("allows OAuth login when the parent opts in", async () => {
+    const child = person({
+      id: "person_new",
+      userId: null,
+      email: "byron@example.com",
+      slug: "byron",
+      givenName: "Byron",
+      familyName: "Lovelace",
+      displayName: "Byron Lovelace",
+    });
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
+      if (personId === "person_1") {
+        return member();
+      }
+      if (personId === "person_new") {
+        return member({
+          id: "fmem_new",
+          personId: "person_new",
+          kinship: "son",
+          accessRole: "viewer",
+          person: {
+            ...child,
+            username: jest.mocked(updatePersonDetailsRecord).mock.calls.length ? "byron" : null,
+          },
+        });
+      }
+      return null;
+    });
+    jest.mocked(createChildOnMuAuth).mockResolvedValue({
+      id: "user_child",
+      username: "byron",
+      firstName: "Byron",
+      lastName: "Lovelace",
+      allowOauth: true,
+      childAccountEmail: "byron@example.com",
+    });
+    jest.mocked(updatePersonDetailsRecord).mockResolvedValue({ ...child, username: "byron" });
+
+    const families = createFamilyService();
+    await families.createChildAccount(actor, "family_1", "person_new", {
+      username: "byron",
+      password: "correct-horse-battery",
+      allowOauth: true,
+    });
+
+    expect(createChildOnMuAuth).toHaveBeenCalledWith(
+      "user_1",
+      expect.objectContaining({
+        allowOauth: true,
+        childAccountEmail: "byron@example.com",
+      }),
+    );
+  });
+
+  it("creates a child account without email when OAuth login is off", async () => {
+    const child = person({
+      id: "person_new",
+      userId: null,
+      email: null,
+      slug: "byron",
+      givenName: "Byron",
+      familyName: "Lovelace",
+      displayName: "Byron Lovelace",
+    });
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
+      if (personId === "person_1") {
+        return member();
+      }
+      if (personId === "person_new") {
+        return member({
+          id: "fmem_new",
+          personId: "person_new",
+          kinship: "son",
+          accessRole: "viewer",
+          person: {
+            ...child,
+            username: jest.mocked(updatePersonDetailsRecord).mock.calls.length ? "byron" : null,
+          },
+        });
+      }
+      return null;
+    });
+    jest.mocked(createChildOnMuAuth).mockResolvedValue({
+      id: "user_child",
+      username: "byron",
+      firstName: "Byron",
+      lastName: "Lovelace",
+      allowOauth: false,
+      childAccountEmail: null,
+    });
+    jest.mocked(updatePersonDetailsRecord).mockResolvedValue({ ...child, username: "byron" });
+
+    const families = createFamilyService();
+    await families.createChildAccount(actor, "family_1", "person_new", {
+      username: "byron",
+      password: "correct-horse-battery",
+      allowOauth: false,
+    });
+
+    expect(createChildOnMuAuth).toHaveBeenCalledWith(
+      "user_1",
+      expect.objectContaining({
+        username: "byron",
+        allowOauth: false,
+      }),
+    );
+    expect(jest.mocked(createChildOnMuAuth).mock.calls[0]?.[1]).not.toHaveProperty("childAccountEmail");
+    expect(updatePersonDetailsRecord).toHaveBeenCalledWith("user_1", "family_1", "person_new", {
+      username: "byron",
+    });
+  });
+
+  it("requires a child email when OAuth login is allowed", async () => {
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
+      if (personId === "person_1") {
+        return member();
+      }
+      if (personId === "person_new") {
+        return member({
+          id: "fmem_new",
+          personId: "person_new",
+          kinship: "son",
+          accessRole: "viewer",
+          person: person({
+            id: "person_new",
+            userId: null,
+            email: null,
+            slug: "byron",
+            givenName: "Byron",
+            familyName: "Lovelace",
+            displayName: "Byron Lovelace",
+          }),
+        });
+      }
+      return null;
+    });
+
+    const families = createFamilyService();
+    await expect(
+      families.createChildAccount(actor, "family_1", "person_new", {
+        username: "byron",
+        password: "correct-horse-battery",
+        allowOauth: true,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(createChildOnMuAuth).not.toHaveBeenCalled();
   });
 });

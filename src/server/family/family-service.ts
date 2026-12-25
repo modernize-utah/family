@@ -273,6 +273,7 @@ export function createFamilyService() {
         slug?: string;
         username?: string | null;
         password?: string | null;
+        allowOauth?: boolean;
       },
     ): Promise<FamilyMember> {
       const userId = requireUser(actor);
@@ -365,7 +366,12 @@ export function createFamilyService() {
         if (!username || !password) {
           throw new ValidationError("Username and password are both required to create a login");
         }
-        await this.createChildAccount(actor, familyId, person.id, { username, password, email });
+        await this.createChildAccount(actor, familyId, person.id, {
+          username,
+          password,
+          email,
+          allowOauth: input.allowOauth,
+        });
       } else if (email && !person.userId) {
         await createInviteRecord(userId, familyId, { personId: person.id, email });
         await deliverFamilyInvite(userId, family, person, email);
@@ -516,7 +522,7 @@ export function createFamilyService() {
       actor: Actor,
       familyId: string,
       personId: string,
-      input: { username?: string; password: string; email?: string | null },
+      input: { username?: string; password: string; email?: string | null; allowOauth?: boolean },
     ): Promise<FamilyMember> {
       const startedAt = Date.now();
       const userId = requireUser(actor);
@@ -532,9 +538,10 @@ export function createFamilyService() {
         throw new ConflictError("That child already has an account");
       }
       const username = normalizeChildUsername(input.username, target.person.slug);
+      const allowOauth = Boolean(input.allowOauth);
       const childEmail = normalizeEmail(input.email) ?? target.person.email;
-      if (!childEmail) {
-        throw new ValidationError("A child email is required so they can sign in with Modernize Utah");
+      if (allowOauth && !childEmail) {
+        throw new ValidationError("A child email is required when OAuth login is allowed");
       }
       const firstName = target.person.givenName.trim();
       const lastName = target.person.familyName.trim() || firstName;
@@ -548,11 +555,13 @@ export function createFamilyService() {
           parentAccountEmail: await parentEmailForUser(userId),
           firstName,
           lastName,
-          allowOauth: true,
-          childAccountEmail: childEmail,
+          allowOauth,
+          ...(childEmail ? { childAccountEmail: childEmail } : {}),
         });
         await updatePersonDetailsRecord(userId, familyId, target.personId, {
-          email: created.childAccountEmail ?? childEmail,
+          ...(created.childAccountEmail || childEmail
+            ? { email: created.childAccountEmail ?? childEmail }
+            : {}),
           username: created.username,
         });
         metric("child_accounts.created", 1, { outcome: "success" });

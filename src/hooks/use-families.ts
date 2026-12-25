@@ -145,6 +145,7 @@ export function useAddMember(familyId: string) {
       slug?: string;
       username?: string;
       password?: string;
+      allowOauth?: boolean;
     }) =>
       api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members`, {
         method: "POST",
@@ -192,10 +193,21 @@ export function useUpdateMember(familyId: string) {
 export function useCreateChildAccount(familyId: string) {
   const invalidate = useInvalidateFamily(familyId);
   return useMutation({
-    mutationFn: (input: { personId: string; username: string; password: string; email?: string }) =>
+    mutationFn: (input: {
+      personId: string;
+      username: string;
+      password: string;
+      email?: string;
+      allowOauth?: boolean;
+    }) =>
       api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members/${input.personId}/account`, {
         method: "POST",
-        body: JSON.stringify({ username: input.username, password: input.password, email: input.email }),
+        body: JSON.stringify({
+          username: input.username,
+          password: input.password,
+          email: input.email,
+          allowOauth: input.allowOauth,
+        }),
       }),
     onSuccess: invalidate,
   });
