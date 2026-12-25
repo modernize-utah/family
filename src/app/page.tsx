@@ -1,12 +1,25 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { io } from "next/cache";
 import { HiOutlineKey, HiOutlineServer, HiOutlineShieldCheck } from "react-icons/hi2";
+import { auth } from "@/auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { signInWithMuAuth } from "@/server/auth/actions";
 import { muAuthConfigured } from "@/server/auth/mu-auth";
 
-export default function HomePage() {
+export const instant = false;
+
+export default async function HomePage() {
+  await io();
+  if (process.env.AUTH_SECRET) {
+    const session = await auth();
+    if (session?.user) {
+      redirect("/home");
+    }
+  }
+
   return (
     <main id="main" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-16 md:px-6">
       <div className="flex flex-col gap-4">

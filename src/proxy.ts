@@ -27,6 +27,12 @@ export function proxy(request: NextRequest) {
     url.searchParams.set("callbackUrl", `${request.nextUrl.pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(url);
   }
+  if (request.nextUrl.pathname === "/" && hasSession) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/home";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
   return NextResponse.next();
 }
 

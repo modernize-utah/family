@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { startTransition, useMemo, useState } from "react";
 import { HiOutlineLogout } from "react-icons/hi";
 import {
   HiOutlineChatBubbleLeftRight,
@@ -212,13 +212,15 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <form action={signOutAction}>
-                  <button type="submit" className="flex w-full items-center gap-2">
-                    <HiOutlineLogout aria-hidden />
-                    Sign Out
-                  </button>
-                </form>
+              <DropdownMenuItem
+                onSelect={() => {
+                  startTransition(() => {
+                    void signOutAction();
+                  });
+                }}
+              >
+                <HiOutlineLogout aria-hidden />
+                Sign Out
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

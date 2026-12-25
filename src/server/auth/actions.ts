@@ -14,5 +14,6 @@ export async function signInWithMuAuth(formData?: FormData) {
 }
 
 export async function signOutAction() {
-  await signOut({ redirectTo: "/" });
+  await signOut({ redirect: false });
+  redirect("/");
 }
