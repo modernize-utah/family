@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { UnlockDialog } from "@/components/unlock-dialog";
+import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
 import { OpenFamilyLink } from "@/components/open-family-link";
@@ -29,8 +27,6 @@ export function PersonCard({ personId }: { personId: string }) {
   const me = useMe();
   const openDm = useOpenDm();
   const router = useRouter();
-  const [showUnlock, setShowUnlock] = useState(false);
-
   if (person.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading person…</p>;
   }
@@ -89,19 +85,19 @@ export function PersonCard({ personId }: { personId: string }) {
             {customFields.map((field) => (
               <div key={field.id} className="flex flex-col gap-1">
                 <p className="text-sm text-muted-foreground">{field.label}</p>
-                {field.secret && field.locked ? (
-                  <div className="flex items-center gap-2">
-                    <Input value="••••••••" readOnly />
-                    <Button type="button" variant="outline" onClick={() => setShowUnlock(true)}>
-                      Show
-                    </Button>
-                  </div>
+                {field.secret ? (
+                  <SecretFieldValue
+                    fieldId={field.id}
+                    label={field.label}
+                    value={field.value}
+                    valueKind={field.valueKind}
+                    unlocked={person.data.unlocked}
+                  />
                 ) : (
                   <p className="text-sm">{field.value}</p>
                 )}
               </div>
             ))}
-            {showUnlock ? <UnlockDialog onUnlocked={() => setShowUnlock(false)} /> : null}
           </CardContent>
         </Card>
       ) : null}

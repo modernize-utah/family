@@ -81,6 +81,7 @@ export function usePerson(personId: string) {
           id: string;
           label: string;
           value: string | null;
+          valueKind?: string;
           secret: boolean;
           locked: boolean;
         }>;

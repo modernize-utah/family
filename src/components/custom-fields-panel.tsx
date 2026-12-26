@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { UnlockDialog } from "@/components/unlock-dialog";
+import { SecretFieldValue } from "@/components/secret-reveal";
 import { BUILTIN_FIELD_KEYS, VISIBILITIES, type BuiltinFieldKey, type Visibility } from "@/server/privacy/constants";
 import {
   useCreateField,
@@ -72,7 +72,6 @@ export function CustomFieldsPanel() {
   const [valueKind, setValueKind] = useState("short");
   const [visibility, setVisibility] = useState<Visibility>("immediate");
   const [secret, setSecret] = useState(false);
-  const [showUnlock, setShowUnlock] = useState(false);
 
   async function onCreate(event: FormEvent) {
     event.preventDefault();
@@ -133,13 +132,16 @@ export function CustomFieldsPanel() {
                   {field.inherited ? " · inherited" : ""}
                 </p>
               </div>
-              {field.secret && field.locked ? (
-                <div className="flex items-center gap-2">
-                  <Input value="••••••••" readOnly />
-                  <Button type="button" variant="outline" onClick={() => setShowUnlock(true)}>
-                    Show
-                  </Button>
-                </div>
+              {field.secret ? (
+                <SecretFieldValue
+                  fieldId={field.id}
+                  label={field.label}
+                  value={field.value}
+                  valueKind={field.valueKind}
+                  unlocked={fields.data.unlocked}
+                  editable
+                  onSave={(value) => updateField.mutate({ id: field.id, value })}
+                />
               ) : field.valueKind === "long" ? (
                 <Textarea
                   defaultValue={field.value ?? ""}
@@ -166,7 +168,6 @@ export function CustomFieldsPanel() {
               ) : null}
             </div>
           ))}
-          {showUnlock ? <UnlockDialog onUnlocked={() => setShowUnlock(false)} /> : null}
           <form className="flex flex-col gap-3" onSubmit={onCreate}>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="newFieldLabel">Label</Label>

@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { useState } from "react";
+import { SecretRevealProvider } from "@/components/secret-reveal";
 import { UnlockReset } from "@/components/unlock-reset";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -21,7 +22,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        <UnlockReset>{children}</UnlockReset>
+        <UnlockReset>
+          <SecretRevealProvider>{children}</SecretRevealProvider>
+        </UnlockReset>
       </QueryClientProvider>
     </ThemeProvider>
   );

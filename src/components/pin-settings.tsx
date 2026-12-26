@@ -35,7 +35,10 @@ export function PinSettings() {
               <Label htmlFor="currentPin">Current PIN</Label>
               <Input
                 id="currentPin"
+                type="password"
                 inputMode="numeric"
+                autoComplete="off"
+                maxLength={6}
                 value={currentPin}
                 onChange={(event) => setCurrentPin(event.target.value)}
               />
@@ -43,7 +46,16 @@ export function PinSettings() {
           ) : null}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="newPin">{status.data?.hasPin ? "New PIN" : "PIN"}</Label>
-            <Input id="newPin" inputMode="numeric" value={pin} onChange={(event) => setPinValue(event.target.value)} required />
+            <Input
+              id="newPin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={6}
+              value={pin}
+              onChange={(event) => setPinValue(event.target.value)}
+              required
+            />
           </div>
           {setPin.isError ? <p className="text-sm text-destructive">{setPin.error.message}</p> : null}
           {setPin.isSuccess ? <p className="text-sm text-muted-foreground">PIN saved.</p> : null}
