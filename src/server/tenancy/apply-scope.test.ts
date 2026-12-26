@@ -21,6 +21,23 @@ describe("applyScope", () => {
     ).toThrow(TenantScopeError);
   });
 
+  it("lets a signed-in user read another person's profile biography", () => {
+    expect(
+      applyScope({ type: "user", userId: "user_12345678" }, "Profile", "findFirst", {
+        where: { userId: "user_other" },
+      }).where,
+    ).toEqual({ userId: "user_other" });
+  });
+
+  it("keeps profile writes on the signed-in user", () => {
+    expect(() =>
+      applyScope({ type: "user", userId: "user_12345678" }, "Profile", "updateMany", {
+        where: { userId: "user_other" },
+        data: { bio: "Nope" },
+      }),
+    ).toThrow(TenantScopeError);
+  });
+
   it("lets a public profile lookup read the matching profile biography", () => {
     expect(
       applyScope({ type: "public-profile", slug: "ada-lovelace" }, "Profile", "findFirst", {

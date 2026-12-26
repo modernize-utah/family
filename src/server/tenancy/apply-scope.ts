@@ -174,6 +174,11 @@ export function applyScope(
         }
         return { ...args, data: { ...data, userId: mode.userId } };
       }
+      // Linked family members can read another person's biography. Row security
+      // decides which profiles are visible; writes stay on the signed-in user.
+      if (operation === "findFirst" || operation === "findMany") {
+        return args;
+      }
       return {
         ...args,
         where: mergeFieldWhere("userId", mode.userId, args.where, "Query user does not match the active user"),
