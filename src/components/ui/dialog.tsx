@@ -70,4 +70,8 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
   );
 }
 
-export { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle };
+function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="dialog-footer" className={cn("mt-1 flex flex-wrap justify-end gap-2", className)} {...props} />;
+}
+
+export { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle };

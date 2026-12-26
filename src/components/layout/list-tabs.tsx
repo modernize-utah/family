@@ -1,0 +1,66 @@
+"use client";
+
+import { BookOpenIcon, EyeIcon, ListPlusIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const listTabIcons = {
+  "book-open": BookOpenIcon,
+  eye: EyeIcon,
+  "list-plus": ListPlusIcon,
+  "user-round": UserRoundIcon,
+} as const satisfies Record<string, LucideIcon>;
+
+export type ListTabIcon = keyof typeof listTabIcons;
+
+export type ListTabItem = {
+  id: string;
+  label: string;
+  href: string;
+  icon: ListTabIcon;
+};
+
+export function ListTabs({
+  label,
+  tabs,
+  activeId,
+  children,
+}: {
+  label: string;
+  tabs: ListTabItem[];
+  activeId: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+        <nav
+          aria-label={label}
+          className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 sm:w-52 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0 md:w-60 md:p-3"
+        >
+          {tabs.map((tab) => {
+            const Icon = listTabIcons[tab.icon];
+            const current = tab.id === activeId;
+            return (
+              <Button
+                key={tab.id}
+                variant={current ? "secondary" : "ghost"}
+                className="h-11 shrink-0 justify-start sm:h-9 sm:w-full"
+                asChild
+              >
+                <Link href={tab.href} aria-current={current ? "page" : undefined}>
+                  <Icon aria-hidden />
+                  <span className="sm:truncate">{tab.label}</span>
+                </Link>
+              </Button>
+            );
+          })}
+        </nav>
+        <div key={activeId} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-y-contain")}>
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-6">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

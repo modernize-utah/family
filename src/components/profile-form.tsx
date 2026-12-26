@@ -5,10 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { GenderSelect } from "@/components/gender-select";
 import { useMe, useProfile, useUpdateProfile } from "@/hooks/use-me";
-import { CustomFieldsPanel } from "@/components/custom-fields-panel";
 import type { Profile } from "@/server/profile/types";
 
 function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
@@ -21,7 +19,6 @@ function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
   const [sex, setSex] = useState(profile.sex ?? "");
   const [phone, setPhone] = useState(profile.phone);
   const [altEmail, setAltEmail] = useState(profile.altEmail);
-  const [bio, setBio] = useState(profile.bio);
   const [personSlug, setPersonSlug] = useState(slug);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -35,7 +32,6 @@ function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
       sex: sex || null,
       phone,
       altEmail,
-      bio,
       slug: personSlug,
     });
   }
@@ -43,7 +39,7 @@ function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Your profile</CardTitle>
+        <CardTitle>Details</CardTitle>
         <CardDescription>These details are used on your person record in each family.</CardDescription>
       </CardHeader>
       <CardContent>
@@ -90,14 +86,10 @@ function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
               <Input id="altEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
             </div>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="bio">Bio</Label>
-            <Textarea id="bio" value={bio} onChange={(event) => setBio(event.target.value)} />
-          </div>
           {update.isError ? <p className="text-sm text-destructive">{update.error.message}</p> : null}
-          {update.isSuccess ? <p className="text-sm text-muted-foreground">Profile saved.</p> : null}
+          {update.isSuccess ? <p className="text-sm text-muted-foreground">Details saved.</p> : null}
           <Button type="submit" disabled={update.isPending}>
-            Save profile
+            Save details
           </Button>
         </form>
       </CardContent>
@@ -116,10 +108,5 @@ export function ProfileForm() {
     return <p className="text-sm text-destructive">Profile could not be loaded.</p>;
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <ProfileFields key={profile.data.id} profile={profile.data} slug={me.data?.person.slug ?? ""} />
-      <CustomFieldsPanel />
-    </div>
-  );
+  return <ProfileFields key={profile.data.id} profile={profile.data} slug={me.data?.person.slug ?? ""} />;
 }

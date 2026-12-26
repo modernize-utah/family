@@ -2,7 +2,7 @@ import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
 import { checkMuAuthPassword } from "@/server/auth/mu-auth-password";
 import { findPersonById, listFamiliesForPerson, listFamilyMembers, listRelationshipsForPerson } from "@/server/db/family-records";
-import { findCurrentPerson, mapPerson } from "@/server/db/profile-records";
+import { findCurrentPerson, findProfileByUserId, findPublicProfileBySlug, mapPerson } from "@/server/db/profile-records";
 import {
   createCustomField,
   createTemplate,
@@ -51,6 +51,7 @@ import {
   canViewCustomField,
   type RelationshipIndex,
 } from "@/server/privacy/visibility";
+import { sanitizeBioHtml } from "@/lib/sanitize-bio";
 import type { Person, Profile } from "@/server/profile/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -238,7 +239,12 @@ export function createFieldsService() {
         Boolean(actor.userId) &&
         Boolean(index.viewerPersonId) &&
         readUnlockGrant(cookieHeader, userId, index.viewerPersonId ?? "");
-      const redacted = redactPerson(person, visibilities, index, {});
+      const extras = person.userId ? await findProfileByUserId(userId, person.userId) : null;
+      const redacted = redactPerson(person, visibilities, index, {
+        preferredName: extras?.preferredName,
+        bio: extras?.bio ? sanitizeBioHtml(extras.bio) : "",
+        image: extras?.image,
+      });
       const families = canViewBuiltinField("families", visibilities.families, person.id, index)
         ? await listFamiliesForPerson(userId, personId)
         : [];
@@ -265,6 +271,7 @@ export function createFieldsService() {
         throw new NotFoundError("Profile not found");
       }
       const person = mapPerson(row);
+      const extras = person.userId ? await findPublicProfileBySlug(slug, person.userId) : null;
       const visibilities = await listVisibilitiesPublic(slug, person.id);
       const fields = (await listPublicCustomFields(slug, person.id)).map((field) => ({
         id: field.id,
@@ -283,7 +290,7 @@ export function createFieldsService() {
         givenName: show("givenName") ? person.givenName : "",
         middleName: show("middleName") ? person.middleName : "",
         familyName: show("familyName") ? person.familyName : "",
-        bio: "",
+        bio: show("bio") ? sanitizeBioHtml(extras?.bio ?? "") : "",
         birthDate: show("birthDate") ? person.birthDate : null,
         sex: show("sex") ? person.sex : null,
         phone: show("phone") ? person.phone : "",
@@ -321,7 +328,14 @@ export function createFieldsService() {
 
     async createOwnField(
       actor: Actor,
-      input: { label: string; value: string; valueKind?: string; visibility?: string; secret?: boolean },
+      input: {
+        label: string;
+        value: string;
+        valueKind?: string;
+        visibility?: string;
+        secret?: boolean;
+        copyToFamilyMembers?: boolean;
+      },
     ) {
       const userId = requireUser(actor);
       const personId = await loadViewerPersonId(userId);
@@ -333,15 +347,76 @@ export function createFieldsService() {
       const secret = Boolean(input.secret);
       assertSecretVisibility(secret, visibility);
       const value = normalizeValue(input.value ?? "", valueKind);
-      return createCustomField(userId, {
+      const label = normalizeLabel(input.label);
+      const field = await createCustomField(userId, {
         personId,
-        label: normalizeLabel(input.label),
+        label,
         valueKind,
         visibility,
         secret,
         valueText: value,
         valueCipher: secret ? encryptSecret(value) : "",
       });
+      if (input.copyToFamilyMembers) {
+        await this.copyFieldToFamilyMembers(actor, {
+          personId,
+          label,
+          valueKind,
+          visibility,
+          secret,
+        });
+      }
+      return field;
+    },
+
+    async copyFieldToFamilyMembers(
+      actor: Actor,
+      input: { personId: string; label: string; valueKind: ValueKind; visibility: Visibility; secret: boolean },
+    ) {
+      if (isProxying(actor)) {
+        throw new ForbiddenError("Stop acting as this child before copying a field to family members");
+      }
+      const userId = requireUser(actor);
+      const viewer = await findPersonById(userId, input.personId);
+      if (!viewer) {
+        throw new NotFoundError("Person not found");
+      }
+      if (viewer.username) {
+        throw new ForbiddenError("Children cannot copy fields to other family members");
+      }
+      const families = await listFamiliesForPerson(userId, input.personId);
+      const targets = new Set<string>();
+      for (const family of families) {
+        const members = await listFamilyMembers(userId, family.id);
+        const self = members.find((member) => member.personId === input.personId);
+        if (!self || CHILD_KINSHIPS.has(self.kinship)) {
+          continue;
+        }
+        for (const member of members) {
+          if (member.personId !== input.personId) {
+            targets.add(member.personId);
+          }
+        }
+      }
+      if (targets.size === 0) {
+        throw new ValidationError("Join a family as an adult member before copying a field");
+      }
+      const labelKey = input.label.toLowerCase();
+      for (const targetId of targets) {
+        const existing = await listCustomFields(userId, targetId);
+        if (existing.some((field) => field.label.toLowerCase() === labelKey)) {
+          continue;
+        }
+        await createCustomField(userId, {
+          personId: targetId,
+          label: input.label,
+          valueKind: input.valueKind,
+          visibility: input.visibility,
+          secret: input.secret,
+          valueText: "",
+          valueCipher: "",
+        });
+      }
     },
 
     async updateOwnField(

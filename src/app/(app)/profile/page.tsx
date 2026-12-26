@@ -1,7 +1,7 @@
-import { ProfileForm } from "@/components/profile-form";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
 export default function ProfilePage() {
-  return <ProfileForm />;
+  redirect("/profile/details");
 }

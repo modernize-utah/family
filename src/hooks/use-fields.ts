@@ -29,8 +29,14 @@ export function useSaveVisibility() {
 export function useCreateField() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { label: string; value: string; valueKind: string; visibility: string; secret: boolean }) =>
-      api("/api/v1/profile/fields", { method: "POST", body: JSON.stringify(input) }),
+    mutationFn: (input: {
+      label: string;
+      value: string;
+      valueKind: string;
+      visibility: string;
+      secret: boolean;
+      copyToFamilyMembers?: boolean;
+    }) => api("/api/v1/profile/fields", { method: "POST", body: JSON.stringify(input) }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["profile", "fields"] });
     },

@@ -13,6 +13,7 @@ import { countFamiliesForUser } from "@/server/db/family-records";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
 import { normalizeAltEmail, normalizeGender } from "@/server/family/person-fields";
 import { isSlug, toKebabCase } from "@/lib/slug";
+import { BIO_HTML_MAX, sanitizeBioHtml } from "@/lib/sanitize-bio";
 import { ConflictError, ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 import { isUniqueConflict } from "@/server/db/map";
 
@@ -77,7 +78,7 @@ export function normalizeProfileInput(input: ProfileInput, { completing = false 
     familyName,
     preferredName: trim(input.preferredName, 80, "Preferred name"),
     displayName: trim(input.displayName, 160, "Display name"),
-    bio: trim(input.bio, 2000, "Bio"),
+    bio: input.bio === undefined ? undefined : sanitizeBioHtml(trim(input.bio, BIO_HTML_MAX, "Biography") ?? ""),
     birthDate: input.birthDate === undefined ? undefined : input.birthDate,
     sex: input.sex === undefined ? undefined : normalizeGender(input.sex) ?? null,
     phone: trim(input.phone, 40, "Phone"),

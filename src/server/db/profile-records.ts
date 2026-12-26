@@ -51,6 +51,20 @@ export async function findProfile(userId: string): Promise<Profile | null> {
   });
 }
 
+export async function findProfileByUserId(viewerUserId: string, ownerUserId: string): Promise<Profile | null> {
+  return withScope({ type: "user", userId: viewerUserId }, async (db) => {
+    const row = await db.profile.findFirst({ where: { userId: ownerUserId } });
+    return row ? mapProfile(row) : null;
+  });
+}
+
+export async function findPublicProfileBySlug(slug: string, ownerUserId: string): Promise<Profile | null> {
+  return withScope({ type: "public-profile", slug }, async (db) => {
+    const row = await db.profile.findFirst({ where: { userId: ownerUserId } });
+    return row ? mapProfile(row) : null;
+  });
+}
+
 export async function findPersonForUser(userId: string): Promise<Person | null> {
   return withScope({ type: "user", userId }, async (db) => {
     const row = await db.person.findFirst({ where: { userId } });

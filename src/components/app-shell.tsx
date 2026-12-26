@@ -55,6 +55,8 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const unread = conversations.data?.unreadCount ?? 0;
   const title = pageTitle(pathname, defaultFamily?.name);
   const messagesLayout = pathname === "/messages" || pathname.startsWith("/messages/");
+  const profileLayout = pathname === "/profile" || pathname.startsWith("/profile/");
+  const splitLayout = messagesLayout || profileLayout;
   const showPicker = (families.data?.length ?? 0) > 1;
   const initials = useMemo(() => {
     const source = displayName || user.email || "A";
@@ -240,14 +242,14 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
         <main
           id="main"
           className={
-            messagesLayout
+            splitLayout
               ? "min-h-0 flex-1 overflow-hidden"
               : "min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6"
           }
         >
-          {messagesLayout ? children : <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">{children}</div>}
+          {splitLayout ? children : <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">{children}</div>}
         </main>
-        {messagesLayout ? null : (
+        {splitLayout ? null : (
           <footer className="flex h-12 shrink-0 items-center border-t border-border px-4 text-sm text-muted-foreground">
             {defaultFamily?.name ?? ""}
           </footer>

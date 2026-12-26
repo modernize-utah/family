@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
+import { BiographyHtml } from "@/components/biography-html";
 import { getFieldsService } from "@/server/composition";
 import { hasDatabase } from "@/server/db/client";
 
@@ -43,6 +44,12 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
               {value}
             </p>
           ))}
+        </section>
+      ) : null}
+      {profile.bio ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-medium">Biography</h2>
+          <BiographyHtml html={profile.bio} />
         </section>
       ) : null}
       {profile.customFields.length > 0 ? (

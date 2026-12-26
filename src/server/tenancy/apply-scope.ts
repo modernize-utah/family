@@ -258,7 +258,7 @@ export function applyScope(
       throw new TenantScopeError("Invalid public profile slug");
     }
     if (
-      (model !== "Person" && model !== "PersonFieldVisibility" && model !== "CustomField") ||
+      (model !== "Person" && model !== "PersonFieldVisibility" && model !== "CustomField" && model !== "Profile") ||
       (operation !== "findFirst" && operation !== "findMany")
     ) {
       throw new TenantScopeError("Public profile lookup can only read a public profile");

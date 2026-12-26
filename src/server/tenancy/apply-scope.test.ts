@@ -21,6 +21,14 @@ describe("applyScope", () => {
     ).toThrow(TenantScopeError);
   });
 
+  it("lets a public profile lookup read the matching profile biography", () => {
+    expect(
+      applyScope({ type: "public-profile", slug: "ada-lovelace" }, "Profile", "findFirst", {
+        where: { userId: "user_1" },
+      }).where,
+    ).toEqual({ userId: "user_1" });
+  });
+
   it("scopes family reads to the active family", () => {
     expect(
       applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "FamilyMembership", "findMany", {})

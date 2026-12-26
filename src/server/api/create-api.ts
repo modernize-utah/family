@@ -704,6 +704,7 @@ export function createApi(deps: {
       valueKind?: string;
       visibility?: string;
       secret?: boolean;
+      copyToFamilyMembers?: boolean;
     } | null;
     if (!body?.label) {
       return c.json({ error: "invalid request" }, 400);
@@ -715,6 +716,7 @@ export function createApi(deps: {
         valueKind: body.valueKind,
         visibility: body.visibility,
         secret: body.secret,
+        copyToFamilyMembers: body.copyToFamilyMembers,
       });
       return c.json(
         {

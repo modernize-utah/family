@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
+import { BiographyHtml } from "@/components/biography-html";
 import { OpenFamilyLink } from "@/components/open-family-link";
 import { canonicalGender } from "@/server/family/person-fields";
 import { useMe } from "@/hooks/use-me";
@@ -34,7 +35,7 @@ export function PersonCard({ personId }: { personId: string }) {
     return <p className="text-sm text-destructive">Person could not be loaded.</p>;
   }
 
-  const { person: record, families, relationships, customFields } = person.data;
+  const { person: record, profile, families, relationships, customFields } = person.data;
   const canMessage = Boolean(record.userId) && record.id !== me.data?.person.id;
 
   async function onMessage() {
@@ -76,6 +77,16 @@ export function PersonCard({ personId }: { personId: string }) {
           ) : null}
         </CardContent>
       </Card>
+      {profile?.bio ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Biography</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <BiographyHtml html={profile.bio} />
+          </CardContent>
+        </Card>
+      ) : null}
       {customFields && customFields.length > 0 ? (
         <Card>
           <CardHeader>

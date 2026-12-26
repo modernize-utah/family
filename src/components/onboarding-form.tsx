@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { GenderSelect } from "@/components/gender-select";
 import { useCompleteOnboarding } from "@/hooks/use-me";
 
@@ -21,7 +20,6 @@ export function OnboardingForm() {
   const [sex, setSex] = useState("");
   const [phone, setPhone] = useState("");
   const [altEmail, setAltEmail] = useState("");
-  const [bio, setBio] = useState("");
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,7 +32,6 @@ export function OnboardingForm() {
       sex: sex || null,
       phone,
       altEmail,
-      bio,
     });
     router.push("/home");
   }
@@ -84,10 +81,6 @@ export function OnboardingForm() {
               <Label htmlFor="altEmail">Alternate email</Label>
               <Input id="altEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
             </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="bio">Bio</Label>
-            <Textarea id="bio" value={bio} onChange={(event) => setBio(event.target.value)} />
           </div>
           {complete.isError ? <p className="text-sm text-destructive">{complete.error.message}</p> : null}
           <Button type="submit" disabled={complete.isPending}>

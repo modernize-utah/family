@@ -75,6 +75,7 @@ export function usePerson(personId: string) {
     queryFn: () =>
       api<{
         person: Person;
+        profile: { preferredName: string; bio: string; image: string | null } | null;
         families: Family[];
         relationships: Relationship[];
         customFields: Array<{
