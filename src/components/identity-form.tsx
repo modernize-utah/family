@@ -9,7 +9,7 @@ import { isChildMember, KINSHIPS } from "@/server/family/constants";
 import { useFamilyMembers, useUpdateMember } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 
-export function IdentityForm({ familyId }: { familyId: string }) {
+export function IdentityForm({ familyId, stayOnPage = false }: { familyId: string; stayOnPage?: boolean }) {
   const router = useRouter();
   const me = useMe();
   const members = useFamilyMembers(familyId);
@@ -24,7 +24,9 @@ export function IdentityForm({ familyId }: { familyId: string }) {
       return;
     }
     await update.mutateAsync({ personId: me.data.person.id, kinship });
-    router.push(`/families/${familyId}`);
+    if (!stayOnPage) {
+      router.push(`/families/${familyId}/members`);
+    }
   }
 
   return (

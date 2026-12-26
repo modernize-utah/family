@@ -1,3 +1,5 @@
+import { isFamilyWorkspacePath } from "@/lib/family-sections";
+
 export function pageTitle(pathname: string, familyName?: string | null): string {
   if (pathname === "/messages/new") {
     return "New message";
@@ -23,23 +25,8 @@ export function pageTitle(pathname: string, familyName?: string | null): string 
   if (pathname.startsWith("/people/")) {
     return "Person";
   }
-  if (pathname.endsWith("/members") || /\/families\/[^/]+\/members$/.test(pathname)) {
-    return "Members";
-  }
-  if (pathname.endsWith("/chat")) {
-    return "Chat";
-  }
-  if (pathname.endsWith("/tree")) {
-    return "Tree";
-  }
-  if (pathname.endsWith("/identity")) {
-    return "Your identity";
-  }
-  if (/^\/families\/[^/]+\/[^/]+$/.test(pathname)) {
-    return "Member";
-  }
-  if (pathname.startsWith("/families/")) {
-    return familyName || "Family";
+  if (isFamilyWorkspacePath(pathname)) {
+    return familyName ? `${familyName} Family` : "Family";
   }
   return familyName || "Family";
 }

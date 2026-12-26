@@ -98,7 +98,7 @@ export function useSetPin() {
   });
 }
 
-export function useFieldTemplates(familyId: string) {
+export function useFieldTemplates(familyId: string, enabled = true) {
   return useQuery({
     queryKey: ["families", familyId, "field-templates"],
     queryFn: async () => {
@@ -109,7 +109,7 @@ export function useFieldTemplates(familyId: string) {
       );
       return body.templates;
     },
-    enabled: Boolean(familyId),
+    enabled: Boolean(familyId) && enabled,
   });
 }
 
@@ -118,6 +118,30 @@ export function useCreateFieldTemplate(familyId: string) {
   return useMutation({
     mutationFn: (input: { label: string; visibility: string; secret: boolean; valueKind: string }) =>
       api(`/api/v1/families/${familyId}/field-templates`, { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId, "field-templates"] });
+    },
+  });
+}
+
+export function useUpdateFieldTemplate(familyId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; visibility?: string; secret?: boolean; label?: string; valueKind?: string }) =>
+      api(`/api/v1/families/${familyId}/field-templates/${input.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId, "field-templates"] });
+    },
+  });
+}
+
+export function useDeleteFieldTemplate(familyId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/v1/families/${familyId}/field-templates/${id}`, { method: "DELETE" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["families", familyId, "field-templates"] });
     },

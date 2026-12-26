@@ -1,0 +1,26 @@
+import { pageTitle } from "./page-title";
+
+describe("pageTitle", () => {
+  it("uses the family name for family workspace pages", () => {
+    expect(pageTitle("/families/jason-and-naomi-baddley", "Jason and Naomi Baddley")).toBe(
+      "Jason and Naomi Baddley Family",
+    );
+    expect(pageTitle("/families/jason-and-naomi-baddley/members", "Jason and Naomi Baddley")).toBe(
+      "Jason and Naomi Baddley Family",
+    );
+    expect(pageTitle("/families/jason-and-naomi-baddley/inherited-fields", "Jason and Naomi Baddley")).toBe(
+      "Jason and Naomi Baddley Family",
+    );
+    expect(pageTitle("/families/jason-and-naomi-baddley/chat", "Jason and Naomi Baddley")).toBe(
+      "Jason and Naomi Baddley Family",
+    );
+    expect(pageTitle("/families/jason-and-naomi-baddley/settings", "Jason and Naomi Baddley")).toBe(
+      "Jason and Naomi Baddley Family",
+    );
+  });
+
+  it("keeps list and create titles", () => {
+    expect(pageTitle("/families")).toBe("Families");
+    expect(pageTitle("/families/new")).toBe("Create family");
+  });
+});

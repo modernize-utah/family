@@ -1,6 +1,15 @@
 "use client";
 
-import { BookOpenIcon, EyeIcon, ListPlusIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import {
+  BookOpenIcon,
+  EyeIcon,
+  ListPlusIcon,
+  MessageCircleIcon,
+  SettingsIcon,
+  UserRoundIcon,
+  UsersIcon,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,7 +18,10 @@ const listTabIcons = {
   "book-open": BookOpenIcon,
   eye: EyeIcon,
   "list-plus": ListPlusIcon,
+  "message-circle": MessageCircleIcon,
+  settings: SettingsIcon,
   "user-round": UserRoundIcon,
+  users: UsersIcon,
 } as const satisfies Record<string, LucideIcon>;
 
 export type ListTabIcon = keyof typeof listTabIcons;

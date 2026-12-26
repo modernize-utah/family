@@ -22,7 +22,7 @@ export function CreateFamilyForm() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = await create.mutateAsync({ name, description, slug: previewSlug || undefined });
-    router.push(`${familyPath(result.family)}/identity`);
+    router.push(`${familyPath(result.family)}/settings`);
   }
 
   return (

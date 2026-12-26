@@ -28,7 +28,6 @@ import {
 } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { familyPath, memberPath, personFullName, slugFromName } from "@/lib/slug";
-import { InheritedFieldsPanel } from "@/components/inherited-fields-panel";
 import type { FamilyMember } from "@/server/family/types";
 
 function memberName(member: FamilyMember) {
@@ -555,11 +554,6 @@ export function MembersPanel({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <InheritedFieldsPanel
-        familyId={family.data.id}
-        canManage={Boolean(self && canManageFamilyMembers(self) && ["mother", "father", "parent", "guardian", "step_parent"].includes(self.kinship))}
-      />
     <div className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_1fr]">
       <Card>
         <CardHeader>
@@ -666,7 +660,6 @@ export function MembersPanel({
           ) : null}
         </CardContent>
       </Card>
-    </div>
     </div>
   );
 }

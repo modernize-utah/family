@@ -832,6 +832,34 @@ export function createApi(deps: {
     }
   });
 
+  app.patch("/families/:familyId/field-templates/:templateId", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      label?: string;
+      valueKind?: string;
+      visibility?: string;
+      secret?: boolean;
+    } | null;
+    if (!body) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        template: await deps.fields.updateFamilyTemplate(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("templateId"),
+          body,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
   app.delete("/families/:familyId/field-templates/:templateId", async (c) => {
     if (!deps.fields) {
       return c.json({ error: "not found" }, 404);

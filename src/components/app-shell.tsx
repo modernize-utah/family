@@ -28,6 +28,7 @@ import {
 import { useConversations } from "@/hooks/use-chat";
 import { useFamilies, useSetDefaultFamily } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
+import { isFamilyWorkspacePath } from "@/lib/family-sections";
 import { pageTitle } from "@/lib/page-title";
 import { familyPath } from "@/lib/slug";
 import { cn } from "@/lib/utils";
@@ -53,10 +54,14 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const [mobileOpen, setMobileOpen] = useState(false);
   const defaultFamily = families.data?.find((family) => family.default) ?? families.data?.[0] ?? null;
   const unread = conversations.data?.unreadCount ?? 0;
-  const title = pageTitle(pathname, defaultFamily?.name);
+  const currentFamily =
+    families.data?.find((family) => pathname === familyPath(family) || pathname.startsWith(`${familyPath(family)}/`)) ??
+    defaultFamily;
+  const title = pageTitle(pathname, currentFamily?.name);
   const messagesLayout = pathname === "/messages" || pathname.startsWith("/messages/");
   const profileLayout = pathname === "/profile" || pathname.startsWith("/profile/");
-  const splitLayout = messagesLayout || profileLayout;
+  const familyLayout = isFamilyWorkspacePath(pathname);
+  const splitLayout = messagesLayout || profileLayout || familyLayout;
   const showPicker = (families.data?.length ?? 0) > 1;
   const initials = useMemo(() => {
     const source = displayName || user.email || "A";

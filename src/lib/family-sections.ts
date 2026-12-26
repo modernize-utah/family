@@ -1,0 +1,34 @@
+export const FAMILY_SECTIONS = ["members", "inherited-fields", "chat", "settings"] as const;
+
+export type FamilySection = (typeof FAMILY_SECTIONS)[number];
+
+export function isFamilySection(value: string): value is FamilySection {
+  return (FAMILY_SECTIONS as readonly string[]).includes(value);
+}
+
+export function familySectionTabs(familySlug: string): Array<{
+  id: FamilySection;
+  label: string;
+  href: string;
+  icon: "users" | "list-plus" | "message-circle" | "settings";
+}> {
+  const base = `/families/${familySlug}`;
+  return [
+    { id: "members", label: "Members", href: `${base}/members`, icon: "users" },
+    { id: "inherited-fields", label: "Inherited Child Fields", href: `${base}/inherited-fields`, icon: "list-plus" },
+    { id: "chat", label: "Chat", href: `${base}/chat`, icon: "message-circle" },
+    { id: "settings", label: "Settings", href: `${base}/settings`, icon: "settings" },
+  ];
+}
+
+export function familySectionFromPath(pathname: string): FamilySection {
+  const segment = pathname.split("/").filter(Boolean)[2] ?? "members";
+  if (segment === "identity") {
+    return "settings";
+  }
+  return isFamilySection(segment) ? segment : "members";
+}
+
+export function isFamilyWorkspacePath(pathname: string): boolean {
+  return /^\/families\/(?!new$)[^/]+(?:\/.*)?$/.test(pathname);
+}

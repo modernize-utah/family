@@ -1,88 +1,129 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState } from "react";
+import { AddInheritedFieldDialog } from "@/components/add-inherited-field-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ValueKindSelect } from "@/components/value-kind-select";
-import { useCreateFieldTemplate, useFieldTemplates } from "@/hooks/use-fields";
-import { VALUE_KIND_LABELS, VISIBILITIES, isValueKind, type ValueKind } from "@/server/privacy/constants";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { VisibilitySelect } from "@/components/visibility-select";
+import { useDeleteFieldTemplate, useFieldTemplates, useUpdateFieldTemplate } from "@/hooks/use-fields";
+import { useFamilyMembers } from "@/hooks/use-families";
+import { useMe } from "@/hooks/use-me";
+import { canManageFamilyMembers, PARENT_KINSHIPS } from "@/server/family/constants";
+import { VALUE_KIND_LABELS, isValueKind } from "@/server/privacy/constants";
 
-export function InheritedFieldsPanel({ familyId, canManage }: { familyId: string; canManage: boolean }) {
-  const templates = useFieldTemplates(familyId);
-  const createTemplate = useCreateFieldTemplate(familyId);
-  const [label, setLabel] = useState("");
-  const [valueKind, setValueKind] = useState<ValueKind>("short");
-  const [visibility, setVisibility] = useState("immediate");
-  const [secret, setSecret] = useState(false);
+export function InheritedFieldsPanel({ familyId }: { familyId: string }) {
+  const members = useFamilyMembers(familyId);
+  const me = useMe();
+  const self = members.data?.find((member) => member.personId === me.data?.person.id);
+  const canManage = Boolean(self && canManageFamilyMembers(self) && PARENT_KINSHIPS.has(self.kinship));
+  const templates = useFieldTemplates(familyId, canManage);
+  const updateTemplate = useUpdateFieldTemplate(familyId);
+  const deleteTemplate = useDeleteFieldTemplate(familyId);
+  const [adding, setAdding] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string } | null>(null);
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    await createTemplate.mutateAsync({ label, visibility, secret, valueKind });
-    setLabel("");
-    setValueKind("short");
-    setSecret(false);
+  async function confirmDelete() {
+    if (!pendingDelete) {
+      return;
+    }
+    try {
+      await deleteTemplate.mutateAsync(pendingDelete.id);
+      setPendingDelete(null);
+    } catch {
+      return;
+    }
   }
 
+  if (members.isLoading || me.isLoading || (canManage && templates.isLoading)) {
+    return <p className="text-sm text-muted-foreground">Loading inherited child fields…</p>;
+  }
   if (!canManage) {
-    return null;
+    return <p className="text-sm text-muted-foreground">Only a parent owner or editor can manage inherited child fields.</p>;
+  }
+  if (templates.isError || !templates.data) {
+    return <p className="text-sm text-destructive">Inherited child fields could not be loaded.</p>;
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Inherited child fields</CardTitle>
+        <CardTitle>Inherited Child Fields</CardTitle>
         <CardDescription>Children fill in their own values. They cannot change these rules.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {(templates.data ?? []).map((template) => (
-          <p key={template.id} className="text-sm">
-            {template.label} ·{" "}
-            {template.valueKind && isValueKind(template.valueKind) ? VALUE_KIND_LABELS[template.valueKind] : "Short text"} ·{" "}
-            {template.visibility}
-            {template.secret ? " · secret" : ""}
-          </p>
-        ))}
-        <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="templateLabel">Label</Label>
-            <Input id="templateLabel" value={label} onChange={(event) => setLabel(event.target.value)} required />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="templateKind">Type</Label>
-            <ValueKindSelect id="templateKind" value={valueKind} onChange={setValueKind} />
-          </div>
-          <select
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-            value={visibility}
-            onChange={(event) => setVisibility(event.target.value)}
-          >
-            {VISIBILITIES.filter((item) => !(secret && item === "public")).map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={secret}
-              onChange={(event) => {
-                setSecret(event.target.checked);
-                if (event.target.checked && visibility === "public") {
-                  setVisibility("private");
-                }
-              }}
-            />
-            Secret
-          </label>
-          {createTemplate.isError ? <p className="text-sm text-destructive">{createTemplate.error.message}</p> : null}
-          <Button type="submit" disabled={createTemplate.isPending}>
-            Add inherited field
+        <CardAction>
+          <Button type="button" onClick={() => setAdding(true)}>
+            Add
           </Button>
-        </form>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {templates.data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No inherited child fields yet.</p>
+        ) : null}
+        {templates.data.map((template) => (
+          <div key={template.id} className="flex flex-col gap-2 rounded-md border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium">{template.label}</p>
+              <p className="text-xs text-muted-foreground">
+                {template.valueKind && isValueKind(template.valueKind) ? VALUE_KIND_LABELS[template.valueKind] : "Short text"}
+                {" · "}
+                {template.visibility}
+                {template.secret ? " · secret" : ""}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <VisibilitySelect
+                id={`template-vis-${template.id}`}
+                value={template.visibility}
+                secret={template.secret}
+                onChange={(next) => updateTemplate.mutate({ id: template.id, visibility: next })}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPendingDelete({ id: template.id, label: template.label })}
+              >
+                Delete
+              </Button>
+            </div>
+          </div>
+        ))}
       </CardContent>
+      <AddInheritedFieldDialog familyId={familyId} open={adding} onOpenChange={setAdding} />
+      <Dialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleteTemplate.isPending) {
+            setPendingDelete(null);
+            deleteTemplate.reset();
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete inherited field?</DialogTitle>
+            <DialogDescription>
+              {pendingDelete
+                ? `This removes “${pendingDelete.label}” from every child in this family. This cannot be undone.`
+                : "This removes the field from every child in this family. This cannot be undone."}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteTemplate.isError ? <p className="text-sm text-destructive">{deleteTemplate.error.message}</p> : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleteTemplate.isPending}
+              onClick={() => setPendingDelete(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" disabled={deleteTemplate.isPending} onClick={() => void confirmDelete()}>
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
