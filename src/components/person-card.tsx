@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CustomFieldValueDisplay } from "@/components/custom-field-value";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
@@ -105,7 +106,7 @@ export function PersonCard({ personId }: { personId: string }) {
                     unlocked={person.data.unlocked}
                   />
                 ) : (
-                  <p className="text-sm">{field.value}</p>
+                  <CustomFieldValueDisplay value={field.value} valueKind={field.valueKind} />
                 )}
               </div>
             ))}

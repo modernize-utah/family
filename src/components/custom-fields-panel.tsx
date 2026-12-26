@@ -2,16 +2,39 @@
 
 import { useState } from "react";
 import { AddCustomFieldDialog } from "@/components/add-custom-field-dialog";
+import { CustomFieldValueInput } from "@/components/custom-field-value";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { VisibilitySelect } from "@/components/visibility-select";
 import { useDeleteField, useOwnFields, useUpdateField } from "@/hooks/use-fields";
 import { useFamilies } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
+import { VALUE_KIND_LABELS, isValueKind } from "@/server/privacy/constants";
+
+function FieldValueEditor({
+  fieldId,
+  value,
+  valueKind,
+  onSave,
+}: {
+  fieldId: string;
+  value: string | null;
+  valueKind: string;
+  onSave: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value ?? "");
+  return (
+    <CustomFieldValueInput
+      id={`field-value-${fieldId}`}
+      value={draft}
+      valueKind={valueKind}
+      onChange={setDraft}
+      onCommit={onSave}
+    />
+  );
+}
 
 export function CustomFieldsPanel() {
   const fields = useOwnFields();
@@ -65,6 +88,8 @@ export function CustomFieldsPanel() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-medium">{field.label}</p>
               <p className="text-xs text-muted-foreground">
+                {isValueKind(field.valueKind) ? VALUE_KIND_LABELS[field.valueKind] : "Short text"}
+                {" · "}
                 {field.visibility}
                 {field.secret ? " · secret" : ""}
                 {field.inherited ? " · inherited" : ""}
@@ -80,15 +105,13 @@ export function CustomFieldsPanel() {
                 editable
                 onSave={(value) => updateField.mutate({ id: field.id, value })}
               />
-            ) : field.valueKind === "long" ? (
-              <Textarea
-                defaultValue={field.value ?? ""}
-                onBlur={(event) => updateField.mutate({ id: field.id, value: event.target.value })}
-              />
             ) : (
-              <Input
-                defaultValue={field.value ?? ""}
-                onBlur={(event) => updateField.mutate({ id: field.id, value: event.target.value })}
+              <FieldValueEditor
+                key={`${field.id}-${field.value ?? ""}`}
+                fieldId={field.id}
+                value={field.value}
+                valueKind={field.valueKind}
+                onSave={(value) => updateField.mutate({ id: field.id, value })}
               />
             )}
             {!field.inherited ? (

@@ -5,20 +5,23 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ValueKindSelect } from "@/components/value-kind-select";
 import { useCreateFieldTemplate, useFieldTemplates } from "@/hooks/use-fields";
-import { VISIBILITIES } from "@/server/privacy/constants";
+import { VALUE_KIND_LABELS, VISIBILITIES, isValueKind, type ValueKind } from "@/server/privacy/constants";
 
 export function InheritedFieldsPanel({ familyId, canManage }: { familyId: string; canManage: boolean }) {
   const templates = useFieldTemplates(familyId);
   const createTemplate = useCreateFieldTemplate(familyId);
   const [label, setLabel] = useState("");
+  const [valueKind, setValueKind] = useState<ValueKind>("short");
   const [visibility, setVisibility] = useState("immediate");
   const [secret, setSecret] = useState(false);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    await createTemplate.mutateAsync({ label, visibility, secret, valueKind: "short" });
+    await createTemplate.mutateAsync({ label, visibility, secret, valueKind });
     setLabel("");
+    setValueKind("short");
     setSecret(false);
   }
 
@@ -35,7 +38,9 @@ export function InheritedFieldsPanel({ familyId, canManage }: { familyId: string
       <CardContent className="flex flex-col gap-3">
         {(templates.data ?? []).map((template) => (
           <p key={template.id} className="text-sm">
-            {template.label} · {template.visibility}
+            {template.label} ·{" "}
+            {template.valueKind && isValueKind(template.valueKind) ? VALUE_KIND_LABELS[template.valueKind] : "Short text"} ·{" "}
+            {template.visibility}
             {template.secret ? " · secret" : ""}
           </p>
         ))}
@@ -43,6 +48,10 @@ export function InheritedFieldsPanel({ familyId, canManage }: { familyId: string
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="templateLabel">Label</Label>
             <Input id="templateLabel" value={label} onChange={(event) => setLabel(event.target.value)} required />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="templateKind">Type</Label>
+            <ValueKindSelect id="templateKind" value={valueKind} onChange={setValueKind} />
           </div>
           <select
             className="h-9 rounded-md border bg-background px-2 text-sm"

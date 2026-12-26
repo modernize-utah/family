@@ -37,7 +37,6 @@ import {
   isBuiltinFieldKey,
   isValueKind,
   isVisibility,
-  valueLimit,
   type BuiltinFieldKey,
   type ValueKind,
   type Visibility,
@@ -52,6 +51,7 @@ import {
   type RelationshipIndex,
 } from "@/server/privacy/visibility";
 import { sanitizeBioHtml } from "@/lib/sanitize-bio";
+import { normalizeFieldValue } from "@/lib/custom-field-values";
 import type { Person, Profile } from "@/server/profile/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -102,11 +102,11 @@ function normalizeLabel(label: string): string {
 }
 
 function normalizeValue(value: string, kind: ValueKind): string {
-  const next = value.trim();
-  if (next.length > valueLimit(kind)) {
-    throw new ValidationError(`Value must be ${valueLimit(kind)} characters or fewer`);
+  try {
+    return normalizeFieldValue(value, kind);
+  } catch (error) {
+    throw new ValidationError(error instanceof Error ? error.message : "Value is invalid");
   }
-  return next;
 }
 
 function assertSecretVisibility(secret: boolean, visibility: Visibility) {
@@ -465,6 +465,11 @@ export function createFieldsService() {
         const value = normalizeValue(input.value, valueKind);
         data.valueText = secret ? "" : value;
         data.valueCipher = secret ? encryptSecret(value) : "";
+      } else if (valueKind !== field.valueKind) {
+        const current = field.secret ? (field.valueCipher ? decryptSecret(field.valueCipher) : "") : field.valueText;
+        const value = current ? normalizeValue(current, valueKind) : "";
+        data.valueText = secret ? "" : value;
+        data.valueCipher = secret && value ? encryptSecret(value) : "";
       } else if (secret !== field.secret) {
         const current = field.secret ? (field.valueCipher ? decryptSecret(field.valueCipher) : "") : field.valueText;
         data.valueText = secret ? "" : current;

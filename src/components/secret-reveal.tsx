@@ -2,9 +2,9 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { HiOutlineEye, HiOutlineEyeSlash } from "react-icons/hi2";
+import { CustomFieldValueDisplay, CustomFieldValueInput } from "@/components/custom-field-value";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { UnlockDialog } from "@/components/unlock-dialog";
 
 type SecretRevealContextValue = {
@@ -87,6 +87,26 @@ function useSecretReveal() {
   return context;
 }
 
+function SecretEditableValue({
+  value,
+  valueKind,
+  onSave,
+}: {
+  value: string;
+  valueKind?: string;
+  onSave?: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  return (
+    <CustomFieldValueInput
+      value={draft}
+      valueKind={valueKind}
+      onChange={setDraft}
+      onCommit={(next) => onSave?.(next)}
+    />
+  );
+}
+
 export function SecretFieldValue({
   fieldId,
   label,
@@ -110,25 +130,16 @@ export function SecretFieldValue({
   return (
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
-        {shown && valueKind === "long" ? (
+        {shown ? (
           editable ? (
-            <Textarea
+            <SecretEditableValue
               key={`${fieldId}-${value ?? ""}`}
-              defaultValue={value ?? ""}
-              onBlur={(event) => onSave?.(event.target.value)}
+              value={value ?? ""}
+              valueKind={valueKind}
+              onSave={onSave}
             />
           ) : (
-            <p className="text-sm whitespace-pre-wrap">{value}</p>
-          )
-        ) : shown ? (
-          editable ? (
-            <Input
-              key={`${fieldId}-${value ?? ""}`}
-              defaultValue={value ?? ""}
-              onBlur={(event) => onSave?.(event.target.value)}
-            />
-          ) : (
-            <p className="text-sm">{value}</p>
+            <CustomFieldValueDisplay value={value} valueKind={valueKind} />
           )
         ) : (
           <Input value="••••••••" readOnly aria-label={`${label} hidden`} />

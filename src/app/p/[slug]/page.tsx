@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { io } from "next/cache";
 import { BiographyHtml } from "@/components/biography-html";
+import { CustomFieldValueDisplay } from "@/components/custom-field-value";
 import { getFieldsService } from "@/server/composition";
 import { hasDatabase } from "@/server/db/client";
 
@@ -56,10 +57,10 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-medium">Public fields</h2>
           {profile.customFields.map((field) => (
-            <p key={field.id} className="text-sm">
-              <span className="text-muted-foreground">{field.label}: </span>
-              {field.value}
-            </p>
+            <div key={field.id} className="flex flex-col gap-1">
+              <p className="text-sm text-muted-foreground">{field.label}</p>
+              <CustomFieldValueDisplay value={field.value} valueKind={field.valueKind} />
+            </div>
           ))}
         </section>
       ) : null}

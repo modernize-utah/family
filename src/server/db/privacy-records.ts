@@ -3,6 +3,7 @@ import { asBoolean, asIso, asString, asStringOrNull } from "@/server/db/map";
 import {
   BUILTIN_FIELD_KEYS,
   defaultVisibilityFor,
+  isValueKind,
   type BuiltinFieldKey,
   type ValueKind,
   type Visibility,
@@ -44,13 +45,18 @@ export type PinRecord = {
   lockedUntil: string | null;
 };
 
+function mapValueKind(value: unknown): ValueKind {
+  const kind = asString(value, "short");
+  return isValueKind(kind) ? kind : "short";
+}
+
 function mapField(row: Record<string, unknown>): CustomFieldRecord {
   return {
     id: asString(row.id),
     personId: asString(row.personId),
     templateId: asStringOrNull(row.templateId),
     label: asString(row.label),
-    valueKind: asString(row.valueKind, "short") === "long" ? "long" : "short",
+    valueKind: mapValueKind(row.valueKind),
     visibility: (asString(row.visibility, "immediate") as Visibility) || "immediate",
     secret: asBoolean(row.secret),
     valueText: asString(row.valueText),
@@ -67,7 +73,7 @@ function mapTemplate(row: Record<string, unknown>): CustomFieldTemplateRecord {
     familyId: asString(row.familyId),
     createdByPersonId: asString(row.createdByPersonId),
     label: asString(row.label),
-    valueKind: asString(row.valueKind, "short") === "long" ? "long" : "short",
+    valueKind: mapValueKind(row.valueKind),
     visibility: (asString(row.visibility, "immediate") as Visibility) || "immediate",
     secret: asBoolean(row.secret),
   };
@@ -299,6 +305,8 @@ export async function updateTemplate(
   data: Record<string, unknown>,
 ): Promise<CustomFieldTemplateRecord | null> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
+    const current = await db.customFieldTemplate.findFirst({ where: { id: templateId, familyId } });
+    const kindChanged = typeof data.valueKind === "string" && asString(current?.valueKind, "short") !== data.valueKind;
     await db.customFieldTemplate.updateMany({ where: { id: templateId, familyId }, data });
     await db.customField.updateMany({
       where: { templateId },
@@ -307,6 +315,7 @@ export async function updateTemplate(
         ...(typeof data.valueKind === "string" ? { valueKind: data.valueKind } : {}),
         ...(typeof data.visibility === "string" ? { visibility: data.visibility } : {}),
         ...(typeof data.secret === "boolean" ? { secret: data.secret } : {}),
+        ...(kindChanged ? { valueText: "", valueCipher: "" } : {}),
         tokenNonce: newTokenNonce(),
       },
     });

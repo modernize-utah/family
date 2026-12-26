@@ -1,19 +1,21 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { CustomFieldValueInput } from "@/components/custom-field-value";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { ValueKindSelect } from "@/components/value-kind-select";
 import { VisibilitySelect } from "@/components/visibility-select";
+import { fieldValueError } from "@/lib/custom-field-values";
 import { useCreateField } from "@/hooks/use-fields";
-import type { Visibility } from "@/server/privacy/constants";
+import type { ValueKind, Visibility } from "@/server/privacy/constants";
 
 const emptyForm = {
   label: "",
   value: "",
-  valueKind: "short",
+  valueKind: "short" as ValueKind,
   visibility: "immediate" as Visibility,
   secret: false,
   copyToFamilyMembers: false,
@@ -30,6 +32,7 @@ export function AddCustomFieldDialog({
 }) {
   const createField = useCreateField();
   const [form, setForm] = useState(emptyForm);
+  const valueError = form.value ? fieldValueError(form.value, form.valueKind) : null;
 
   function reset() {
     setForm(emptyForm);
@@ -37,6 +40,9 @@ export function AddCustomFieldDialog({
   }
 
   async function save(keepOpen: boolean) {
+    if (valueError) {
+      return;
+    }
     await createField.mutateAsync({
       label: form.label,
       value: form.value,
@@ -84,30 +90,26 @@ export function AddCustomFieldDialog({
             />
           </div>
           <div className="flex flex-col gap-1.5">
+            <Label htmlFor="newFieldKind">Type</Label>
+            <ValueKindSelect
+              id="newFieldKind"
+              value={form.valueKind}
+              onChange={(valueKind) => setForm((current) => ({ ...current, valueKind, value: "" }))}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="newFieldValue">Value</Label>
-            {form.valueKind === "long" ? (
-              <Textarea
-                id="newFieldValue"
-                value={form.value}
-                onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))}
-              />
-            ) : (
-              <Input
-                id="newFieldValue"
-                value={form.value}
-                onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))}
-              />
-            )}
+            <CustomFieldValueInput
+              id="newFieldValue"
+              value={form.value}
+              valueKind={form.valueKind}
+              onChange={(value) => setForm((current) => ({ ...current, value }))}
+            />
+            {valueError && form.valueKind !== "range" && form.valueKind !== "number" ? (
+              <p className="text-sm text-destructive">{valueError}</p>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-3">
-            <select
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-              value={form.valueKind}
-              onChange={(event) => setForm((current) => ({ ...current, valueKind: event.target.value }))}
-            >
-              <option value="short">Short text</option>
-              <option value="long">Long text</option>
-            </select>
             <VisibilitySelect
               id="newFieldVisibility"
               value={form.visibility}
@@ -154,12 +156,12 @@ export function AddCustomFieldDialog({
             <Button
               type="button"
               variant="secondary"
-              disabled={createField.isPending || !form.label.trim()}
+              disabled={createField.isPending || !form.label.trim() || Boolean(valueError)}
               onClick={() => void save(true)}
             >
               Save and add another
             </Button>
-            <Button type="submit" disabled={createField.isPending || !form.label.trim()}>
+            <Button type="submit" disabled={createField.isPending || !form.label.trim() || Boolean(valueError)}>
               Save
             </Button>
           </DialogFooter>

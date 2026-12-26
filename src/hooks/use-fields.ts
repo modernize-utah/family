@@ -102,7 +102,9 @@ export function useFieldTemplates(familyId: string) {
   return useQuery({
     queryKey: ["families", familyId, "field-templates"],
     queryFn: async () => {
-      const body = await api<{ templates: Array<{ id: string; label: string; visibility: string; secret: boolean }> }>(
+      const body = await api<{
+        templates: Array<{ id: string; label: string; visibility: string; secret: boolean; valueKind?: string }>;
+      }>(
         `/api/v1/families/${familyId}/field-templates`,
       );
       return body.templates;
