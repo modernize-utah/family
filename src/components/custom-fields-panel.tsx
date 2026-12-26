@@ -5,6 +5,7 @@ import { AddCustomFieldDialog } from "@/components/add-custom-field-dialog";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { VisibilitySelect } from "@/components/visibility-select";
@@ -19,7 +20,20 @@ export function CustomFieldsPanel() {
   const updateField = useUpdateField();
   const deleteField = useDeleteField();
   const [adding, setAdding] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string } | null>(null);
   const canCopyToFamily = Boolean((families.data?.length ?? 0) > 0 && !me.data?.person.username);
+
+  async function confirmDelete() {
+    if (!pendingDelete) {
+      return;
+    }
+    try {
+      await deleteField.mutateAsync(pendingDelete.id);
+      setPendingDelete(null);
+    } catch {
+      return;
+    }
+  }
 
   if (fields.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading custom fields…</p>;
@@ -85,7 +99,11 @@ export function CustomFieldsPanel() {
                   secret={field.secret}
                   onChange={(next) => updateField.mutate({ id: field.id, visibility: next })}
                 />
-                <Button type="button" variant="outline" onClick={() => deleteField.mutate(field.id)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPendingDelete({ id: field.id, label: field.label })}
+                >
                   Delete
                 </Button>
               </div>
@@ -94,6 +112,35 @@ export function CustomFieldsPanel() {
         ))}
       </CardContent>
       <AddCustomFieldDialog open={adding} onOpenChange={setAdding} canCopyToFamily={canCopyToFamily} />
+      <Dialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleteField.isPending) {
+            setPendingDelete(null);
+            deleteField.reset();
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete custom field?</DialogTitle>
+            <DialogDescription>
+              {pendingDelete
+                ? `This removes “${pendingDelete.label}” from your profile. This cannot be undone.`
+                : "This removes the field from your profile. This cannot be undone."}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteField.isError ? <p className="text-sm text-destructive">{deleteField.error.message}</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={deleteField.isPending} onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" disabled={deleteField.isPending} onClick={() => void confirmDelete()}>
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
