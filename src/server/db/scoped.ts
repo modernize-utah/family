@@ -31,6 +31,11 @@ export type ScopedClient = {
   conversationMember: Delegate;
   message: Delegate;
   user: Delegate;
+  personFieldVisibility: Delegate;
+  customFieldTemplate: Delegate;
+  customField: Delegate;
+  personSecretPin: Delegate;
+  secretAccessEvent: Delegate;
 };
 
 async function applyActingPerson(tx: ScopedClient, mode: Extract<ScopeMode, { type: "user" | "family" }>) {
@@ -68,6 +73,10 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "slug") {
     await tx.$executeRaw`SELECT set_config('app.tenant_slug', ${mode.slug}, true)`;
+    return;
+  }
+  if (mode.type === "public-profile") {
+    await tx.$executeRaw`SELECT set_config('app.public_profile_slug', ${mode.slug}, true)`;
     return;
   }
   await tx.$executeRaw`SELECT set_config('app.api_key_hash', ${mode.hash}, true)`;

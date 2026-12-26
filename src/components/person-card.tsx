@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { UnlockDialog } from "@/components/unlock-dialog";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
 import { OpenFamilyLink } from "@/components/open-family-link";
@@ -26,6 +29,7 @@ export function PersonCard({ personId }: { personId: string }) {
   const me = useMe();
   const openDm = useOpenDm();
   const router = useRouter();
+  const [showUnlock, setShowUnlock] = useState(false);
 
   if (person.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading person…</p>;
@@ -34,7 +38,7 @@ export function PersonCard({ personId }: { personId: string }) {
     return <p className="text-sm text-destructive">Person could not be loaded.</p>;
   }
 
-  const { person: record, families, relationships } = person.data;
+  const { person: record, families, relationships, customFields } = person.data;
   const canMessage = Boolean(record.userId) && record.id !== me.data?.person.id;
 
   async function onMessage() {
@@ -76,32 +80,58 @@ export function PersonCard({ personId }: { personId: string }) {
           ) : null}
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Families</CardTitle>
-          <CardDescription>This person can be a child in one family and a parent in another.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {families.map((family) => (
-            <OpenFamilyLink key={family.id} family={family} />
-          ))}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Relationships</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {relationships.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No relationships recorded yet.</p>
-          ) : null}
-          {relationships.map((relationship) => (
-            <p key={relationship.id} className="text-sm">
-              {relationship.type.replace("_", " ")} · {relationship.subtype}
-            </p>
-          ))}
-        </CardContent>
-      </Card>
+      {customFields && customFields.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Custom fields</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {customFields.map((field) => (
+              <div key={field.id} className="flex flex-col gap-1">
+                <p className="text-sm text-muted-foreground">{field.label}</p>
+                {field.secret && field.locked ? (
+                  <div className="flex items-center gap-2">
+                    <Input value="••••••••" readOnly />
+                    <Button type="button" variant="outline" onClick={() => setShowUnlock(true)}>
+                      Show
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-sm">{field.value}</p>
+                )}
+              </div>
+            ))}
+            {showUnlock ? <UnlockDialog onUnlocked={() => setShowUnlock(false)} /> : null}
+          </CardContent>
+        </Card>
+      ) : null}
+      {families.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Families</CardTitle>
+            <CardDescription>This person can be a child in one family and a parent in another.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {families.map((family) => (
+              <OpenFamilyLink key={family.id} family={family} />
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+      {relationships.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Relationships</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {relationships.map((relationship) => (
+              <p key={relationship.id} className="text-sm">
+                {relationship.type.replace("_", " ")} · {relationship.subtype}
+              </p>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

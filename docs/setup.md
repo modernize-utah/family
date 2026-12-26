@@ -16,3 +16,7 @@ Production Vercel builds run `prisma migrate deploy` before `next build`. Previe
 `/api/v1` accepts a JWT or a `wak_` API key. `/mcp` accepts the API key only.
 
 Set `RESEND_API_KEY` and `FROM_EMAIL` to send family invite emails through Resend.
+
+Set `FIELD_ENCRYPTION_KEY` to encrypt secret custom fields. If it is missing, the app derives a key from `AUTH_SECRET`.
+
+Secret unlock accepts a 6-digit PIN or the signed-in person's Modernize Utah password. Password unlock calls `POST /api/auth/check-password` with the stored OAuth access token. The password must be 12 to 128 characters.

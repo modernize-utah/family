@@ -1,6 +1,6 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { authenticateMcp, getNotesService } from "@/server/composition";
-import { createNotesServer } from "@/server/mcp/create-notes-server";
+import { authenticateMcp, getFieldsService, getNotesService } from "@/server/composition";
+import { createFamilyMcpServer } from "@/server/mcp/create-family-server";
 
 async function handle(request: Request) {
   const actor = await authenticateMcp(request);
@@ -11,12 +11,12 @@ async function handle(request: Request) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const handler = createMcpHandler(() => createNotesServer(actor, getNotesService()));
+  const handler = createMcpHandler(() => createFamilyMcpServer(actor, getNotesService(), getFieldsService()));
   return handler.fetch(request, {
     authInfo: {
       token: "verified",
       clientId: actor.tenantId,
-      scopes: ["notes:read", "notes:write"],
+      scopes: actor.userId ? ["notes:read", "notes:write", "profile:read"] : ["notes:read", "notes:write"],
       extra: { tenantId: actor.tenantId, method: actor.method },
     },
   });

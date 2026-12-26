@@ -19,7 +19,6 @@ import {
   listFamilyMembers,
   listInvites,
   listRelationshipsForFamily,
-  listRelationshipsForPerson,
   removeMembershipRecord,
   revokeInvite,
   setDefaultFamilyForUser,
@@ -38,7 +37,13 @@ import {
 } from "@/server/db/profile-records";
 import { createChildOnMuAuth, parentEmailForUser } from "@/server/auth/mu-auth-child";
 import { normalizeChildUsername } from "@/server/auth/mu-auth-child-contract";
-import { canEditFamily, CHILD_KINSHIPS, isAccessRole, isKinship } from "@/server/family/constants";
+import {
+  canManageFamilyMembers,
+  CHILD_KINSHIPS,
+  isAccessRole,
+  isChildMember,
+  isKinship,
+} from "@/server/family/constants";
 import { sendFamilyInviteEmail } from "@/server/email/invite-email";
 import { normalizeEmail } from "@/server/family/email";
 import { displayNameFrom, normalizePersonDetails } from "@/server/family/person-fields";
@@ -55,6 +60,8 @@ import type { Person, PersonDetailsPatch } from "@/server/profile/types";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 import { isUniqueConflict } from "@/server/db/map";
 import { metric } from "@vercel/functions";
+import { createFieldsService, redactMemberPerson } from "@/server/privacy/fields-service";
+import { ensureDefaultVisibilities } from "@/server/db/privacy-records";
 
 function requireUser(actor: Actor): string {
   if (!actor.userId) {
@@ -97,7 +104,7 @@ async function requireMember(userId: string, familyId: string): Promise<FamilyMe
 
 async function requireEditor(userId: string, familyId: string): Promise<FamilyMember> {
   const membership = await requireMember(userId, familyId);
-  if (!canEditFamily(membership.accessRole)) {
+  if (!canManageFamilyMembers(membership)) {
     throw new ForbiddenError("You cannot change this family");
   }
   return membership;
@@ -105,7 +112,7 @@ async function requireEditor(userId: string, familyId: string): Promise<FamilyMe
 
 async function requireOwner(userId: string, familyId: string): Promise<FamilyMember> {
   const membership = await requireMember(userId, familyId);
-  if (membership.accessRole !== "owner") {
+  if (membership.accessRole !== "owner" || isChildMember(membership)) {
     throw new ForbiddenError("Only an owner can do that");
   }
   return membership;
@@ -242,18 +249,24 @@ export function createFamilyService() {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyId);
       await requireMember(userId, family.id);
-      return listFamilyMembers(userId, family.id);
+      const members = await listFamilyMembers(userId, family.id);
+      return Promise.all(members.map((member) => redactMemberPerson(actor, member)));
     },
 
     async getMember(actor: Actor, familyId: string, personId: string): Promise<FamilyMember> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyId);
-      await requireMember(userId, family.id);
+      const actorMembership = await requireMember(userId, family.id);
       const member = await getMembershipByIdOrSlug(userId, family.id, personId);
       if (!member) {
         throw new NotFoundError("Member not found");
       }
-      return member;
+      const editingSelf = actorMembership.personId === member.personId;
+      const managingUnclaimed = canManageFamilyMembers(actorMembership) && !member.person.userId;
+      if (editingSelf || managingUnclaimed) {
+        return member;
+      }
+      return redactMemberPerson(actor, member);
     },
 
     async addMember(
@@ -359,6 +372,8 @@ export function createFamilyService() {
         kinship: input.kinship,
         accessRole,
       });
+      await createFieldsService().inheritTemplatesForChild(userId, familyId, person.id, input.kinship);
+      await ensureDefaultVisibilities(userId, person.id);
 
       const username = input.username?.trim() || "";
       const password = input.password?.trim() || "";
@@ -402,8 +417,11 @@ export function createFamilyService() {
       }
       personId = target.personId;
       const editingSelf = actorMembership.personId === personId;
-      if (!editingSelf && !canEditFamily(actorMembership.accessRole)) {
+      if (!editingSelf && !canManageFamilyMembers(actorMembership)) {
         throw new ForbiddenError("You cannot change this member");
+      }
+      if (isChildMember(actorMembership) && (input.kinship !== undefined || input.accessRole !== undefined)) {
+        throw new ForbiddenError("Children cannot change family identity or access");
       }
       if (input.kinship !== undefined && !isKinship(input.kinship)) {
         throw new ValidationError("Unknown kinship");
@@ -424,11 +442,11 @@ export function createFamilyService() {
         if (target.person.userId && !editingSelf) {
           throw new ForbiddenError("Claimed members update their own profile");
         }
-        if (!editingSelf && !canEditFamily(actorMembership.accessRole)) {
+        if (!editingSelf && !canManageFamilyMembers(actorMembership)) {
           throw new ForbiddenError("You cannot change this member");
         }
       }
-      if (wantsSlug && !editingSelf && !canEditFamily(actorMembership.accessRole)) {
+      if (wantsSlug && !editingSelf && !canManageFamilyMembers(actorMembership)) {
         throw new ForbiddenError("You cannot change this member");
       }
       const nextSlug = wantsSlug
@@ -493,7 +511,7 @@ export function createFamilyService() {
         }
       }
       if (input.accessRole !== undefined) {
-        if (actorMembership.accessRole !== "owner") {
+        if (actorMembership.accessRole !== "owner" || isChildMember(actorMembership)) {
           throw new ForbiddenError("Only an owner can change access roles");
         }
         if (!isAccessRole(input.accessRole)) {
@@ -658,26 +676,8 @@ export function createFamilyService() {
       return { family, members, linkedFamilies: [...linked.values()] };
     },
 
-    async getPerson(actor: Actor, personId: string): Promise<{
-      person: Person;
-      families: Family[];
-      relationships: Relationship[];
-    }> {
-      const userId = requireUser(actor);
-      const own = await findCurrentPerson(userId);
-      const families = await listFamiliesForPerson(userId, personId);
-      if (families.length === 0 && own?.id !== personId) {
-        throw new NotFoundError("Person not found");
-      }
-      const person = (await findPersonById(userId, personId, families[0]?.id)) ?? own;
-      if (!person || person.id !== personId) {
-        throw new NotFoundError("Person not found");
-      }
-      return {
-        person,
-        families,
-        relationships: await listRelationshipsForPerson(userId, personId),
-      };
+    async getPerson(actor: Actor, personId: string, cookieHeader: string | null = null) {
+      return createFieldsService().visiblePerson(actor, personId, cookieHeader);
     },
 
     async listPersonFamilies(actor: Actor, personId: string): Promise<Family[]> {

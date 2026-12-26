@@ -1,5 +1,10 @@
 import { TenantScopeError } from "@/server/tenancy/errors";
 import { assertTenantId, assertTenantSlug, assertUserId } from "@/server/tenancy/tenant-id";
+import { isSlug } from "@/lib/slug";
+
+function isPublicProfileSlug(value: string): boolean {
+  return isSlug(value);
+}
 
 export type ScopeMode =
   | { type: "tenant"; tenantId: string }
@@ -7,6 +12,7 @@ export type ScopeMode =
   | { type: "family"; familyId: string; userId: string; personId?: string }
   | { type: "lookup"; email: string; userId?: string }
   | { type: "slug"; slug: string }
+  | { type: "public-profile"; slug: string }
   | { type: "api-key"; hash: string }
   | { type: "provision"; tenantId: string };
 
@@ -17,7 +23,18 @@ export type ScopeArgs = {
 };
 
 const CHILD_MODELS = new Set(["Note", "Membership", "ApiKey"]);
-const USER_MODELS = new Set(["Membership", "Profile", "Person", "User"]);
+const USER_MODELS = new Set([
+  "Membership",
+  "Profile",
+  "Person",
+  "User",
+  "PersonFieldVisibility",
+  "CustomField",
+  "PersonSecretPin",
+  "SecretAccessEvent",
+  "CustomFieldTemplate",
+  "FamilyMembership",
+]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
   "Family",
@@ -28,6 +45,11 @@ const FAMILY_MODELS = new Set([
   "Conversation",
   "ConversationMember",
   "Message",
+  "PersonFieldVisibility",
+  "CustomField",
+  "CustomFieldTemplate",
+  "PersonSecretPin",
+  "SecretAccessEvent",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "User"]);
 
@@ -227,6 +249,19 @@ export function applyScope(
         ...args,
         where: mergeFieldWhere("email", mode.email, args.where, "Query email does not match the lookup"),
       };
+    }
+    return args;
+  }
+
+  if (mode.type === "public-profile") {
+    if (!isPublicProfileSlug(mode.slug)) {
+      throw new TenantScopeError("Invalid public profile slug");
+    }
+    if (
+      (model !== "Person" && model !== "PersonFieldVisibility" && model !== "CustomField") ||
+      (operation !== "findFirst" && operation !== "findMany")
+    ) {
+      throw new TenantScopeError("Public profile lookup can only read a public profile");
     }
     return args;
   }

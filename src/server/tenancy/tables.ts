@@ -10,4 +10,9 @@ export const FAMILY_TABLES = [
   "conversations",
   "conversation_members",
   "messages",
+  "person_field_visibilities",
+  "custom_field_templates",
+  "custom_fields",
+  "person_secret_pins",
+  "secret_access_events",
 ] as const;

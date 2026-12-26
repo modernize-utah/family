@@ -7,6 +7,7 @@ import { createFamilyService } from "@/server/family/family-service";
 import { createProxyService } from "@/server/family/proxy-service";
 import { createNotesService } from "@/server/notes/notes-service";
 import { createProfileService } from "@/server/profile/profile-service";
+import { createFieldsService } from "@/server/privacy/fields-service";
 import { hasDatabase } from "@/server/db/client";
 import {
   confirmMembership,
@@ -77,6 +78,10 @@ export function getChatService() {
 
 export function getProxyService() {
   return createProxyService();
+}
+
+export function getFieldsService() {
+  return createFieldsService();
 }
 
 export async function issueSessionToken(actor: Actor) {

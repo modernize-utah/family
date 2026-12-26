@@ -73,7 +73,19 @@ export function usePerson(personId: string) {
   return useQuery({
     queryKey: ["people", personId],
     queryFn: () =>
-      api<{ person: Person; families: Family[]; relationships: Relationship[] }>(`/api/v1/people/${personId}`),
+      api<{
+        person: Person;
+        families: Family[];
+        relationships: Relationship[];
+        customFields: Array<{
+          id: string;
+          label: string;
+          value: string | null;
+          secret: boolean;
+          locked: boolean;
+        }>;
+        unlocked: boolean;
+      }>(`/api/v1/people/${personId}`),
     enabled: Boolean(personId),
   });
 }

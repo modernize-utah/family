@@ -57,6 +57,10 @@ npx tsx scripts/create-api-key.ts <tenantId> [name]
 | `POST` | `/api/v1/notes` | JWT or API key | `{ note }` |
 | MCP | `notes_list` | API key | `{ notes }` |
 | MCP | `notes_create` | API key | `{ note }` |
+| MCP | `profile_get` | user-bound API key | tokenized custom fields; secrets never returned |
+| MCP | `profile_interpolate` | user-bound API key | non-secret token values only |
+| `GET` | `/p/:slug` | none | public profile page |
+| `GET` | `/api/public/profiles/:slug` | none | public non-secret fields |
 
 ```json
 {

@@ -168,6 +168,11 @@ model Person {
   relationshipsTo   Relationship[]    @relation("RelationshipTo")
   conversationMembers ConversationMember[]
   sentMessages    Message[]
+  fieldVisibilities PersonFieldVisibility[]
+  customFields    CustomField[]
+  secretPin       PersonSecretPin?
+  secretAccessOwned SecretAccessEvent[] @relation("SecretAccessOwner")
+  secretAccessViewed SecretAccessEvent[] @relation("SecretAccessViewer")
 
   @@map("persons")
 }
@@ -184,6 +189,7 @@ model Family {
   invites         FamilyInvite[]
   relationships   Relationship[]
   conversations   Conversation[]
+  fieldTemplates  CustomFieldTemplate[]
 
   @@map("families")
 }
@@ -288,4 +294,86 @@ model Message {
   @@index([conversationId, createdAt])
   @@index([familyId])
   @@map("messages")
+}
+
+model PersonFieldVisibility {
+  id         String   @id
+  personId   String   @map("person_id")
+  fieldKey   String   @map("field_key")
+  visibility String   @default("immediate")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([personId, fieldKey])
+  @@index([personId])
+  @@map("person_field_visibilities")
+}
+
+model CustomFieldTemplate {
+  id         String        @id
+  familyId   String        @map("family_id")
+  createdByPersonId String @map("created_by_person_id")
+  label      String
+  valueKind  String        @default("short") @map("value_kind")
+  visibility String        @default("immediate")
+  secret     Boolean       @default(false)
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+  family     Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  fields     CustomField[]
+
+  @@index([familyId])
+  @@map("custom_field_templates")
+}
+
+model CustomField {
+  id          String               @id
+  personId    String               @map("person_id")
+  templateId  String?              @map("template_id")
+  label       String
+  valueKind   String               @default("short") @map("value_kind")
+  visibility  String               @default("immediate")
+  secret      Boolean              @default(false)
+  valueText   String               @default("") @map("value_text")
+  valueCipher String               @default("") @map("value_cipher")
+  tokenNonce  String               @map("token_nonce")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+  person      Person               @relation(fields: [personId], references: [id], onDelete: Cascade)
+  template    CustomFieldTemplate? @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  accessEvents SecretAccessEvent[]
+
+  @@unique([personId, templateId])
+  @@index([personId])
+  @@index([templateId])
+  @@map("custom_fields")
+}
+
+model PersonSecretPin {
+  id              String    @id
+  personId        String    @unique @map("person_id")
+  pinHash         String    @map("pin_hash")
+  failedAttempts  Int       @default(0) @map("failed_attempts")
+  lockedUntil     DateTime? @map("locked_until")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  person          Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@map("person_secret_pins")
+}
+
+model SecretAccessEvent {
+  id             String      @id
+  fieldId        String      @map("field_id")
+  ownerPersonId  String      @map("owner_person_id")
+  viewerPersonId String      @map("viewer_person_id")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  field          CustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  owner          Person      @relation("SecretAccessOwner", fields: [ownerPersonId], references: [id], onDelete: Cascade)
+  viewer         Person      @relation("SecretAccessViewer", fields: [viewerPersonId], references: [id], onDelete: Cascade)
+
+  @@index([ownerPersonId, createdAt])
+  @@index([fieldId])
+  @@map("secret_access_events")
 }

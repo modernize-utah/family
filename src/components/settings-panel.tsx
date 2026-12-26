@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CredentialsPanel } from "@/components/credentials-panel";
 import { NotesPanel } from "@/components/notes-panel";
+import { PinSettings } from "@/components/pin-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,13 +13,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { useDefaultFamily, useFamilyMembers, useUpdateFamily } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { familyPath } from "@/lib/slug";
+import { isChildMember } from "@/server/family/constants";
 
 export function SettingsPanel() {
   const family = useDefaultFamily();
   const members = useFamilyMembers(family.data?.id ?? "");
   const me = useMe();
   const self = members.data?.find((member) => member.personId === me.data?.person.id);
-  const isOwner = self?.accessRole === "owner";
+  const isOwner = Boolean(self && self.accessRole === "owner" && !isChildMember(self));
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,6 +48,7 @@ export function SettingsPanel() {
           Notes stay inside this tenant. Issue a JWT or an API key for <code>/api/v1</code>.
         </p>
       </div>
+      <PinSettings />
       <CredentialsPanel />
       <NotesPanel />
     </div>

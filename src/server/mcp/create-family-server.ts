@@ -1,0 +1,62 @@
+import { z } from "zod";
+import type { Actor } from "@/server/auth/actor";
+import type { NotesService } from "@/server/notes/notes-service";
+import type { FieldsService } from "@/server/privacy/fields-service";
+import { createNotesServer } from "@/server/mcp/create-notes-server";
+
+export function createFamilyServer(actor: Actor, notes: NotesService, fields: FieldsService) {
+  const server = createNotesServer(actor, notes);
+
+  server.registerTool(
+    "profile_get",
+    {
+      title: "Get a person profile",
+      description:
+        "Return a family member profile. Custom field values are always tokenized. Secret values are never included.",
+      inputSchema: z.object({ personId: z.string() }),
+    },
+    async ({ personId }) => {
+      const profile = await fields.visiblePerson(actor, personId, null, { tokenize: true });
+      const payload = {
+        person: profile.person,
+        customFields: profile.customFields.map((field) => ({
+          id: field.id,
+          label: field.label,
+          visibility: field.visibility,
+          secret: field.secret,
+          token: field.token,
+        })),
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  server.registerTool(
+    "profile_interpolate",
+    {
+      title: "Interpolate non-secret field tokens",
+      description:
+        "Replace custom-field tokens with values the caller is allowed to see. Secret tokens are never interpolated.",
+      inputSchema: z.object({ tokens: z.array(z.string()) }),
+    },
+    async ({ tokens }) => {
+      const values = await fields.interpolateTokens(actor, tokens);
+      return {
+        content: [{ type: "text", text: JSON.stringify({ values }) }],
+        structuredContent: { values },
+      };
+    },
+  );
+
+  return server;
+}
+
+export function createFamilyMcpServer(actor: Actor, notes: NotesService, fields?: FieldsService) {
+  if (!fields || !actor.userId) {
+    return createNotesServer(actor, notes);
+  }
+  return createFamilyServer(actor, notes, fields);
+}

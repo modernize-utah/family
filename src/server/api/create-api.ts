@@ -10,6 +10,8 @@ import type { FamilyService } from "@/server/family/family-service";
 import type { ProxyService } from "@/server/family/proxy-service";
 import type { NotesService } from "@/server/notes/notes-service";
 import type { ProfileService } from "@/server/profile/profile-service";
+import type { FieldsService } from "@/server/privacy/fields-service";
+import { unlockCookie } from "@/server/privacy/unlock";
 import { ValidationError } from "@/server/tenancy/errors";
 
 type ApiEnv = {
@@ -122,6 +124,7 @@ export function createApi(deps: {
   families?: FamilyService;
   chat?: ChatService;
   proxy?: ProxyService;
+  fields?: FieldsService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -525,7 +528,9 @@ export function createApi(deps: {
       return c.json({ error: "not found" }, 404);
     }
     try {
-      return c.json(await deps.families.getPerson(c.get("actor"), c.req.param("personId")));
+      return c.json(
+        await deps.families.getPerson(c.get("actor"), c.req.param("personId"), c.req.raw.headers.get("cookie")),
+      );
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);
@@ -659,6 +664,231 @@ export function createApi(deps: {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);
     }
+  });
+
+  app.get("/profile/fields", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.fields.listOwnFields(c.get("actor"), c.req.raw.headers.get("cookie")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/profile/visibility", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as Record<string, string> | null;
+    if (!body) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ visibilities: await deps.fields.saveVisibility(c.get("actor"), body) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/profile/fields", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      label?: string;
+      value?: string;
+      valueKind?: string;
+      visibility?: string;
+      secret?: boolean;
+    } | null;
+    if (!body?.label) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const field = await deps.fields.createOwnField(c.get("actor"), {
+        label: body.label,
+        value: body.value ?? "",
+        valueKind: body.valueKind,
+        visibility: body.visibility,
+        secret: body.secret,
+      });
+      return c.json(
+        {
+          field: {
+            id: field.id,
+            label: field.label,
+            valueKind: field.valueKind,
+            visibility: field.visibility,
+            secret: field.secret,
+            inherited: Boolean(field.templateId),
+          },
+        },
+        201,
+      );
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/profile/fields/:fieldId", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      label?: string;
+      value?: string;
+      valueKind?: string;
+      visibility?: string;
+      secret?: boolean;
+    } | null;
+    if (!body) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const field = await deps.fields.updateOwnField(
+        c.get("actor"),
+        c.req.param("fieldId"),
+        body,
+        c.req.raw.headers.get("cookie"),
+      );
+      return c.json({
+        field: field
+          ? {
+              id: field.id,
+              label: field.label,
+              valueKind: field.valueKind,
+              visibility: field.visibility,
+              secret: field.secret,
+              inherited: Boolean(field.templateId),
+            }
+          : null,
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/profile/fields/:fieldId", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.fields.deleteOwnField(c.get("actor"), c.req.param("fieldId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/field-templates", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ templates: await deps.fields.listFamilyTemplates(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/field-templates", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      label?: string;
+      valueKind?: string;
+      visibility?: string;
+      secret?: boolean;
+    } | null;
+    if (!body?.label) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(
+        {
+          template: await deps.fields.createFamilyTemplate(c.get("actor"), c.req.param("familyId"), {
+            label: body.label,
+            valueKind: body.valueKind,
+            visibility: body.visibility,
+            secret: body.secret,
+          }),
+        },
+        201,
+      );
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/field-templates/:templateId", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.fields.deleteFamilyTemplate(c.get("actor"), c.req.param("familyId"), c.req.param("templateId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/settings/pin", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.fields.pinStatus(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.put("/settings/pin", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { pin?: string; currentPin?: string } | null;
+    if (!body?.pin) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(await deps.fields.setPin(c.get("actor"), body.pin, body.currentPin));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/secrets/unlock", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { pin?: string; password?: string } | null;
+    try {
+      const grant = await deps.fields.unlock(c.get("actor"), body ?? {});
+      c.header("Set-Cookie", unlockCookie(grant));
+      return c.json({ unlocked: true });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/secrets/lock", async (c) => {
+    c.header("Set-Cookie", unlockCookie(null));
+    return c.json({ unlocked: false });
   });
 
   app.get("/families/:familyId/conversation", async (c) => {

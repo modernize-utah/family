@@ -34,6 +34,21 @@ export function canEditFamily(role: string): boolean {
   return role === "owner" || role === "editor";
 }
 
+export function isChildMember(member: {
+  kinship: string;
+  person?: { username?: string | null } | null;
+}): boolean {
+  return CHILD_KINSHIPS.has(member.kinship) || Boolean(member.person?.username);
+}
+
+export function canManageFamilyMembers(member: {
+  kinship: string;
+  accessRole: string;
+  person?: { username?: string | null } | null;
+}): boolean {
+  return canEditFamily(member.accessRole) && !isChildMember(member);
+}
+
 export function parentSubtype(kinship: string): string {
   if (kinship === "step_parent") {
     return "step";

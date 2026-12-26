@@ -26,6 +26,18 @@ import { updatePersonDetailsRecord } from "@/server/db/family-records";
 import { addClaimedMemberToFamilyConversation, ensureFamilyConversation } from "@/server/db/chat-records";
 import { sendFamilyInviteEmail } from "@/server/email/invite-email";
 
+jest.mock("../privacy/fields-service", () => ({
+  redactMemberPerson: async (_actor: unknown, member: unknown) => member,
+  createFieldsService: () => ({
+    inheritTemplatesForChild: jest.fn(),
+    visiblePerson: jest.fn(),
+  }),
+}));
+
+jest.mock("../db/privacy-records", () => ({
+  ensureDefaultVisibilities: jest.fn(),
+}));
+
 jest.mock("../db/family-records", () => ({
   addMembershipRecord: jest.fn(),
   createFamilyRecord: jest.fn(),
@@ -408,6 +420,128 @@ describe("family service", () => {
     ).rejects.toBeInstanceOf(ForbiddenError);
     expect(updateProfile).not.toHaveBeenCalled();
     expect(updatePersonDetailsRecord).not.toHaveBeenCalled();
+  });
+
+  it("rejects a child account editing a parent or sibling", async () => {
+    const childPerson = person({
+      id: "person_child",
+      userId: "user_child",
+      email: "child@example.com",
+      username: "byron",
+      givenName: "Byron",
+      displayName: "Byron",
+    });
+    const childMember = member({
+      id: "fmem_child",
+      personId: "person_child",
+      kinship: "son",
+      accessRole: "editor",
+      person: childPerson,
+    });
+    const parentMember = member({
+      kinship: "mother",
+      accessRole: "owner",
+      person: person({ userId: null }),
+    });
+    const siblingMember = member({
+      id: "fmem_sibling",
+      personId: "person_sibling",
+      kinship: "daughter",
+      accessRole: "viewer",
+      person: person({
+        id: "person_sibling",
+        userId: null,
+        email: null,
+        username: "ada.sibling",
+        givenName: "Ada",
+        displayName: "Ada",
+      }),
+    });
+    jest.mocked(getMembershipForUser).mockResolvedValue(childMember);
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
+      if (personId === "person_child") {
+        return childMember;
+      }
+      if (personId === "person_1") {
+        return parentMember;
+      }
+      if (personId === "person_sibling") {
+        return siblingMember;
+      }
+      return null;
+    });
+
+    const families = createFamilyService();
+    const childActor: Actor = { tenantId: "tenant_1", userId: "user_child", method: "session" };
+    await expect(
+      families.updateMember(childActor, "family_1", "person_1", {
+        givenName: "Augusta",
+        familyName: "Lovelace",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      families.updateMember(childActor, "family_1", "person_sibling", {
+        givenName: "Annabella",
+        familyName: "Lovelace",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(families.addMember(childActor, "family_1", {
+      givenName: "New",
+      familyName: "Person",
+      kinship: "other",
+    })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(updateProfile).not.toHaveBeenCalled();
+    expect(updatePersonDetailsRecord).not.toHaveBeenCalled();
+  });
+
+  it("lets a child account update their own details but not their identity", async () => {
+    const childPerson = person({
+      id: "person_child",
+      userId: "user_child",
+      email: "child@example.com",
+      username: "byron",
+      givenName: "Byron",
+      displayName: "Byron",
+    });
+    const childMember = member({
+      id: "fmem_child",
+      personId: "person_child",
+      kinship: "son",
+      accessRole: "viewer",
+      person: childPerson,
+    });
+    jest.mocked(getMembershipForUser).mockResolvedValue(childMember);
+    jest.mocked(getMembership).mockResolvedValue(childMember);
+    jest.mocked(updateProfile).mockResolvedValue({
+      id: "profile_child",
+      userId: "user_child",
+      givenName: "George",
+      middleName: "",
+      familyName: "Lovelace",
+      preferredName: "",
+      displayName: "George Lovelace",
+      bio: "",
+      birthDate: null,
+      sex: null,
+      phone: "",
+      altEmail: "",
+      image: null,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    const families = createFamilyService();
+    const childActor: Actor = { tenantId: "tenant_1", userId: "user_child", method: "session" };
+    await families.updateMember(childActor, "family_1", "person_child", {
+      givenName: "George",
+      familyName: "Lovelace",
+    });
+    expect(updateProfile).toHaveBeenCalledWith(
+      "user_child",
+      expect.objectContaining({ givenName: "George", familyName: "Lovelace" }),
+    );
+    await expect(
+      families.updateMember(childActor, "family_1", "person_child", { kinship: "father" }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("creates a Modernize Utah account for a child", async () => {

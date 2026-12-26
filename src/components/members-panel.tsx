@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
-import { ACCESS_ROLES, CHILD_KINSHIPS, KINSHIPS } from "@/server/family/constants";
+import { ACCESS_ROLES, canManageFamilyMembers, CHILD_KINSHIPS, isChildMember, KINSHIPS } from "@/server/family/constants";
 import {
   useAddMember,
   useCreateChildAccount,
@@ -28,6 +28,7 @@ import {
 } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { familyPath, memberPath, personFullName, slugFromName } from "@/lib/slug";
+import { InheritedFieldsPanel } from "@/components/inherited-fields-panel";
 import type { FamilyMember } from "@/server/family/types";
 
 function memberName(member: FamilyMember) {
@@ -298,6 +299,7 @@ function MemberEditor({
   const claimed = Boolean(member.person.userId);
   const canEditDetails = isSelf || (canEdit && !claimed);
   const canSave = canEdit || isSelf;
+  const canChangeIdentity = canEdit || (isSelf && !isChildMember(member));
   const [givenName, setGivenName] = useState(member.person.givenName);
   const [middleName, setMiddleName] = useState(member.person.middleName);
   const [familyName, setFamilyName] = useState(member.person.familyName);
@@ -329,7 +331,7 @@ function MemberEditor({
           }
         : {}),
       slug,
-      kinship,
+      ...(canChangeIdentity ? { kinship } : {}),
       ...(canChangeAccess ? { accessRole } : {}),
     });
     router.replace(memberPath({ slug: familySlug, id: familySlug }, updated.person));
@@ -398,7 +400,7 @@ function MemberEditor({
           disabled={!canSave}
         />
       </div>
-      {canSave ? (
+      {canChangeIdentity ? (
         <div className="grid gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="editKinship">Identity</Label>
@@ -534,7 +536,7 @@ export function MembersPanel({
   const createAccount = useCreateChildAccount(familyId);
   const [inviteSent, setInviteSent] = useState(false);
   const self = members.data?.find((member) => member.personId === me.data?.person.id);
-  const canEdit = self?.accessRole === "owner" || self?.accessRole === "editor";
+  const canEdit = Boolean(self && canManageFamilyMembers(self));
   const selected = useMemo(
     () => members.data?.find((member) => member.person.slug === memberSlug || member.personId === memberSlug),
     [members.data, memberSlug],
@@ -553,6 +555,11 @@ export function MembersPanel({
   }
 
   return (
+    <div className="flex flex-col gap-6">
+      <InheritedFieldsPanel
+        familyId={family.data.id}
+        canManage={Boolean(self && canManageFamilyMembers(self) && ["mother", "father", "parent", "guardian", "step_parent"].includes(self.kinship))}
+      />
     <div className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_1fr]">
       <Card>
         <CardHeader>
@@ -620,7 +627,7 @@ export function MembersPanel({
               member={selected}
               familySlug={familySlug}
               canEdit={Boolean(canEdit)}
-              canChangeAccess={self?.accessRole === "owner"}
+              canChangeAccess={self?.accessRole === "owner" && Boolean(self && !isChildMember(self))}
               isSelf={selected.personId === me.data?.person.id}
               pending={
                 update.isPending ||
@@ -659,6 +666,7 @@ export function MembersPanel({
           ) : null}
         </CardContent>
       </Card>
+    </div>
     </div>
   );
 }

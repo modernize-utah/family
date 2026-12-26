@@ -1,0 +1,61 @@
+import { notFound } from "next/navigation";
+import { io } from "next/cache";
+import { getFieldsService } from "@/server/composition";
+import { hasDatabase } from "@/server/db/client";
+
+export const instant = false;
+
+export default async function PublicProfilePage({ params }: { params: Promise<{ slug: string }> }) {
+  await io();
+  const { slug } = await params;
+  if (!hasDatabase()) {
+    notFound();
+  }
+  let profile;
+  try {
+    profile = await getFieldsService().publicProfile(slug);
+  } catch {
+    notFound();
+  }
+
+  const details = [
+    ["Given name", profile.givenName],
+    ["Middle name", profile.middleName],
+    ["Family name", profile.familyName],
+    ["Birth date", profile.birthDate],
+    ["Gender", profile.sex],
+    ["Phone", profile.phone],
+    ["Alternate email", profile.altEmail],
+    ["Email", profile.email],
+  ].filter((entry) => Boolean(entry[1]));
+
+  return (
+    <main id="main" className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 p-6">
+      <div>
+        <p className="text-sm text-muted-foreground">Public profile</p>
+        <h1 className="text-2xl font-semibold">{profile.displayName}</h1>
+      </div>
+      {details.length > 0 ? (
+        <section className="flex flex-col gap-1">
+          {details.map(([label, value]) => (
+            <p key={label} className="text-sm">
+              <span className="text-muted-foreground">{label}: </span>
+              {value}
+            </p>
+          ))}
+        </section>
+      ) : null}
+      {profile.customFields.length > 0 ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-medium">Public fields</h2>
+          {profile.customFields.map((field) => (
+            <p key={field.id} className="text-sm">
+              <span className="text-muted-foreground">{field.label}: </span>
+              {field.value}
+            </p>
+          ))}
+        </section>
+      ) : null}
+    </main>
+  );
+}

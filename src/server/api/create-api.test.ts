@@ -164,6 +164,50 @@ describe("family API", () => {
   });
 });
 
+describe("custom field API", () => {
+  function fieldsApp() {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      fields: {
+        async createOwnField() {
+          const { ValidationError } = await import("@/server/tenancy/errors");
+          throw new ValidationError("Secret fields cannot be public");
+        },
+        async unlock() {
+          return "grant";
+        },
+      } as never,
+    });
+  }
+
+  it("rejects a public secret field", async () => {
+    const response = await fieldsApp().request("http://localhost/api/v1/profile/fields", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ label: "SSN", value: "000", visibility: "public", secret: true }),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("sets an unlock cookie after a successful unlock", async () => {
+    const response = await fieldsApp().request("http://localhost/api/v1/secrets/unlock", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ pin: "123456" }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("family.secrets_unlock=");
+  });
+});
+
 describe("proxy API", () => {
   const child = {
     id: "person_child",

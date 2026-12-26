@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { GenderSelect } from "@/components/gender-select";
 import { useMe, useProfile, useUpdateProfile } from "@/hooks/use-me";
+import { CustomFieldsPanel } from "@/components/custom-fields-panel";
 import type { Profile } from "@/server/profile/types";
 
 function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
@@ -115,5 +116,10 @@ export function ProfileForm() {
     return <p className="text-sm text-destructive">Profile could not be loaded.</p>;
   }
 
-  return <ProfileFields key={profile.data.id} profile={profile.data} slug={me.data?.person.slug ?? ""} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <ProfileFields key={profile.data.id} profile={profile.data} slug={me.data?.person.slug ?? ""} />
+      <CustomFieldsPanel />
+    </div>
+  );
 }
