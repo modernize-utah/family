@@ -2,9 +2,9 @@
 
 import {
   BookOpenIcon,
+  ClipboardListIcon,
   EyeIcon,
   ListPlusIcon,
-  MessageCircleIcon,
   SettingsIcon,
   UserRoundIcon,
   UsersIcon,
@@ -16,9 +16,9 @@ import { cn } from "@/lib/utils";
 
 const listTabIcons = {
   "book-open": BookOpenIcon,
+  "clipboard-list": ClipboardListIcon,
   eye: EyeIcon,
   "list-plus": ListPlusIcon,
-  "message-circle": MessageCircleIcon,
   settings: SettingsIcon,
   "user-round": UserRoundIcon,
   users: UsersIcon,

@@ -11,6 +11,7 @@ import type { ProxyService } from "@/server/family/proxy-service";
 import type { NotesService } from "@/server/notes/notes-service";
 import type { ProfileService } from "@/server/profile/profile-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
+import type { AssignmentService } from "@/server/assignments/assignment-service";
 import { unlockCookie } from "@/server/privacy/unlock";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -101,6 +102,33 @@ const threadInput = z.object({
   personIds: z.array(z.string()).min(1),
 });
 
+const assignmentInput = z.object({
+  title: z.string(),
+  description: z.string().optional(),
+  deadline: z.string().nullable().optional(),
+  timeZone: z.string().optional(),
+  assignedToPersonId: z.string(),
+  type: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  priority: z.string().optional(),
+  recurring: z.boolean().optional(),
+  recurrenceCadence: z.string().optional(),
+  recurrenceWeekday: z.number().int().nullable().optional(),
+  recurrenceTime: z.string().optional(),
+  reminderBeforeMinutes: z.number().int().nullable().optional(),
+});
+
+const assignmentPatch = assignmentInput.partial();
+
+const assignmentStatusInput = z.object({
+  status: z.string(),
+});
+
+const assignmentCommentInput = z.object({
+  body: z.string(),
+  notifyEmail: z.boolean().optional(),
+});
+
 const proxyInput = z.object({
   personId: z.string(),
 });
@@ -125,6 +153,7 @@ export function createApi(deps: {
   chat?: ChatService;
   proxy?: ProxyService;
   fields?: FieldsService;
+  assignments?: AssignmentService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -919,6 +948,171 @@ export function createApi(deps: {
   app.post("/secrets/lock", async (c) => {
     c.header("Set-Cookie", unlockCookie(null));
     return c.json({ unlocked: false });
+  });
+
+  app.get("/assignments/reminders", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ assignments: await deps.assignments.listReminders(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/assignments", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        assignments: await deps.assignments.list(c.get("actor"), c.req.param("familyId"), {
+          box: c.req.query("box"),
+          status: c.req.query("status"),
+          priority: c.req.query("priority"),
+          sort: c.req.query("sort"),
+        }),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/assignments", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = assignmentInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const assignment = await deps.assignments.create(c.get("actor"), c.req.param("familyId"), parsed.data);
+      return c.json({ assignment }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/assignments/:assignmentId", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        assignment: await deps.assignments.get(c.get("actor"), c.req.param("familyId"), c.req.param("assignmentId")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/assignments/:assignmentId", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = assignmentPatch.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        assignment: await deps.assignments.update(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("assignmentId"),
+          parsed.data,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/assignments/:assignmentId/status", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = assignmentStatusInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        assignment: await deps.assignments.setStatus(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("assignmentId"),
+          parsed.data.status,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/assignments/:assignmentId/comments", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      const assignment = await deps.assignments.get(
+        c.get("actor"),
+        c.req.param("familyId"),
+        c.req.param("assignmentId"),
+      );
+      return c.json({ comments: assignment.comments ?? [] });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/assignments/:assignmentId/comments", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = assignmentCommentInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const comment = await deps.assignments.addComment(
+        c.get("actor"),
+        c.req.param("familyId"),
+        c.req.param("assignmentId"),
+        parsed.data,
+      );
+      return c.json({ comment }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/assignments/:assignmentId/reminder/dismiss", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        assignment: await deps.assignments.dismissReminder(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("assignmentId"),
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
   });
 
   app.get("/families/:familyId/conversation", async (c) => {

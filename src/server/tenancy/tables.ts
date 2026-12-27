@@ -15,4 +15,7 @@ export const FAMILY_TABLES = [
   "custom_fields",
   "person_secret_pins",
   "secret_access_events",
+  "assignments",
+  "assignment_comments",
+  "assignment_status_events",
 ] as const;

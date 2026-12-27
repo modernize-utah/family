@@ -14,6 +14,7 @@ import {
   HiOutlineCog6Tooth,
   HiOutlineHome,
 } from "react-icons/hi2";
+import { AssignmentReminderBanner } from "@/components/assignment-reminder-banner";
 import { BrandLogo } from "@/components/brand-logo";
 import { ProxyBanner, ProxySwitcher } from "@/components/proxy-switcher";
 import { Button } from "@/components/ui/button";
@@ -244,6 +245,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
           </div>
         </header>
         <ProxyBanner />
+        <AssignmentReminderBanner />
         <main
           id="main"
           className={

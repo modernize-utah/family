@@ -3,6 +3,7 @@ import { runWithActingContext } from "@/server/auth/acting-context";
 import {
   authenticateProduction,
   createSessionKey,
+  getAssignmentService,
   getChatService,
   getFamilyService,
   getFieldsService,
@@ -27,6 +28,7 @@ async function handle(request: Request) {
     chat: getChatService(),
     proxy: getProxyService(),
     fields: getFieldsService(),
+    assignments: getAssignmentService(),
     issueToken: issueSessionToken,
     listKeys: listSessionKeys,
     createKey: createSessionKey,

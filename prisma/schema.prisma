@@ -173,6 +173,10 @@ model Person {
   secretPin       PersonSecretPin?
   secretAccessOwned SecretAccessEvent[] @relation("SecretAccessOwner")
   secretAccessViewed SecretAccessEvent[] @relation("SecretAccessViewer")
+  assignmentsAssignedTo Assignment[] @relation("AssignmentAssignee")
+  assignmentsAssignedBy Assignment[] @relation("AssignmentAssigner")
+  assignmentComments AssignmentComment[]
+  assignmentStatusEvents AssignmentStatusEvent[]
 
   @@map("persons")
 }
@@ -190,6 +194,9 @@ model Family {
   relationships   Relationship[]
   conversations   Conversation[]
   fieldTemplates  CustomFieldTemplate[]
+  assignments     Assignment[]
+  assignmentComments AssignmentComment[]
+  assignmentStatusEvents AssignmentStatusEvent[]
 
   @@map("families")
 }
@@ -376,4 +383,74 @@ model SecretAccessEvent {
   @@index([ownerPersonId, createdAt])
   @@index([fieldId])
   @@map("secret_access_events")
+}
+
+model Assignment {
+  id                    String                   @id
+  familyId              String                   @map("family_id")
+  title                 String
+  description           String                   @default("")
+  deadline              DateTime?
+  timeZone              String                   @default("UTC") @map("time_zone")
+  assignedToPersonId    String                   @map("assigned_to_person_id")
+  assignedByPersonId    String                   @map("assigned_by_person_id")
+  type                  String                   @default("action")
+  status                String                   @default("unseen")
+  tags                  String[]                 @default([])
+  priority              String                   @default("Normal")
+  recurring             Boolean                  @default(false)
+  recurrenceCadence     String                   @default("") @map("recurrence_cadence")
+  recurrenceWeekday     Int?                     @map("recurrence_weekday")
+  recurrenceTime        String                   @default("") @map("recurrence_time")
+  reminderBeforeMinutes Int?                     @map("reminder_before_minutes")
+  reminderFiredAt       DateTime?                @map("reminder_fired_at")
+  reminderDismissedAt   DateTime?                @map("reminder_dismissed_at")
+  reminderEmailedAt     DateTime?                @map("reminder_emailed_at")
+  createdAt             DateTime                 @default(now()) @map("created_at")
+  updatedAt             DateTime                 @updatedAt @map("updated_at")
+  family                Family                   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  assignedTo            Person                   @relation("AssignmentAssignee", fields: [assignedToPersonId], references: [id], onDelete: Cascade)
+  assignedBy            Person                   @relation("AssignmentAssigner", fields: [assignedByPersonId], references: [id], onDelete: Cascade)
+  comments              AssignmentComment[]
+  statusEvents          AssignmentStatusEvent[]
+
+  @@index([familyId])
+  @@index([assignedToPersonId])
+  @@index([assignedByPersonId])
+  @@index([deadline])
+  @@map("assignments")
+}
+
+model AssignmentComment {
+  id             String     @id
+  assignmentId   String     @map("assignment_id")
+  familyId       String     @map("family_id")
+  authorPersonId String     @map("author_person_id")
+  body           String
+  notifyEmail    Boolean    @default(false) @map("notify_email")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  assignment     Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  family         Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  author         Person     @relation(fields: [authorPersonId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, createdAt])
+  @@index([familyId])
+  @@map("assignment_comments")
+}
+
+model AssignmentStatusEvent {
+  id                String     @id
+  assignmentId      String     @map("assignment_id")
+  familyId          String     @map("family_id")
+  fromStatus        String     @map("from_status")
+  toStatus          String     @map("to_status")
+  changedByPersonId String     @map("changed_by_person_id")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  assignment        Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  family            Family     @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  changedBy         Person     @relation(fields: [changedByPersonId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, createdAt])
+  @@index([familyId])
+  @@map("assignment_status_events")
 }

@@ -164,6 +164,48 @@ describe("family API", () => {
   });
 });
 
+describe("assignment API", () => {
+  function assignmentApp() {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      assignments: {
+        async list() {
+          return [];
+        },
+        async create() {
+          const { ValidationError } = await import("@/server/tenancy/errors");
+          throw new ValidationError("Title is required and must be 160 characters or fewer");
+        },
+      } as never,
+    });
+  }
+
+  it("lists assignments for a signed-in member", async () => {
+    const response = await assignmentApp().request("http://localhost/api/v1/families/family_1/assignments", {
+      headers: { origin: "http://localhost" },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ assignments: [] });
+  });
+
+  it("returns 400 when assignment create fails validation", async () => {
+    const response = await assignmentApp().request("http://localhost/api/v1/families/family_1/assignments", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ title: "", assignedToPersonId: "person_ada" }),
+    });
+    expect(response.status).toBe(400);
+  });
+});
+
 describe("custom field API", () => {
   function fieldsApp() {
     return createApi({

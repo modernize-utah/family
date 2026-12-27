@@ -14,6 +14,7 @@ export type ScopeMode =
   | { type: "slug"; slug: string }
   | { type: "public-profile"; slug: string }
   | { type: "api-key"; hash: string }
+  | { type: "assignment-job" }
   | { type: "provision"; tenantId: string };
 
 export type ScopeArgs = {
@@ -34,6 +35,9 @@ const USER_MODELS = new Set([
   "SecretAccessEvent",
   "CustomFieldTemplate",
   "FamilyMembership",
+  "Assignment",
+  "AssignmentComment",
+  "AssignmentStatusEvent",
 ]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
@@ -50,8 +54,12 @@ const FAMILY_MODELS = new Set([
   "CustomFieldTemplate",
   "PersonSecretPin",
   "SecretAccessEvent",
+  "Assignment",
+  "AssignmentComment",
+  "AssignmentStatusEvent",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "User"]);
+const ASSIGNMENT_JOB_MODELS = new Set(["Assignment", "Person"]);
 
 const PUBLIC_TENANT_SELECT = {
   id: true,
@@ -289,6 +297,24 @@ export function applyScope(
       where: { AND: [args.where ?? {}, { slug: mode.slug }] },
       select: { ...PUBLIC_TENANT_SELECT },
     };
+  }
+
+  if (mode.type === "assignment-job") {
+    if (!ASSIGNMENT_JOB_MODELS.has(model)) {
+      throw new TenantScopeError("Assignment job cannot access this model");
+    }
+    if (model === "Person" && operation !== "findFirst" && operation !== "findMany") {
+      throw new TenantScopeError("Assignment job can only read people");
+    }
+    if (
+      model === "Assignment" &&
+      operation !== "findFirst" &&
+      operation !== "findMany" &&
+      operation !== "updateMany"
+    ) {
+      throw new TenantScopeError("Assignment job can only read or update assignments");
+    }
+    return args;
   }
 
   if (mode.type === "api-key") {

@@ -36,6 +36,9 @@ export type ScopedClient = {
   customField: Delegate;
   personSecretPin: Delegate;
   secretAccessEvent: Delegate;
+  assignment: Delegate;
+  assignmentComment: Delegate;
+  assignmentStatusEvent: Delegate;
 };
 
 async function applyActingPerson(tx: ScopedClient, mode: Extract<ScopeMode, { type: "user" | "family" }>) {
@@ -77,6 +80,10 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "public-profile") {
     await tx.$executeRaw`SELECT set_config('app.public_profile_slug', ${mode.slug}, true)`;
+    return;
+  }
+  if (mode.type === "assignment-job") {
+    await tx.$executeRaw`SELECT set_config('app.assignment_job', '1', true)`;
     return;
   }
   await tx.$executeRaw`SELECT set_config('app.api_key_hash', ${mode.hash}, true)`;

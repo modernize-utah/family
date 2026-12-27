@@ -63,4 +63,17 @@ describe("applyScope", () => {
       AND: [{}, { familyId: "family_1" }],
     });
   });
+
+  it("scopes assignment reads to the active family", () => {
+    expect(
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "Assignment", "findMany", {}).where,
+    ).toEqual({
+      AND: [{}, { familyId: "family_1" }],
+    });
+  });
+
+  it("lets the assignment job read due assignments", () => {
+    expect(applyScope({ type: "assignment-job" }, "Assignment", "findMany", {}).where).toBeUndefined();
+    expect(() => applyScope({ type: "assignment-job" }, "AssignmentComment", "findMany", {})).toThrow(TenantScopeError);
+  });
 });
