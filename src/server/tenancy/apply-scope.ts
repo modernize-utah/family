@@ -221,7 +221,15 @@ export function applyScope(
         where: mergeFieldWhere("id", mode.familyId, args.where, "Query family does not match the active family"),
       };
     }
-    if (model === "Person") {
+    // These rows belong to a person, not a family. Row security still limits
+    // which people the signed-in user can reach.
+    if (
+      model === "Person" ||
+      model === "CustomField" ||
+      model === "PersonFieldVisibility" ||
+      model === "PersonSecretPin" ||
+      model === "SecretAccessEvent"
+    ) {
       return args;
     }
     if (CHAT_MODELS.has(model) && operation !== "create") {

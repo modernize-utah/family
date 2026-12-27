@@ -46,6 +46,15 @@ describe("applyScope", () => {
     ).toEqual({ userId: "user_1" });
   });
 
+  it("does not add a family id to person-owned custom fields", () => {
+    expect(
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "CustomField", "updateMany", {
+        where: { templateId: "tpl_1" },
+        data: { visibility: "private" },
+      }).where,
+    ).toEqual({ templateId: "tpl_1" });
+  });
+
   it("scopes family reads to the active family", () => {
     expect(
       applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "FamilyMembership", "findMany", {})

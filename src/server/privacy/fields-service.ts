@@ -1,7 +1,7 @@
 import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
 import { checkMuAuthPassword } from "@/server/auth/mu-auth-password";
-import { findPersonById, listFamiliesForPerson, listFamilyMembers, listRelationshipsForPerson } from "@/server/db/family-records";
+import { findFamilyForUser, findPersonById, listFamiliesForPerson, listFamilyMembers, listRelationshipsForPerson } from "@/server/db/family-records";
 import { findCurrentPerson, findProfileByUserId, findPublicProfileBySlug, mapPerson } from "@/server/db/profile-records";
 import {
   createCustomField,
@@ -494,11 +494,16 @@ export function createFieldsService() {
       await deleteCustomField(userId, fieldId);
     },
 
-    async requireParentEditor(actor: Actor, familyId: string) {
+    async requireParentEditor(actor: Actor, familyIdOrSlug: string) {
       const userId = requireUser(actor);
       if (isProxying(actor)) {
         throw new ForbiddenError("Stop acting as this child before changing inherited fields");
       }
+      const family = await findFamilyForUser(userId, familyIdOrSlug);
+      if (!family) {
+        throw new NotFoundError("Family not found");
+      }
+      const familyId = family.id;
       const viewerId = await loadViewerPersonId(userId);
       if (!viewerId) {
         throw new NotFoundError("Person not found");
@@ -508,12 +513,12 @@ export function createFieldsService() {
       if (!self || !PARENT_KINSHIPS.has(self.kinship) || !canEditFamily(self.accessRole)) {
         throw new ForbiddenError("Only a parent owner or editor can change inherited fields");
       }
-      return { userId, viewerId, members };
+      return { userId, viewerId, members, familyId };
     },
 
     async listFamilyTemplates(actor: Actor, familyId: string) {
-      const { userId } = await this.requireParentEditor(actor, familyId);
-      return listTemplates(userId, familyId);
+      const { userId, familyId: resolvedFamilyId } = await this.requireParentEditor(actor, familyId);
+      return listTemplates(userId, resolvedFamilyId);
     },
 
     async createFamilyTemplate(
@@ -521,13 +526,13 @@ export function createFieldsService() {
       familyId: string,
       input: { label: string; valueKind?: string; visibility?: string; secret?: boolean },
     ) {
-      const { userId, viewerId, members } = await this.requireParentEditor(actor, familyId);
+      const { userId, viewerId, members, familyId: resolvedFamilyId } = await this.requireParentEditor(actor, familyId);
       const valueKind = input.valueKind && isValueKind(input.valueKind) ? input.valueKind : "short";
       const visibility = input.visibility && isVisibility(input.visibility) ? input.visibility : "immediate";
       const secret = Boolean(input.secret);
       assertSecretVisibility(secret, visibility);
       const template = await createTemplate(userId, {
-        familyId,
+        familyId: resolvedFamilyId,
         createdByPersonId: viewerId,
         label: normalizeLabel(input.label),
         valueKind,
@@ -558,15 +563,15 @@ export function createFieldsService() {
       templateId: string,
       input: { label?: string; valueKind?: string; visibility?: string; secret?: boolean },
     ) {
-      const { userId } = await this.requireParentEditor(actor, familyId);
-      const template = await findTemplate(userId, familyId, templateId);
+      const { userId, familyId: resolvedFamilyId } = await this.requireParentEditor(actor, familyId);
+      const template = await findTemplate(userId, resolvedFamilyId, templateId);
       if (!template) {
         throw new NotFoundError("Template not found");
       }
       const visibility = input.visibility && isVisibility(input.visibility) ? input.visibility : template.visibility;
       const secret = input.secret ?? template.secret;
       assertSecretVisibility(secret, visibility);
-      return updateTemplate(userId, familyId, templateId, {
+      return updateTemplate(userId, resolvedFamilyId, templateId, {
         ...(input.label !== undefined ? { label: normalizeLabel(input.label) } : {}),
         ...(input.valueKind && isValueKind(input.valueKind) ? { valueKind: input.valueKind } : {}),
         visibility,
@@ -575,15 +580,19 @@ export function createFieldsService() {
     },
 
     async deleteFamilyTemplate(actor: Actor, familyId: string, templateId: string) {
-      const { userId } = await this.requireParentEditor(actor, familyId);
-      await deleteTemplate(userId, familyId, templateId);
+      const { userId, familyId: resolvedFamilyId } = await this.requireParentEditor(actor, familyId);
+      await deleteTemplate(userId, resolvedFamilyId, templateId);
     },
 
     async inheritTemplatesForChild(userId: string, familyId: string, personId: string, kinship: string) {
       if (!CHILD_KINSHIPS.has(kinship)) {
         return;
       }
-      const templates = await listTemplates(userId, familyId);
+      const family = await findFamilyForUser(userId, familyId);
+      if (!family) {
+        throw new NotFoundError("Family not found");
+      }
+      const templates = await listTemplates(userId, family.id);
       const existing = await listCustomFields(userId, personId);
       const have = new Set(existing.map((field) => field.templateId).filter(Boolean));
       for (const template of templates) {
