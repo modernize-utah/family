@@ -84,7 +84,12 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
         )}
       >
         <div className={cn("flex items-center gap-2 px-3 py-3", compact ? "justify-center" : "justify-between")}>
-          <BrandLogo href={defaultFamily ? familyPath(defaultFamily) : "/families/new"} size={32} withWordmark={false} />
+          <BrandLogo
+            href={defaultFamily ? familyPath(defaultFamily) : "/families/new"}
+            size={32}
+            withWordmark={false}
+            wordmarkImage={!compact}
+          />
           {compact ? null : (
             <Button
               type="button"

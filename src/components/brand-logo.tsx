@@ -6,6 +6,7 @@ type BrandLogoProps = {
   href?: string;
   size?: number;
   withWordmark?: boolean;
+  wordmarkImage?: boolean;
   preload?: boolean;
   className?: string;
 };
@@ -14,10 +15,20 @@ export function BrandLogo({
   href = "/",
   size = 40,
   withWordmark = false,
+  wordmarkImage = false,
   preload = false,
   className,
 }: BrandLogoProps) {
-  const content = (
+  const content = wordmarkImage ? (
+    <Image
+      src="/icons/family-is-life-text.png"
+      alt="Family is Life"
+      width={2000}
+      height={706}
+      preload={preload}
+      className="h-9 w-auto max-w-[11.5rem] object-contain object-left dark:rounded-md dark:bg-brand-cream dark:px-1.5 dark:py-1"
+    />
+  ) : (
     <>
       <Image
         src="/logo.png"
