@@ -3,9 +3,9 @@
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlinePencil, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
@@ -246,36 +246,38 @@ function TurnDetail({
   const currentCompletions = turn.completions.filter((item) => item.roundNumber === turn.roundNumber);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-sm text-muted-foreground">
-            {intervalLabel(turn)}
-            {turn.weekday != null ? ` · ${WEEKDAY_LABELS[turn.weekday]}` : ""}
-            {turn.nextDate ? ` · next ${turn.nextDate}` : ""}
-            {` · round ${turn.roundNumber}`}
-          </p>
-          {turn.description ? <p className="mt-2 text-sm">{turn.description}</p> : null}
-        </div>
+    <>
+      <CardHeader>
+        <CardTitle>{turn.title}</CardTitle>
         {canEdit ? (
-          <div className="flex gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => setEditing((value) => !value)}>
-              {editing ? "Close editor" : "Edit turn"}
+          <CardAction className="flex gap-1">
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={editing ? "Close editor" : "Edit turn"}
+              onClick={() => setEditing((value) => !value)}
+            >
+              {editing ? <HiOutlineXMark aria-hidden /> : <HiOutlinePencil aria-hidden />}
             </Button>
             <Button
               type="button"
-              size="sm"
-              variant="destructive"
+              size="icon-sm"
+              variant="ghost"
+              className="text-destructive"
+              aria-label="Delete turn"
               disabled={remove.isPending}
               onClick={() => {
                 void remove.mutateAsync().then(() => router.push("/turns"));
               }}
             >
-              Delete
+              <HiOutlineTrash aria-hidden />
             </Button>
-          </div>
+          </CardAction>
         ) : null}
-      </div>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+      {turn.description ? <p className="text-sm">{turn.description}</p> : null}
       {editing ? (
         <TurnForm
           members={members}
@@ -289,9 +291,7 @@ function TurnDetail({
           }}
         />
       ) : null}
-      <div>
-        <h3 className="mb-2 text-sm font-medium">{turn.slots.length > 0 ? "Current assignments" : "Current turn"}</h3>
-        <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2">
           {turn.currentAssignments.map((assignment, index) => {
             const recorded = currentCompletions.find((item) =>
               turn.slots.length === 0 ? item.personId === assignment.personId : item.slotId === assignment.slotId,
@@ -310,15 +310,22 @@ function TurnDetail({
                       </p>
                     ) : null}
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={skip.isPending}
-                    onClick={() => void skip.mutateAsync(assignment.personId)}
-                  >
-                    Skip
-                  </Button>
+                  <div className="flex gap-2">
+                    {index === 0 ? (
+                      <Button type="button" size="sm" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
+                        Next
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={skip.isPending}
+                      onClick={() => void skip.mutateAsync(assignment.personId)}
+                    >
+                      Skip
+                    </Button>
+                  </div>
                 </div>
                 {turn.trackCompletion ? (
                   <form
@@ -360,40 +367,14 @@ function TurnDetail({
               </li>
             );
           })}
-        </ul>
-      </div>
-      <div className="flex gap-2">
-        <Button type="button" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
-          Next
-        </Button>
-      </div>
+      </ul>
       {advance.isError || skip.isError || complete.isError ? (
         <p className="text-sm text-destructive">
           {advance.error?.message || skip.error?.message || complete.error?.message}
         </p>
       ) : null}
-      <div>
-        <h3 className="mb-2 text-sm font-medium">Participants</h3>
-        <p className="text-sm text-muted-foreground">
-          {turn.participants.map((participant) => participant.name).join(" → ")}
-        </p>
-      </div>
-      {turn.events.length > 0 ? (
-        <div>
-          <h3 className="mb-2 text-sm font-medium">History</h3>
-          <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
-            {turn.events.slice(0, 12).map((event) => (
-              <li key={event.id}>
-                {event.kind}
-                {event.personName ? ` · ${event.personName}` : ""}
-                {event.detail ? ` · ${event.detail}` : ""}
-                {` · ${event.actorName}`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
+      </CardContent>
+    </>
   );
 }
 
@@ -496,21 +477,22 @@ export function TurnsPanel({ turnSlug }: { turnSlug?: string }) {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader>
-            <CardTitle>{selectedTurn?.title ?? "Turn"}</CardTitle>
-            <CardDescription>
-              {turnSlug ? "See who is up, then click Next or Skip." : "Select a turn to view details."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {!turnSlug ? (
-              <p className="text-sm text-muted-foreground">Select a turn, or add a new one.</p>
-            ) : selectedTurn ? (
-              <TurnDetail familyId={familyId} turn={selectedTurn} members={members.data ?? []} canEdit={canEdit} />
-            ) : (
+          {!turnSlug ? (
+            <>
+              <CardHeader>
+                <CardTitle>Turn</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">Select a turn, or add a new one.</p>
+              </CardContent>
+            </>
+          ) : selectedTurn ? (
+            <TurnDetail familyId={familyId} turn={selectedTurn} members={members.data ?? []} canEdit={canEdit} />
+          ) : (
+            <CardContent>
               <p className="text-sm text-muted-foreground">Loading turn…</p>
-            )}
-          </CardContent>
+            </CardContent>
+          )}
         </Card>
       </div>
     </div>
