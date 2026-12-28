@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { TurnKind } from "@/server/turns/constants";
-import type { Turn, TurnCompletionInput, TurnInput, TurnPatch } from "@/server/turns/types";
+import type { Turn, TurnComment, TurnCompletionInput, TurnInput, TurnPatch, TurnTaskCheckInput } from "@/server/turns/types";
 
 function invalidateTurns(queryClient: ReturnType<typeof useQueryClient>, familyId: string) {
   void queryClient.invalidateQueries({ queryKey: ["families", familyId, "turns"] });
@@ -112,5 +112,54 @@ export function useCompleteTurn(familyId: string, turnSlug: string) {
         body: JSON.stringify(input),
       }),
     onSuccess: () => invalidateTurns(queryClient, familyId),
+  });
+}
+
+export function useCheckTurnTask(familyId: string, turnSlug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TurnTaskCheckInput) =>
+      api<{ turn: Turn }>(`/api/v1/families/${familyId}/turns/${turnSlug}/tasks`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateTurns(queryClient, familyId),
+  });
+}
+
+export function useAddTurnComment(familyId: string, turnSlug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { body: string; notifyEmail?: boolean }) =>
+      api<{ comment: TurnComment }>(`/api/v1/families/${familyId}/turns/${turnSlug}/comments`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateTurns(queryClient, familyId),
+  });
+}
+
+export function useResponsibilityReminders() {
+  return useQuery({
+    queryKey: ["responsibilities", "reminders"],
+    queryFn: async () => {
+      const body = await api<{ responsibilities: Turn[] }>("/api/v1/responsibilities/reminders");
+      return body.responsibilities;
+    },
+    refetchInterval: 30000,
+  });
+}
+
+export function useDismissResponsibilityReminder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { familyId: string; turnSlug: string }) =>
+      api<{ turn: Turn }>(`/api/v1/families/${input.familyId}/turns/${input.turnSlug}/reminder/dismiss`, {
+        method: "POST",
+      }),
+    onSuccess: (_data, input) => {
+      invalidateTurns(queryClient, input.familyId);
+      void queryClient.invalidateQueries({ queryKey: ["responsibilities", "reminders"] });
+    },
   });
 }

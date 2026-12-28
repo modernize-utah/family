@@ -20,4 +20,12 @@ export const FAMILY_TABLES = [
   "assignments",
   "assignment_comments",
   "assignment_status_events",
+  "turns",
+  "turn_participants",
+  "turn_slots",
+  "turn_completions",
+  "turn_events",
+  "turn_tasks",
+  "turn_task_checks",
+  "turn_comments",
 ] as const;

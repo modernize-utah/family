@@ -18,16 +18,16 @@ export async function sendAssignmentCommentEmail(input: {
 }): Promise<void> {
   const subject = `${input.authorName} commented on "${input.assignmentTitle}"`;
   const text = [
-    `${input.authorName} commented on the assignment "${input.assignmentTitle}".`,
+    `${input.authorName} commented on the responsibility "${input.assignmentTitle}".`,
     "",
     input.comment,
     "",
-    `Open the assignment: ${input.assignmentUrl}`,
+    `Open the responsibility: ${input.assignmentUrl}`,
   ].join("\n");
   const html = `
-    <p>${escapeHtml(input.authorName)} commented on the assignment <strong>${escapeHtml(input.assignmentTitle)}</strong>.</p>
+    <p>${escapeHtml(input.authorName)} commented on the responsibility <strong>${escapeHtml(input.assignmentTitle)}</strong>.</p>
     <p>${escapeHtml(input.comment)}</p>
-    <p><a href="${escapeHtml(input.assignmentUrl)}">Open the assignment</a></p>
+    <p><a href="${escapeHtml(input.assignmentUrl)}">Open the responsibility</a></p>
   `;
   await sendEmail({ to: input.to, subject, html, text });
 }

@@ -1,19 +1,45 @@
 import type { Actor } from "@/server/auth/actor";
 import {
+  addTurnCommentForUser,
   addTurnEvent,
   createTurnForUser,
   currentTurnPerson,
   deleteTurnForUser,
+  getTurnByIdForUser,
   getTurnForUser,
+  listDueReminderTurns,
+  listReminderJobTurns,
   listTurnsForUser,
+  markTurnReminderJobProgress,
+  personContact,
   updateTurnForUser,
   upsertTurnCompletion,
+  upsertTurnTaskCheck,
 } from "@/server/db/turn-records";
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
+import { sendAssignmentCommentEmail } from "@/server/email/assignment-comment-email";
+import { sendAssignmentReminderEmail } from "@/server/email/assignment-reminder-email";
+import { emailConfigured } from "@/server/email/send-email";
 import { canManageFamilyMembers } from "@/server/family/constants";
-import { isTurnInterval, isTurnKind, isWeekday, type TurnInterval, type TurnKind } from "@/server/turns/constants";
+import { isIanaTimeZone } from "@/lib/assignment-schedule";
+import {
+  isResponsibilityPriority,
+  isTurnInterval,
+  isTurnKind,
+  isWeekday,
+  type ResponsibilityPriority,
+  type TurnInterval,
+  type TurnKind,
+} from "@/server/turns/constants";
 import { advanceQueue, gotoQueue, resetQueue, sameIdList, skipQueue, uniqueHolderIds } from "@/server/turns/rotation";
-import type { Turn, TurnCompletionInput, TurnInput, TurnPatch } from "@/server/turns/types";
+import type {
+  Turn,
+  TurnComment,
+  TurnCompletionInput,
+  TurnInput,
+  TurnPatch,
+  TurnTaskCheckInput,
+} from "@/server/turns/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
 export type TurnService = ReturnType<typeof createTurnService>;
@@ -23,6 +49,14 @@ function requireUser(actor: Actor): string {
     throw new ForbiddenError("A signed-in user is required");
   }
   return actor.userId;
+}
+
+function appUrl(): string {
+  return process.env.AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+}
+
+function responsibilityUrl(turn: Turn): string {
+  return `${appUrl()}/responsibilities/${turn.slug}`;
 }
 
 async function resolveFamily(userId: string, familyIdOrSlug: string) {
@@ -52,6 +86,13 @@ async function requireEditor(userId: string, familyId: string) {
     throw new ForbiddenError("Only a family editor can change turns");
   }
   return result;
+}
+
+function canEditItem(turn: Turn, personId: string, membership: { kinship: string; accessRole: string; person?: { username?: string | null } | null }) {
+  if (turn.kind === "responsibility") {
+    return canManageFamilyMembers(membership) || turn.createdByPersonId === personId;
+  }
+  return canManageFamilyMembers(membership);
 }
 
 function normalizeTitle(value: string | undefined): string {
@@ -113,6 +154,47 @@ function parseDateOnly(value: string | null | undefined): Date | null {
   return date;
 }
 
+function parseDeadline(value: string | null | undefined): Date | null {
+  if (value == null || value === "") {
+    return null;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new ValidationError("Deadline must be a valid date and time");
+  }
+  return date;
+}
+
+function normalizeTimeZone(value: string | undefined): string {
+  const timeZone = (value ?? "UTC").trim() || "UTC";
+  if (!isIanaTimeZone(timeZone)) {
+    throw new ValidationError("Time zone must be a valid IANA name");
+  }
+  return timeZone;
+}
+
+function normalizePriority(value: string | undefined): ResponsibilityPriority {
+  const priority = (value ?? "Normal").trim() || "Normal";
+  if (!isResponsibilityPriority(priority)) {
+    throw new ValidationError("Priority must be Urgent, High, Normal, Can Wait, or Low");
+  }
+  return priority;
+}
+
+function normalizeTags(tags: string[] | undefined): string[] {
+  return [...new Set((tags ?? []).map((tag) => tag.trim()).filter(Boolean))].slice(0, 20);
+}
+
+function normalizeReminder(value: number | null | undefined): number | null {
+  if (value == null) {
+    return null;
+  }
+  if (!Number.isInteger(value) || value < 1 || value > 60 * 24 * 30) {
+    throw new ValidationError("Reminder must be between 1 minute and 30 days before the deadline");
+  }
+  return value;
+}
+
 function normalizeParticipants(personIds: string[] | undefined, memberIds: Set<string>): string[] {
   const unique = [...new Set((personIds ?? []).map((id) => id.trim()).filter(Boolean))];
   if (unique.length === 0) {
@@ -135,9 +217,20 @@ function normalizeSlots(slotNames: string[] | undefined): string[] {
   return names;
 }
 
-function normalizeKind(value: string | undefined, slotNames: string[]): TurnKind {
+function normalizeTasks(taskTitles: string[] | undefined): string[] {
+  const titles = (taskTitles ?? []).map((title) => title.trim()).filter(Boolean);
+  if (titles.length > 40) {
+    throw new ValidationError("A responsibility can have at most 40 tasks");
+  }
+  if (titles.some((title) => title.length > 160)) {
+    throw new ValidationError("Task titles must be 160 characters or fewer");
+  }
+  return titles;
+}
+
+function normalizeKind(value: string | undefined, slotNames: string[], taskTitles: string[]): TurnKind {
   if (value == null || value === "") {
-    return slotNames.length > 0 ? "responsibility" : "turn";
+    return slotNames.length > 0 || taskTitles.length > 0 ? "responsibility" : "turn";
   }
   if (!isTurnKind(value)) {
     throw new ValidationError("Kind must be turn or responsibility");
@@ -166,6 +259,60 @@ async function loadTurn(userId: string, familyId: string, slugOrId: string): Pro
   return turn;
 }
 
+function currentHolderIdsFor(turn: Turn): string[] {
+  return [...new Set(turn.currentAssignments.map((assignment) => assignment.personId))];
+}
+
+async function maybeEmailReminder(
+  turn: Turn,
+  contact: { name: string; email: string | null } | null,
+): Promise<void> {
+  if (!turn.reminderActive) {
+    return;
+  }
+  if (turn.reminderEmailedAt || !emailConfigured() || !contact?.email) {
+    if (!turn.reminderFiredAt) {
+      await markTurnReminderJobProgress(turn.id, { reminderFiredAt: new Date() });
+    }
+    return;
+  }
+  try {
+    await sendAssignmentReminderEmail({
+      to: contact.email,
+      assigneeName: contact.name,
+      assignmentTitle: turn.title,
+      deadlineLabel: turn.deadline ? new Date(turn.deadline).toLocaleString() : "",
+      assignmentUrl: responsibilityUrl(turn),
+    });
+    await markTurnReminderJobProgress(turn.id, {
+      reminderFiredAt: new Date(),
+      reminderEmailedAt: new Date(),
+    });
+  } catch {
+    await markTurnReminderJobProgress(turn.id, { reminderFiredAt: new Date() });
+  }
+}
+
+async function fireDueReminders(actor?: Actor): Promise<number> {
+  if (actor?.userId) {
+    const due = await listDueReminderTurns(actor.userId);
+    for (const turn of due) {
+      const holder = turn.currentAssignments[0];
+      const contact = holder ? await personContact(actor.userId, holder.personId) : null;
+      await maybeEmailReminder(turn, contact);
+    }
+    return due.length;
+  }
+  const due = await listReminderJobTurns();
+  for (const turn of due) {
+    await maybeEmailReminder(turn, {
+      name: turn.assigneeName,
+      email: turn.assigneeEmail,
+    });
+  }
+  return due.length;
+}
+
 export function createTurnService() {
   return {
     async list(actor: Actor, familyIdOrSlug: string, kind?: string): Promise<Turn[]> {
@@ -175,6 +322,9 @@ export function createTurnService() {
       if (kind != null && kind !== "" && !isTurnKind(kind)) {
         throw new ValidationError("Kind must be turn or responsibility");
       }
+      if (kind === "responsibility") {
+        await fireDueReminders(actor);
+      }
       return listTurnsForUser(userId, family.id, kind && isTurnKind(kind) ? kind : undefined);
     },
 
@@ -182,19 +332,40 @@ export function createTurnService() {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyIdOrSlug);
       await requireMemberPerson(userId, family.id);
+      await fireDueReminders(actor);
       return loadTurn(userId, family.id, slugOrId);
+    },
+
+    async getById(actor: Actor, slugOrId: string): Promise<Turn> {
+      const userId = requireUser(actor);
+      await fireDueReminders(actor);
+      const turn = await getTurnByIdForUser(userId, slugOrId);
+      if (!turn) {
+        throw new NotFoundError("Responsibility not found");
+      }
+      await requireMemberPerson(userId, turn.familyId);
+      return turn;
     },
 
     async create(actor: Actor, familyIdOrSlug: string, input: TurnInput): Promise<Turn> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyIdOrSlug);
-      const { person, members } = await requireEditor(userId, family.id);
+      const member = await requireMemberPerson(userId, family.id);
       const interval = normalizeInterval(input.interval);
-      const memberIds = new Set(members.map((member) => member.personId));
-      const slotNames = normalizeSlots(input.slotNames);
-      const kind = normalizeKind(input.kind, slotNames);
-      if (kind === "turn" && slotNames.length > 0) {
+      const memberIds = new Set(member.members.map((item) => item.personId));
+      const taskTitles = normalizeTasks(input.taskTitles ?? input.slotNames);
+      const slotNames = input.kind === "responsibility" ? [] : normalizeSlots(input.slotNames);
+      const kind = normalizeKind(input.kind, slotNames, taskTitles);
+      if (kind === "turn") {
+        await requireEditor(userId, family.id);
+      }
+      if (kind === "turn" && (slotNames.length > 0 || taskTitles.length > 0)) {
         throw new ValidationError("Turns do not use slots");
+      }
+      const deadline = kind === "responsibility" ? parseDeadline(input.deadline) : null;
+      const reminderBeforeMinutes = kind === "responsibility" ? normalizeReminder(input.reminderBeforeMinutes) : null;
+      if (reminderBeforeMinutes != null && !deadline) {
+        throw new ValidationError("A reminder needs a deadline");
       }
       const rotate = normalizeRotate(kind, input.rotate);
       return createTurnForUser(userId, family.id, {
@@ -207,24 +378,45 @@ export function createTurnService() {
         trackCompletion: kind === "responsibility" ? input.trackCompletion !== false : Boolean(input.trackCompletion),
         kind,
         rotate,
-        createdByPersonId: person.id,
+        deadline,
+        timeZone: normalizeTimeZone(input.timeZone),
+        priority: kind === "responsibility" ? normalizePriority(input.priority) : "Normal",
+        tags: kind === "responsibility" ? normalizeTags(input.tags) : [],
+        reminderBeforeMinutes,
+        createdByPersonId: member.person.id,
         participantPersonIds: normalizeParticipants(input.participantPersonIds, memberIds),
-        slotNames,
+        slotNames: kind === "responsibility" ? [] : slotNames,
+        taskTitles: kind === "responsibility" ? taskTitles : [],
       });
     },
 
     async update(actor: Actor, familyIdOrSlug: string, slugOrId: string, input: TurnPatch): Promise<Turn> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyIdOrSlug);
-      const { person, members } = await requireEditor(userId, family.id);
+      const member = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
+      if (!canEditItem(turn, member.person.id, member.membership)) {
+        throw new ForbiddenError(
+          turn.kind === "responsibility"
+            ? "Only the creator or a family editor can change this responsibility"
+            : "Only a family editor can change turns",
+        );
+      }
       const interval = input.interval !== undefined ? normalizeInterval(input.interval) : turn.interval;
-      const memberIds = new Set(members.map((member) => member.personId));
+      const memberIds = new Set(member.members.map((item) => item.personId));
       const nextParticipants =
         input.participantPersonIds !== undefined
           ? normalizeParticipants(input.participantPersonIds, memberIds)
           : turn.participants.map((participant) => participant.personId);
-      const nextSlots = input.slotNames !== undefined ? normalizeSlots(input.slotNames) : turn.slots.map((slot) => slot.name);
+      const nextSlots = input.slotNames !== undefined && turn.kind === "turn" ? normalizeSlots(input.slotNames) : turn.slots.map((slot) => slot.name);
+      const nextTasks =
+        turn.kind === "responsibility"
+          ? input.taskTitles !== undefined
+            ? normalizeTasks(input.taskTitles)
+            : input.slotNames !== undefined
+              ? normalizeTasks(input.slotNames)
+              : turn.tasks.map((task) => task.title)
+          : [];
       if (turn.kind === "turn" && nextSlots.length > 0) {
         throw new ValidationError("Turns do not use slots");
       }
@@ -237,7 +429,19 @@ export function createTurnService() {
         nextSlots,
         turn.slots.map((slot) => slot.name),
       );
-      const resetRound = participantsChanged || slotsChanged;
+      const tasksChanged = !sameIdList(
+        nextTasks,
+        turn.tasks.map((task) => task.title),
+      );
+      const resetRound = participantsChanged || slotsChanged || tasksChanged;
+      const deadline = input.deadline !== undefined ? parseDeadline(input.deadline) : parseDeadline(turn.deadline);
+      const reminderBeforeMinutes =
+        input.reminderBeforeMinutes !== undefined
+          ? normalizeReminder(input.reminderBeforeMinutes)
+          : turn.reminderBeforeMinutes;
+      if (reminderBeforeMinutes != null && !deadline) {
+        throw new ValidationError("A reminder needs a deadline");
+      }
       const updated = await updateTurnForUser(
         userId,
         family.id,
@@ -254,12 +458,21 @@ export function createTurnService() {
           nextDate: input.nextDate !== undefined ? parseDateOnly(input.nextDate) : parseDateOnly(turn.nextDate),
           trackCompletion: input.trackCompletion !== undefined ? Boolean(input.trackCompletion) : turn.trackCompletion,
           rotate: nextRotate,
+          deadline: turn.kind === "responsibility" ? deadline : null,
+          timeZone: input.timeZone !== undefined ? normalizeTimeZone(input.timeZone) : turn.timeZone,
+          priority: input.priority !== undefined ? normalizePriority(input.priority) : turn.priority,
+          tags: input.tags !== undefined ? normalizeTags(input.tags) : turn.tags,
+          reminderBeforeMinutes: turn.kind === "responsibility" ? reminderBeforeMinutes : null,
+          reminderFiredAt: null,
+          reminderDismissedAt: null,
+          reminderEmailedAt: null,
           queuePersonIds: resetRound ? resetQueue(nextParticipants) : turn.queuePersonIds,
           roundNumber: resetRound ? turn.roundNumber + 1 : turn.roundNumber,
         },
         {
           participantPersonIds: participantsChanged ? nextParticipants : undefined,
           slotNames: slotsChanged ? nextSlots : undefined,
+          taskTitles: tasksChanged ? nextTasks : undefined,
         },
       );
       if (!updated) {
@@ -269,9 +482,9 @@ export function createTurnService() {
         await addTurnEvent(userId, family.id, {
           turnId: turn.id,
           kind: "reset",
-          actorPersonId: person.id,
+          actorPersonId: member.person.id,
           roundNumber: updated.roundNumber,
-          detail: "Participants or slots changed",
+          detail: "Participants or tasks changed",
         });
         return loadTurn(userId, family.id, updated.id);
       }
@@ -281,8 +494,15 @@ export function createTurnService() {
     async remove(actor: Actor, familyIdOrSlug: string, slugOrId: string): Promise<void> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyIdOrSlug);
-      await requireEditor(userId, family.id);
+      const member = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
+      if (!canEditItem(turn, member.person.id, member.membership)) {
+        throw new ForbiddenError(
+          turn.kind === "responsibility"
+            ? "Only the creator or a family editor can change this responsibility"
+            : "Only a family editor can change turns",
+        );
+      }
       const deleted = await deleteTurnForUser(userId, family.id, turn.id);
       if (!deleted) {
         throw new NotFoundError("Turn not found");
@@ -297,6 +517,9 @@ export function createTurnService() {
       if (!turn.rotate) {
         const updated = await updateTurnForUser(userId, family.id, turn.id, {
           roundNumber: turn.roundNumber + 1,
+          reminderFiredAt: null,
+          reminderDismissedAt: null,
+          reminderEmailedAt: null,
         });
         if (!updated) {
           throw new NotFoundError("Turn not found");
@@ -315,6 +538,9 @@ export function createTurnService() {
       const updated = await updateTurnForUser(userId, family.id, turn.id, {
         queuePersonIds: advanced.queuePersonIds,
         roundNumber: advanced.roundReset ? turn.roundNumber + 1 : turn.roundNumber,
+        reminderFiredAt: null,
+        reminderDismissedAt: null,
+        reminderEmailedAt: null,
       });
       if (!updated) {
         throw new NotFoundError("Turn not found");
@@ -455,5 +681,132 @@ export function createTurnService() {
       });
       return loadTurn(userId, family.id, turn.id);
     },
+
+    async checkTask(
+      actor: Actor,
+      familyIdOrSlug: string,
+      slugOrId: string,
+      input: TurnTaskCheckInput,
+    ): Promise<Turn> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const { person, membership } = await requireMemberPerson(userId, family.id);
+      const turn = await loadTurn(userId, family.id, slugOrId);
+      if (turn.kind !== "responsibility") {
+        throw new ValidationError("Tasks belong to responsibilities");
+      }
+      const task = turn.tasks.find((item) => item.id === input.taskId);
+      if (!task) {
+        throw new ValidationError("Task not found");
+      }
+      const holders = currentHolderIdsFor(turn);
+      if (!holders.includes(input.personId)) {
+        throw new ValidationError("Only the person accomplishing this responsibility can check its tasks");
+      }
+      const editor = canManageFamilyMembers(membership);
+      if (person.id !== input.personId && !editor) {
+        throw new ForbiddenError("Only the person accomplishing this responsibility can check its tasks");
+      }
+      await upsertTurnTaskCheck(userId, family.id, {
+        turnId: turn.id,
+        taskId: task.id,
+        roundNumber: turn.roundNumber,
+        personId: input.personId,
+        done: Boolean(input.done),
+        checkedByPersonId: person.id,
+      });
+      await addTurnEvent(userId, family.id, {
+        turnId: turn.id,
+        kind: "completion",
+        actorPersonId: person.id,
+        personId: input.personId,
+        roundNumber: turn.roundNumber,
+        detail: input.done ? `Checked ${task.title}` : `Unchecked ${task.title}`,
+      });
+      return loadTurn(userId, family.id, turn.id);
+    },
+
+    async addComment(
+      actor: Actor,
+      familyIdOrSlug: string,
+      slugOrId: string,
+      input: { body: string; notifyEmail?: boolean },
+    ): Promise<TurnComment> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const { person } = await requireMemberPerson(userId, family.id);
+      const turn = await loadTurn(userId, family.id, slugOrId);
+      if (turn.kind !== "responsibility") {
+        throw new ValidationError("Comments belong to responsibilities");
+      }
+      const body = input.body.trim();
+      if (!body) {
+        throw new ValidationError("Comment is required");
+      }
+      if (body.length > 4000) {
+        throw new ValidationError("Comment must be 4000 characters or fewer");
+      }
+      const comment = await addTurnCommentForUser(
+        userId,
+        family.id,
+        turn.id,
+        person.id,
+        body,
+        Boolean(input.notifyEmail),
+      );
+      if (!comment) {
+        throw new NotFoundError("Responsibility not found");
+      }
+      if (input.notifyEmail) {
+        const recipients = [
+          turn.createdByPersonId,
+          ...turn.currentAssignments.map((assignment) => assignment.personId),
+        ].filter((personId, index, list) => personId !== person.id && list.indexOf(personId) === index);
+        for (const recipientId of recipients) {
+          const recipient = await personContact(userId, recipientId);
+          if (recipient?.email) {
+            try {
+              await sendAssignmentCommentEmail({
+                to: recipient.email,
+                recipientName: recipient.name,
+                authorName: comment.authorName,
+                assignmentTitle: turn.title,
+                comment: body,
+                assignmentUrl: responsibilityUrl(turn),
+              });
+            } catch {
+              // Comment is stored even if the optional email cannot be sent.
+            }
+          }
+        }
+      }
+      return comment;
+    },
+
+    async listReminders(actor: Actor): Promise<Turn[]> {
+      requireUser(actor);
+      await fireDueReminders(actor);
+      return listDueReminderTurns(requireUser(actor));
+    },
+
+    async dismissReminder(actor: Actor, familyIdOrSlug: string, slugOrId: string): Promise<Turn> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const { person } = await requireMemberPerson(userId, family.id);
+      const turn = await loadTurn(userId, family.id, slugOrId);
+      if (!currentHolderIdsFor(turn).includes(person.id) && turn.createdByPersonId !== person.id) {
+        throw new ForbiddenError("Only the person responsible can dismiss this reminder");
+      }
+      const updated = await updateTurnForUser(userId, family.id, turn.id, {
+        reminderDismissedAt: new Date(),
+        reminderFiredAt: turn.reminderFiredAt ? new Date(turn.reminderFiredAt) : new Date(),
+      });
+      if (!updated) {
+        throw new NotFoundError("Responsibility not found");
+      }
+      return updated;
+    },
+
+    fireDueReminders,
   };
 }

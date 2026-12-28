@@ -225,9 +225,9 @@ describe("family API", () => {
   });
 });
 
-describe("assignment API", () => {
-  function assignmentApp() {
-    return createApi({
+describe("responsibility reminder API", () => {
+  it("lists due responsibility reminders for a signed-in member", async () => {
+    const app = createApi({
       notes: createNotesService({
         async list() {
           return [];
@@ -237,44 +237,17 @@ describe("assignment API", () => {
         },
       }),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
-      assignments: {
-        async list() {
+      turns: {
+        async listReminders() {
           return [];
-        },
-        async getById() {
-          return { id: "asgn_1", title: "Take out the trash" };
-        },
-        async create() {
-          const { ValidationError } = await import("@/server/tenancy/errors");
-          throw new ValidationError("Title is required and must be 160 characters or fewer");
         },
       } as never,
     });
-  }
-
-  it("lists assignments for a signed-in member", async () => {
-    const response = await assignmentApp().request("http://localhost/api/v1/families/family_1/assignments", {
+    const response = await app.request("http://localhost/api/v1/responsibilities/reminders", {
       headers: { origin: "http://localhost" },
     });
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ assignments: [] });
-  });
-
-  it("loads an assignment by id for a signed-in member", async () => {
-    const response = await assignmentApp().request("http://localhost/api/v1/assignments/asgn_1", {
-      headers: { origin: "http://localhost" },
-    });
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ assignment: { id: "asgn_1", title: "Take out the trash" } });
-  });
-
-  it("returns 400 when assignment create fails validation", async () => {
-    const response = await assignmentApp().request("http://localhost/api/v1/families/family_1/assignments", {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: "http://localhost" },
-      body: JSON.stringify({ title: "", assignedToPersonId: "person_ada" }),
-    });
-    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ responsibilities: [] });
   });
 });
 

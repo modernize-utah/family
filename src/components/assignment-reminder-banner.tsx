@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { useAssignmentReminders, useDismissAssignmentReminder } from "@/hooks/use-assignments";
+import { useDismissResponsibilityReminder, useResponsibilityReminders } from "@/hooks/use-turns";
 
 export function AssignmentReminderBanner() {
-  const reminders = useAssignmentReminders();
-  const dismiss = useDismissAssignmentReminder();
+  const reminders = useResponsibilityReminders();
+  const dismiss = useDismissResponsibilityReminder();
   const items = reminders.data ?? [];
   if (items.length === 0) {
     return null;
@@ -15,15 +15,15 @@ export function AssignmentReminderBanner() {
   return (
     <div className="border-b border-border bg-muted px-4 py-2">
       <div className="flex flex-col gap-2">
-        {items.map((assignment) => (
-          <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        {items.map((responsibility) => (
+          <div key={responsibility.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <p>
               Reminder:{" "}
               <Link
                 className="font-medium underline-offset-2 hover:underline"
-                href={`/assignments/${assignment.id}`}
+                href={`/responsibilities/${responsibility.slug}`}
               >
-                {assignment.title}
+                {responsibility.title}
               </Link>
             </p>
             <Button
@@ -33,8 +33,8 @@ export function AssignmentReminderBanner() {
               disabled={dismiss.isPending}
               onClick={() =>
                 void dismiss.mutateAsync({
-                  familyId: assignment.familySlug || assignment.familyId,
-                  assignmentId: assignment.id,
+                  familyId: responsibility.familySlug || responsibility.familyId,
+                  turnSlug: responsibility.slug,
                 })
               }
             >

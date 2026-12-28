@@ -183,6 +183,9 @@ model Person {
   turnCompletionsChecked TurnCompletion[] @relation("TurnCompletionChecker")
   turnCompletionsRecorded TurnCompletion[] @relation("TurnCompletionRecorder")
   turnEvents TurnEvent[]
+  turnTaskChecks TurnTaskCheck[] @relation("TurnTaskCheckPerson")
+  turnTaskChecksMade TurnTaskCheck[] @relation("TurnTaskCheckChecker")
+  turnComments TurnComment[]
 
   @@map("persons")
 }
@@ -211,6 +214,9 @@ model Family {
   turnSlots       TurnSlot[]
   turnCompletions TurnCompletion[]
   turnEvents      TurnEvent[]
+  turnTasks       TurnTask[]
+  turnTaskChecks  TurnTaskCheck[]
+  turnComments    TurnComment[]
 
   @@map("families")
 }
@@ -518,6 +524,14 @@ model Turn {
   trackCompletion    Boolean           @default(false) @map("track_completion")
   kind               String            @default("turn")
   rotate             Boolean           @default(true)
+  deadline           DateTime?
+  timeZone           String            @default("UTC") @map("time_zone")
+  priority           String            @default("Normal")
+  tags               String[]          @default([])
+  reminderBeforeMinutes Int?           @map("reminder_before_minutes")
+  reminderFiredAt    DateTime?         @map("reminder_fired_at")
+  reminderDismissedAt DateTime?        @map("reminder_dismissed_at")
+  reminderEmailedAt  DateTime?         @map("reminder_emailed_at")
   createdByPersonId  String            @map("created_by_person_id")
   queuePersonIds     String[]          @default([]) @map("queue_person_ids")
   roundNumber        Int               @default(1) @map("round_number")
@@ -529,10 +543,14 @@ model Turn {
   slots              TurnSlot[]
   completions        TurnCompletion[]
   events             TurnEvent[]
+  tasks              TurnTask[]
+  taskChecks         TurnTaskCheck[]
+  comments           TurnComment[]
 
   @@unique([familyId, slug])
   @@index([familyId])
   @@index([createdByPersonId])
+  @@index([deadline])
   @@map("turns")
 }
 
@@ -613,4 +631,61 @@ model TurnEvent {
   @@index([turnId, createdAt])
   @@index([familyId])
   @@map("turn_events")
+}
+
+model TurnTask {
+  id        String          @id
+  turnId    String          @map("turn_id")
+  familyId  String          @map("family_id")
+  title     String
+  position  Int
+  createdAt DateTime        @default(now()) @map("created_at")
+  turn      Turn            @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family    Family          @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  checks    TurnTaskCheck[]
+
+  @@unique([turnId, position])
+  @@index([familyId])
+  @@map("turn_tasks")
+}
+
+model TurnTaskCheck {
+  id                 String    @id
+  turnId             String    @map("turn_id")
+  familyId           String    @map("family_id")
+  taskId             String    @map("task_id")
+  roundNumber        Int       @map("round_number")
+  personId           String    @map("person_id")
+  done               Boolean   @default(false)
+  checkedAt          DateTime? @map("checked_at")
+  checkedByPersonId  String?   @map("checked_by_person_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  turn               Turn      @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family             Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  task               TurnTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  person             Person    @relation("TurnTaskCheckPerson", fields: [personId], references: [id], onDelete: Cascade)
+  checkedBy          Person?   @relation("TurnTaskCheckChecker", fields: [checkedByPersonId], references: [id], onDelete: SetNull)
+
+  @@unique([taskId, roundNumber, personId])
+  @@index([turnId, roundNumber])
+  @@index([familyId])
+  @@map("turn_task_checks")
+}
+
+model TurnComment {
+  id             String   @id
+  turnId         String   @map("turn_id")
+  familyId       String   @map("family_id")
+  authorPersonId String   @map("author_person_id")
+  body           String
+  notifyEmail    Boolean  @default(false) @map("notify_email")
+  createdAt      DateTime @default(now()) @map("created_at")
+  turn           Turn     @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family         Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  author         Person   @relation(fields: [authorPersonId], references: [id], onDelete: Cascade)
+
+  @@index([turnId, createdAt])
+  @@index([familyId])
+  @@map("turn_comments")
 }

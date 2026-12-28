@@ -58,25 +58,31 @@ const slottedTurn: Turn = {
     { personId: "person_cambry", name: "Cambry Elizabeth Baddley", position: 0 },
     { personId: "person_maiya", name: "Maiya Paige Baddley", position: 1 },
   ],
-  slots: [
-    { id: "slot_toilet", name: "Toilet", position: 0 },
-    { id: "slot_tub", name: "Tub", position: 1 },
-  ],
+  slots: [],
   currentAssignments: [
     {
-      slotId: "slot_toilet",
-      slotName: "Toilet",
+      slotId: null,
+      slotName: null,
       personId: "person_cambry",
       personName: "Cambry Elizabeth Baddley",
     },
-    {
-      slotId: "slot_tub",
-      slotName: "Tub",
-      personId: "person_maiya",
-      personName: "Maiya Paige Baddley",
-    },
   ],
   completions: [],
+  tasks: [
+    { id: "task_toilet", title: "Toilet", position: 0 },
+    { id: "task_tub", title: "Tub", position: 1 },
+  ],
+  taskChecks: [],
+  comments: [],
+  deadline: null,
+  timeZone: "UTC",
+  priority: "Normal",
+  tags: [],
+  reminderBeforeMinutes: null,
+  reminderFiredAt: null,
+  reminderDismissedAt: null,
+  reminderEmailedAt: null,
+  reminderActive: false,
   events: [],
   createdAt: "2026-12-27T00:00:00.000Z",
   updatedAt: "2026-12-27T00:00:00.000Z",
@@ -109,6 +115,9 @@ jest.mock("../hooks/use-turns", () => ({
   useSkipTurn: () => ({ mutateAsync, isPending: false, isError: false }),
   useGotoTurn: () => ({ mutateAsync, isPending: false, isError: false }),
   useCompleteTurn: () => ({ mutateAsync, isPending: false, isError: false }),
+  useCheckTurnTask: () => ({ mutateAsync, isPending: false, isError: false, error: null }),
+  useAddTurnComment: () => ({ mutateAsync, isPending: false, isError: false }),
+  useDismissResponsibilityReminder: () => ({ mutateAsync, isPending: false }),
 }));
 
 describe("turns panel", () => {
@@ -118,15 +127,12 @@ describe("turns panel", () => {
     currentTurn = slottedTurn;
   });
 
-  it("keeps Next with the responsibility header on a slotted responsibility", () => {
+  it("lets the responsible person check off tasks", () => {
     render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
     expect(screen.getByText("Kid's Weekly Bathroom Chores")).toBeInTheDocument();
-    const next = screen.getByRole("button", { name: "Next" });
-    const toilet = screen.getByText("Toilet").closest("li");
-    expect(toilet).not.toBeNull();
-    expect(within(toilet as HTMLElement).queryByRole("button", { name: "Next" })).toBeNull();
-    expect(next).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Go To" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Mark Toilet done for Cambry Elizabeth Baddley")).toBeEnabled();
+    expect(screen.getByLabelText("Mark Tub done for Cambry Elizabeth Baddley")).toBeEnabled();
   });
 
   it("records a non-rotating responsibility without Skip or Go To", () => {
@@ -135,7 +141,9 @@ describe("turns panel", () => {
     expect(screen.getByRole("button", { name: "Next interval" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Go To" })).toBeNull();
-    expect(screen.getByText("Assignments stay the same. Record whether each responsibility was done for this interval.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The same people stay responsible. Record whether the tasks were done for this interval."),
+    ).toBeInTheDocument();
   });
 
   it("keeps Next and Skip with the current person on a simple turn", () => {

@@ -176,7 +176,7 @@ export function isReminderActive(input: {
   if (!input.deadline || input.reminderBeforeMinutes == null || input.reminderDismissedAt) {
     return false;
   }
-  if (input.status === "completed" || input.status === "cancelled") {
+  if (input.status === "completed" || input.status === "cancelled" || input.status === "closed") {
     return false;
   }
   const now = input.now ?? new Date();

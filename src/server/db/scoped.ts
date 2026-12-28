@@ -46,6 +46,9 @@ export type ScopedClient = {
   turnSlot: Delegate;
   turnCompletion: Delegate;
   turnEvent: Delegate;
+  turnTask: Delegate;
+  turnTaskCheck: Delegate;
+  turnComment: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 

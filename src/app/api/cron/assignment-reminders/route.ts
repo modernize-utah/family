@@ -1,4 +1,4 @@
-import { createAssignmentService } from "@/server/assignments/assignment-service";
+import { createTurnService } from "@/server/turns/turn-service";
 import { hasDatabase } from "@/server/db/client";
 
 export async function GET(request: Request) {
@@ -10,6 +10,6 @@ export async function GET(request: Request) {
   if (!hasDatabase()) {
     return Response.json({ error: "database is not configured" }, { status: 503 });
   }
-  const fired = await createAssignmentService().fireDueReminders();
+  const fired = await createTurnService().fireDueReminders();
   return Response.json({ fired });
 }

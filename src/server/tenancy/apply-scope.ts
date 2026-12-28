@@ -43,6 +43,9 @@ const USER_MODELS = new Set([
   "TurnSlot",
   "TurnCompletion",
   "TurnEvent",
+  "TurnTask",
+  "TurnTaskCheck",
+  "TurnComment",
 ]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
@@ -69,9 +72,24 @@ const FAMILY_MODELS = new Set([
   "TurnSlot",
   "TurnCompletion",
   "TurnEvent",
+  "TurnTask",
+  "TurnTaskCheck",
+  "TurnComment",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "FamilyConnectionInvite", "User"]);
-const ASSIGNMENT_JOB_MODELS = new Set(["Assignment", "Person"]);
+const ASSIGNMENT_JOB_MODELS = new Set([
+  "Assignment",
+  "Turn",
+  "TurnParticipant",
+  "TurnSlot",
+  "TurnTask",
+  "TurnTaskCheck",
+  "TurnCompletion",
+  "TurnComment",
+  "TurnEvent",
+  "Family",
+  "Person",
+]);
 
 const PUBLIC_TENANT_SELECT = {
   id: true,
@@ -319,11 +337,23 @@ export function applyScope(
     if (!ASSIGNMENT_JOB_MODELS.has(model)) {
       throw new TenantScopeError("Assignment job cannot access this model");
     }
-    if (model === "Person" && operation !== "findFirst" && operation !== "findMany") {
-      throw new TenantScopeError("Assignment job can only read people");
+    if (
+      (model === "Person" ||
+        model === "Family" ||
+        model === "TurnParticipant" ||
+        model === "TurnSlot" ||
+        model === "TurnTask" ||
+        model === "TurnTaskCheck" ||
+        model === "TurnCompletion" ||
+        model === "TurnComment" ||
+        model === "TurnEvent") &&
+      operation !== "findFirst" &&
+      operation !== "findMany"
+    ) {
+      throw new TenantScopeError("Assignment job can only read related reminder records");
     }
     if (
-      model === "Assignment" &&
+      (model === "Assignment" || model === "Turn") &&
       operation !== "findFirst" &&
       operation !== "findMany" &&
       operation !== "updateMany"

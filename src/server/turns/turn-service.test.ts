@@ -7,8 +7,10 @@ import {
   createTurnForUser,
   currentTurnPerson,
   getTurnForUser,
+  listDueReminderTurns,
   listTurnsForUser,
   updateTurnForUser,
+  upsertTurnTaskCheck,
 } from "@/server/db/turn-records";
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 
@@ -21,12 +23,31 @@ jest.mock("../db/turn-records", () => ({
   listTurnsForUser: jest.fn(),
   updateTurnForUser: jest.fn(),
   upsertTurnCompletion: jest.fn(),
+  upsertTurnTaskCheck: jest.fn(),
+  addTurnCommentForUser: jest.fn(),
+  getTurnByIdForUser: jest.fn(),
+  listDueReminderTurns: jest.fn(),
+  listReminderJobTurns: jest.fn(),
+  markTurnReminderJobProgress: jest.fn(),
+  personContact: jest.fn(),
 }));
 
 jest.mock("../db/family-records", () => ({
   findFamilyForUser: jest.fn(),
   getMembershipForUser: jest.fn(),
   listFamilyMembers: jest.fn(),
+}));
+
+jest.mock("../email/assignment-comment-email", () => ({
+  sendAssignmentCommentEmail: jest.fn(),
+}));
+
+jest.mock("../email/assignment-reminder-email", () => ({
+  sendAssignmentReminderEmail: jest.fn(),
+}));
+
+jest.mock("../email/send-email", () => ({
+  emailConfigured: () => false,
 }));
 
 const actor: Actor = { tenantId: "tenant_1", userId: "user_1", method: "session" };
@@ -84,6 +105,18 @@ const turn = {
   slots: [],
   currentAssignments: [{ slotId: null, slotName: null, personId: "person_ada", personName: "Ada" }],
   completions: [],
+  tasks: [],
+  taskChecks: [],
+  comments: [],
+  deadline: null,
+  timeZone: "UTC",
+  priority: "Normal" as const,
+  tags: [],
+  reminderBeforeMinutes: null,
+  reminderFiredAt: null,
+  reminderDismissedAt: null,
+  reminderEmailedAt: null,
+  reminderActive: false,
   events: [],
   createdAt: "2026-12-27T00:00:00.000Z",
   updatedAt: "2026-12-27T00:00:00.000Z",
@@ -122,6 +155,8 @@ describe("turn service", () => {
     jest.mocked(createTurnForUser).mockResolvedValue(turn);
     jest.mocked(updateTurnForUser).mockResolvedValue(turn);
     jest.mocked(addTurnEvent).mockResolvedValue(undefined);
+    jest.mocked(listDueReminderTurns).mockResolvedValue([]);
+    jest.mocked(upsertTurnTaskCheck).mockResolvedValue(undefined);
   });
 
   it("lets a family member list turns", async () => {
@@ -170,7 +205,7 @@ describe("turn service", () => {
       kind: "responsibility",
       rotate: false,
       participantPersonIds: ["person_ada", "person_ben"],
-      slotNames: ["Wash", "Dry"],
+      taskTitles: ["Wash", "Dry"],
     });
     expect(createTurnForUser).toHaveBeenCalledWith(
       "user_1",
@@ -179,7 +214,8 @@ describe("turn service", () => {
         kind: "responsibility",
         rotate: false,
         trackCompletion: true,
-        slotNames: ["Wash", "Dry"],
+        slotNames: [],
+        taskTitles: ["Wash", "Dry"],
       }),
     );
   });
@@ -247,7 +283,12 @@ describe("turn service", () => {
       kind: "responsibility",
       rotate: false,
     });
-    expect(updateTurnForUser).toHaveBeenCalledWith("user_1", "family_1", "turn_1", { roundNumber: 2 });
+    expect(updateTurnForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      "turn_1",
+      expect.objectContaining({ roundNumber: 2 }),
+    );
   });
 
   it("rejects skip when a responsibility does not rotate", async () => {
@@ -260,18 +301,38 @@ describe("turn service", () => {
     await expect(service.skip(actor, "family_1", "family-prayer", "person_ada")).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it("rejects a person checking their own slotted responsibility", async () => {
+  it("lets the responsible person check off a task", async () => {
     jest.mocked(getTurnForUser).mockResolvedValue({
       ...turn,
+      kind: "responsibility",
       trackCompletion: true,
-      slots: [{ id: "slot_1", name: "Toilet", position: 0 }],
-      currentAssignments: [{ slotId: "slot_1", slotName: "Toilet", personId: "person_ada", personName: "Ada" }],
+      tasks: [{ id: "task_1", title: "Toilet", position: 0 }],
+      currentAssignments: [{ slotId: null, slotName: null, personId: "person_ada", personName: "Ada" }],
     });
     const service = createTurnService();
     await expect(
-      service.complete(actor, "family_1", "family-prayer", {
-        slotId: "slot_1",
+      service.checkTask(actor, "family_1", "family-prayer", {
+        taskId: "task_1",
         personId: "person_ada",
+        done: true,
+      }),
+    ).resolves.toMatchObject({ id: "turn_1" });
+  });
+
+  it("rejects a viewer checking someone else's task", async () => {
+    jest.mocked(getMembershipForUser).mockResolvedValue(membership("viewer"));
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      trackCompletion: true,
+      tasks: [{ id: "task_1", title: "Toilet", position: 0 }],
+      currentAssignments: [{ slotId: null, slotName: null, personId: "person_ben", personName: "Ben" }],
+    });
+    const service = createTurnService();
+    await expect(
+      service.checkTask(actor, "family_1", "family-prayer", {
+        taskId: "task_1",
+        personId: "person_ben",
         done: true,
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);

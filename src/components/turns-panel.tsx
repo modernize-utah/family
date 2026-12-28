@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HiOutlinePencil, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,10 +13,13 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/comp
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  useAddTurnComment,
   useAdvanceTurn,
+  useCheckTurnTask,
   useCompleteTurn,
   useCreateTurn,
   useDeleteTurn,
+  useDismissResponsibilityReminder,
   useGotoTurn,
   useSkipTurn,
   useTurn,
@@ -26,7 +30,7 @@ import { useFamilies, useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { personFullName } from "@/lib/slug";
 import { canManageFamilyMembers } from "@/server/family/constants";
-import { TURN_INTERVALS, WEEKDAY_LABELS, type TurnKind } from "@/server/turns/constants";
+import { RESPONSIBILITY_PRIORITIES, TURN_INTERVALS, WEEKDAY_LABELS, type TurnKind } from "@/server/turns/constants";
 import type { Turn, TurnInput } from "@/server/turns/types";
 import type { FamilyMember } from "@/server/family/types";
 
@@ -58,6 +62,50 @@ function itemPath(turn: Turn) {
   return viewPath(turn.kind === "responsibility" ? "responsibilities" : "turns", turn.slug);
 }
 
+function toLocalInput(value: string | null): string {
+  if (!value) {
+    return "";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function fromLocalInput(value: string): string | null {
+  if (!value) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function formatDeadline(value: string | null): string {
+  if (!value) {
+    return "No deadline";
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "No deadline" : date.toLocaleString();
+}
+
+function reminderLabel(minutes: number | null): string {
+  if (minutes == null) {
+    return "No reminder";
+  }
+  if (minutes % 10080 === 0) {
+    return `${minutes / 10080} week${minutes === 10080 ? "" : "s"} before`;
+  }
+  if (minutes % 1440 === 0) {
+    return `${minutes / 1440} day${minutes === 1440 ? "" : "s"} before`;
+  }
+  if (minutes % 60 === 0) {
+    return `${minutes / 60} hour${minutes === 60 ? "" : "s"} before`;
+  }
+  return `${minutes} minutes before`;
+}
+
 function TurnForm({
   members,
   initial,
@@ -87,7 +135,13 @@ function TurnForm({
   const [participantPersonIds, setParticipantPersonIds] = useState(
     initial?.participants.map((participant) => participant.personId) ?? [],
   );
-  const [slotNames, setSlotNames] = useState(initial?.slots.map((slot) => slot.name).join("\n") ?? "");
+  const [taskTitles, setTaskTitles] = useState(initial?.tasks.map((task) => task.title).join("\n") ?? "");
+  const [deadline, setDeadline] = useState(toLocalInput(initial?.deadline ?? null));
+  const [priority, setPriority] = useState(initial?.priority ?? "Normal");
+  const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
+  const [reminderBeforeMinutes, setReminderBeforeMinutes] = useState(
+    initial?.reminderBeforeMinutes != null ? String(initial.reminderBeforeMinutes) : "",
+  );
 
   function toggleParticipant(personId: string) {
     setParticipantPersonIds((current) =>
@@ -121,12 +175,23 @@ function TurnForm({
       kind: viewKind(view),
       rotate: responsibility ? rotate : true,
       participantPersonIds,
-      slotNames: responsibility
-        ? slotNames
+      slotNames: [],
+      taskTitles: responsibility
+        ? taskTitles
             .split("\n")
             .map((name) => name.trim())
             .filter(Boolean)
         : [],
+      deadline: responsibility ? fromLocalInput(deadline) : null,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      priority: responsibility ? priority : "Normal",
+      tags: responsibility
+        ? tags
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean)
+        : [],
+      reminderBeforeMinutes: responsibility && deadline && reminderBeforeMinutes ? Number(reminderBeforeMinutes) : null,
     });
   }
 
@@ -226,25 +291,99 @@ function TurnForm({
       </fieldset>
       {responsibility ? (
         <div className="flex flex-col gap-1">
-          <Label htmlFor="turn-slots">Chores, one per line</Label>
+          <Label htmlFor="turn-tasks">Tasks, one per line</Label>
           <Textarea
-            id="turn-slots"
-            value={slotNames}
-            onChange={(event) => setSlotNames(event.target.value)}
-            placeholder="Leave blank to record each person's responsibility"
+            id="turn-tasks"
+            value={taskTitles}
+            onChange={(event) => setTaskTitles(event.target.value)}
+            placeholder="Wipe the sink&#10;Take out the trash"
           />
         </div>
       ) : null}
       {responsibility ? (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={rotate} onChange={(event) => setRotate(event.target.checked)} />
-          Rotate assignments each interval
+          Rotate who is responsible each interval
         </label>
       ) : null}
       {responsibility && !rotate ? (
         <p className="text-sm text-muted-foreground">
-          Keep the same assignments and record whether each responsibility was done for this interval.
+          Keep the same people responsible and record whether the tasks were done for this interval.
         </p>
+      ) : null}
+      {responsibility ? (
+        <>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="turn-priority">Priority</Label>
+            <select
+              id="turn-priority"
+              className={selectClass}
+              value={priority}
+              onChange={(event) => setPriority(event.target.value as Turn["priority"])}
+            >
+              {RESPONSIBILITY_PRIORITIES.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="turn-deadline">Deadline (optional)</Label>
+            <div className="flex gap-2">
+              <Input
+                id="turn-deadline"
+                type="datetime-local"
+                value={deadline}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setDeadline(next);
+                  if (!next) {
+                    setReminderBeforeMinutes("");
+                  }
+                }}
+              />
+              {deadline ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setDeadline("");
+                    setReminderBeforeMinutes("");
+                  }}
+                >
+                  Clear
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="turn-tags">Tags</Label>
+            <Input
+              id="turn-tags"
+              value={tags}
+              onChange={(event) => setTags(event.target.value)}
+              placeholder="chores, kitchen"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="turn-reminder">Reminder</Label>
+            <select
+              id="turn-reminder"
+              className={selectClass}
+              value={reminderBeforeMinutes}
+              disabled={!deadline}
+              onChange={(event) => setReminderBeforeMinutes(event.target.value)}
+            >
+              <option value="">None</option>
+              <option value="15">15 minutes before</option>
+              <option value="60">1 hour before</option>
+              <option value="1440">1 day before</option>
+              <option value="10080">1 week before</option>
+            </select>
+            {!deadline ? <p className="text-xs text-muted-foreground">Add a deadline to set a reminder.</p> : null}
+          </div>
+        </>
       ) : null}
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -277,6 +416,12 @@ function recordedCompletion(turn: Turn, assignment: Turn["currentAssignments"][n
     }
     return turn.slots.length === 0 ? item.personId === assignment.personId : item.slotId === assignment.slotId;
   });
+}
+
+function recordedTaskCheck(turn: Turn, taskId: string, personId: string) {
+  return turn.taskChecks.find(
+    (item) => item.taskId === taskId && item.roundNumber === turn.roundNumber && item.personId === personId,
+  );
 }
 
 function CompletionNote({
@@ -409,11 +554,127 @@ function TurnGotoForm({
   );
 }
 
+function ResponsibilityTasks({
+  turn,
+  currentPersonId,
+  canHelp,
+}: {
+  turn: Turn;
+  currentPersonId: string;
+  canHelp: boolean;
+}) {
+  const check = useCheckTurnTask(turn.familyId, turn.slug);
+  if (turn.tasks.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {turn.currentAssignments.map((assignment) => (
+        <div key={assignment.personId} className="rounded-lg border p-3">
+          <p className="text-sm font-medium">{assignment.personName}</p>
+          <p className="text-xs text-muted-foreground">
+            {turn.rotate ? "Responsible this interval" : "Responsible"}
+          </p>
+          <ul className="mt-3 flex flex-col gap-2">
+            {turn.tasks.map((task) => {
+              const recorded = recordedTaskCheck(turn, task.id, assignment.personId);
+              const canCheck = currentPersonId === assignment.personId || canHelp;
+              return (
+                <li key={`${assignment.personId}-${task.id}`} className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={Boolean(recorded?.done)}
+                    disabled={!canCheck || check.isPending}
+                    aria-label={`Mark ${task.title} done for ${assignment.personName}`}
+                    onChange={(event) => {
+                      void check.mutateAsync({
+                        taskId: task.id,
+                        personId: assignment.personId,
+                        done: event.target.checked,
+                      });
+                    }}
+                  />
+                  <div>
+                    <p className="text-sm">{task.title}</p>
+                    {recorded?.done ? (
+                      <p className="text-xs text-muted-foreground">
+                        Checked
+                        {recorded.checkedByName ? ` by ${recorded.checkedByName}` : ""}
+                        {formatCheckedAt(recorded.checkedAt) ? ` · ${formatCheckedAt(recorded.checkedAt)}` : ""}
+                      </p>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      {check.error ? <p className="text-sm text-destructive">{check.error.message}</p> : null}
+    </div>
+  );
+}
+
+function ResponsibilityComments({ familyId, turn }: { familyId: string; turn: Turn }) {
+  const addComment = useAddTurnComment(familyId, turn.slug);
+  const [comment, setComment] = useState("");
+  const [notifyEmail, setNotifyEmail] = useState(false);
+
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-semibold">Comments</h3>
+      <div className="flex flex-col gap-3">
+        {turn.comments.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No comments yet.</p>
+        ) : (
+          turn.comments.map((item) => (
+            <article key={item.id} className="rounded-lg border border-border px-3 py-2">
+              <p className="text-sm">
+                <span className="font-semibold">{item.authorName}</span>{" "}
+                <span className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleString()}</span>
+              </p>
+              <p className="text-sm whitespace-pre-wrap">{item.body}</p>
+            </article>
+          ))
+        )}
+      </div>
+      <form
+        className="mt-3 flex flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void addComment.mutateAsync({ body: comment, notifyEmail }).then(() => {
+            setComment("");
+            setNotifyEmail(false);
+          });
+        }}
+      >
+        <Textarea
+          aria-label="Comment"
+          value={comment}
+          onChange={(event) => setComment(event.target.value)}
+          placeholder="Add a comment"
+        />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={notifyEmail} onChange={(event) => setNotifyEmail(event.target.checked)} />
+          Email the people responsible
+        </label>
+        {addComment.isError ? <p className="text-sm text-destructive">{addComment.error.message}</p> : null}
+        <Button type="submit" disabled={addComment.isPending || !comment.trim()}>
+          Add comment
+        </Button>
+      </form>
+    </div>
+  );
+}
+
 function TurnDetail({
   familyId,
   turn,
   members,
   canEdit,
+  canHelp,
   currentPersonId,
   view,
 }: {
@@ -421,6 +682,7 @@ function TurnDetail({
   turn: Turn;
   members: FamilyMember[];
   canEdit: boolean;
+  canHelp: boolean;
   currentPersonId: string;
   view: TurnsView;
 }) {
@@ -432,13 +694,15 @@ function TurnDetail({
   const skip = useSkipTurn(familyId, turn.slug);
   const goTo = useGotoTurn(familyId, turn.slug);
   const complete = useCompleteTurn(familyId, turn.slug);
+  const dismiss = useDismissResponsibilityReminder();
   const slotted = turn.slots.length > 0;
   const rotating = turn.rotate;
   const holder = turn.currentAssignments[0];
+  const responsibility = view === "responsibilities";
   const actionError =
     advance.error?.message || skip.error?.message || goTo.error?.message || complete.error?.message;
   const nextLabel = rotating ? "Next" : "Next interval";
-  const showHeaderNext = slotted || !rotating;
+  const showHeaderNext = responsibility || slotted || !rotating;
 
   return (
     <>
@@ -451,7 +715,7 @@ function TurnDetail({
               type="button"
               size="icon-sm"
               variant="ghost"
-              aria-label={editing ? "Close editor" : `Edit ${view === "responsibilities" ? "responsibility" : "turn"}`}
+              aria-label={editing ? "Close editor" : `Edit ${responsibility ? "responsibility" : "turn"}`}
               onClick={() => setEditing((value) => !value)}
             >
               {editing ? <HiOutlineXMark aria-hidden /> : <HiOutlinePencil aria-hidden />}
@@ -461,7 +725,7 @@ function TurnDetail({
               size="icon-sm"
               variant="ghost"
               className="text-destructive"
-              aria-label={`Delete ${view === "responsibilities" ? "responsibility" : "turn"}`}
+              aria-label={`Delete ${responsibility ? "responsibility" : "turn"}`}
               disabled={remove.isPending}
               onClick={() => {
                 void remove.mutateAsync().then(() => router.push(viewPath(view)));
@@ -473,13 +737,28 @@ function TurnDetail({
         ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {turn.reminderActive ? (
+          <div className="rounded-lg border border-border bg-muted px-3 py-2 text-sm">
+            <p className="font-medium">Reminder: {turn.title}</p>
+            <p className="text-muted-foreground">Due {formatDeadline(turn.deadline)}</p>
+            <Button
+              type="button"
+              size="sm"
+              className="mt-2"
+              disabled={dismiss.isPending}
+              onClick={() => void dismiss.mutateAsync({ familyId, turnSlug: turn.slug })}
+            >
+              Dismiss alert
+            </Button>
+          </div>
+        ) : null}
         {editing ? (
           <TurnForm
             members={members}
             initial={turn}
             pending={update.isPending}
             error={update.isError ? update.error.message : undefined}
-            submitLabel={view === "responsibilities" ? "Save responsibility" : "Save turn"}
+            submitLabel={responsibility ? "Save responsibility" : "Save turn"}
             view={view}
             onSubmit={async (input) => {
               await update.mutateAsync(input);
@@ -487,6 +766,19 @@ function TurnDetail({
             }}
           />
         ) : null}
+
+        {responsibility ? (
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="outline">{turn.priority}</Badge>
+            {turn.tags.map((tag) => (
+              <Badge key={tag} variant="outline">
+                {tag}
+              </Badge>
+            ))}
+          </div>
+        ) : null}
+        {responsibility ? <p className="text-sm">Deadline: {formatDeadline(turn.deadline)}</p> : null}
+        {responsibility ? <p className="text-sm">Reminder: {reminderLabel(turn.reminderBeforeMinutes)}</p> : null}
 
         {showHeaderNext ? (
           <div className="flex justify-end">
@@ -498,87 +790,113 @@ function TurnDetail({
 
         {!rotating ? (
           <p className="text-sm text-muted-foreground">
-            Assignments stay the same. Record whether each responsibility was done for this interval.
+            The same people stay responsible. Record whether the tasks were done for this interval.
           </p>
         ) : null}
 
-        <ul className="flex flex-col gap-2">
-          {turn.currentAssignments.map((assignment, index) => {
-            const recorded = recordedCompletion(turn, assignment);
-            const canCheck = slotted && currentPersonId !== assignment.personId;
-            const showRowAdvance = rotating && !slotted;
-            return (
-              <li key={`${assignment.slotId ?? "turn"}-${assignment.personId}-${index}`} className="rounded-lg border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    {assignment.slotName ? (
-                      <p className="text-sm font-medium">{assignment.slotName}</p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">{rotating ? "Current" : "Assigned"}</p>
-                    )}
-                    <p className="text-sm font-medium">{assignment.personName}</p>
-                    <CompletionNote recorded={recorded} slotted={slotted} />
-                  </div>
-                  {slotted && turn.trackCompletion ? (
-                    <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(recorded?.done)}
-                        disabled={!canCheck || complete.isPending}
-                        aria-label={`Mark ${assignment.slotName ?? "responsibility"} checked`}
-                        onChange={(event) => {
-                          void complete.mutateAsync({
-                            slotId: assignment.slotId,
-                            personId: assignment.personId,
-                            done: event.target.checked,
-                          });
-                        }}
-                      />
-                    </label>
-                  ) : null}
-                  {showRowAdvance ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={advance.isPending}
-                        onClick={() => void advance.mutateAsync()}
-                      >
-                        Next
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={skip.isPending || !holder}
-                        onClick={() => {
-                          if (holder) {
-                            void skip.mutateAsync(holder.personId);
-                          }
-                        }}
-                      >
-                        Skip
-                      </Button>
+        {responsibility ? (
+          <ResponsibilityTasks turn={turn} currentPersonId={currentPersonId} canHelp={canHelp} />
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {turn.currentAssignments.map((assignment, index) => {
+              const recorded = recordedCompletion(turn, assignment);
+              const canCheck = slotted && currentPersonId !== assignment.personId;
+              const showRowAdvance = rotating && !slotted;
+              return (
+                <li key={`${assignment.slotId ?? "turn"}-${assignment.personId}-${index}`} className="rounded-lg border p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      {assignment.slotName ? (
+                        <p className="text-sm font-medium">{assignment.slotName}</p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">{rotating ? "Current" : "Assigned"}</p>
+                      )}
+                      <p className="text-sm font-medium">{assignment.personName}</p>
+                      <CompletionNote recorded={recorded} slotted={slotted} />
                     </div>
+                    {slotted && turn.trackCompletion ? (
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(recorded?.done)}
+                          disabled={!canCheck || complete.isPending}
+                          aria-label={`Mark ${assignment.slotName ?? "responsibility"} checked`}
+                          onChange={(event) => {
+                            void complete.mutateAsync({
+                              slotId: assignment.slotId,
+                              personId: assignment.personId,
+                              done: event.target.checked,
+                            });
+                          }}
+                        />
+                      </label>
+                    ) : null}
+                    {showRowAdvance ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={advance.isPending}
+                          onClick={() => void advance.mutateAsync()}
+                        >
+                          Next
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={skip.isPending || !holder}
+                          onClick={() => {
+                            if (holder) {
+                              void skip.mutateAsync(holder.personId);
+                            }
+                          }}
+                        >
+                          Skip
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                  {turn.trackCompletion && !slotted ? (
+                    <SimpleCompletionForm
+                      assignment={assignment}
+                      recorded={recorded}
+                      members={members}
+                      pending={complete.isPending}
+                      onSave={(input) => {
+                        void complete.mutateAsync(input);
+                      }}
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {responsibility && turn.tasks.length === 0
+          ? turn.currentAssignments.map((assignment) => {
+              const recorded = recordedCompletion(turn, assignment);
+              return (
+                <div key={assignment.personId} className="rounded-lg border p-3">
+                  <p className="text-sm font-medium">{assignment.personName}</p>
+                  {turn.trackCompletion ? (
+                    <SimpleCompletionForm
+                      assignment={assignment}
+                      recorded={recorded}
+                      members={members}
+                      pending={complete.isPending}
+                      onSave={(input) => {
+                        void complete.mutateAsync(input);
+                      }}
+                    />
                   ) : null}
                 </div>
-                {turn.trackCompletion && !slotted ? (
-                  <SimpleCompletionForm
-                    assignment={assignment}
-                    recorded={recorded}
-                    members={members}
-                    pending={complete.isPending}
-                    onSave={(input) => {
-                      void complete.mutateAsync(input);
-                    }}
-                  />
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+              );
+            })
+          : null}
 
-        {rotating && !slotted ? (
+        {responsibility && rotating ? (
           <TurnGotoForm
             participants={turn.participants}
             holderPersonId={holder?.personId ?? ""}
@@ -588,6 +906,19 @@ function TurnDetail({
             }}
           />
         ) : null}
+
+        {rotating && !slotted && !responsibility ? (
+          <TurnGotoForm
+            participants={turn.participants}
+            holderPersonId={holder?.personId ?? ""}
+            pending={goTo.isPending}
+            onGoto={async (personId) => {
+              await goTo.mutateAsync(personId);
+            }}
+          />
+        ) : null}
+
+        {responsibility ? <ResponsibilityComments familyId={familyId} turn={turn} /> : null}
 
         {actionError ? <p className="text-sm text-destructive">{actionError}</p> : null}
       </CardContent>
@@ -608,11 +939,15 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
   const create = useCreateTurn(familyId);
   const [createOpen, setCreateOpen] = useState(false);
   const currentMember = members.data?.find((member) => member.personId === me.data?.person.id);
-  const canEdit = Boolean(currentMember && canManageFamilyMembers(currentMember));
+  const editor = Boolean(currentMember && canManageFamilyMembers(currentMember));
   const responsibility = view === "responsibilities";
+  const canCreate = responsibility || editor;
 
   const selectedTurn = selected.data;
   const list = useMemo(() => turns.data ?? [], [turns.data]);
+  const canEditSelected = Boolean(
+    selectedTurn && (editor || (responsibility && selectedTurn.createdByPersonId === me.data?.person.id)),
+  );
 
   useEffect(() => {
     if (selectedTurn && selectedTurn.kind !== kind) {
@@ -650,10 +985,10 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
           {responsibility
-            ? `Chores and responsibilities for ${defaultFamily.name}.`
+            ? `Responsibilities for ${defaultFamily.name}.`
             : `Rotations for ${defaultFamily.name}.`}
         </p>
-        {canEdit ? (
+        {canCreate ? (
           <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
             <HiOutlinePlus aria-hidden />
             {responsibility ? "Add responsibility" : "Add turn"}
@@ -674,7 +1009,7 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
             <DialogTitle>{responsibility ? "Add responsibility" : "Add turn"}</DialogTitle>
             <DialogDescription>
               {responsibility
-                ? "Track chores for this interval. Rotate assignments, or keep them fixed and record what was done."
+                ? "Give someone a responsibility, add the tasks to finish, and let them check each task off."
                 : "Build a rotation for prayer, Family Home Evening, or any other family turn."}
             </DialogDescription>
           </DialogHeader>
@@ -699,7 +1034,7 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
             <CardTitle>{responsibility ? "Responsibilities" : "Turns"}</CardTitle>
             <CardDescription>
               {responsibility
-                ? "Select a responsibility to record what was done."
+                ? "Select a responsibility to check off tasks."
                 : "Select a turn to see whose turn it is."}
             </CardDescription>
           </CardHeader>
@@ -720,7 +1055,8 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
                         <ItemTitle>{turn.title}</ItemTitle>
                         <ItemDescription>
                           {intervalLabel(turn)}
-                          {turn.rotate ? (holder ? ` · ${holder}` : "") : " · same assignments"}
+                          {turn.rotate ? (holder ? ` · ${holder}` : "") : holder ? ` · ${holder}` : ""}
+                          {turn.deadline ? ` · ${formatDeadline(turn.deadline)}` : ""}
                         </ItemDescription>
                       </ItemContent>
                     </Link>
@@ -750,7 +1086,8 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
               familyId={familyId}
               turn={selectedTurn}
               members={members.data ?? []}
-              canEdit={canEdit}
+              canEdit={canEditSelected}
+              canHelp={editor}
               currentPersonId={me.data?.person.id ?? ""}
               view={view}
             />

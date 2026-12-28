@@ -8,7 +8,6 @@ import { createProxyService } from "@/server/family/proxy-service";
 import { createNotesService } from "@/server/notes/notes-service";
 import { createProfileService } from "@/server/profile/profile-service";
 import { createFieldsService } from "@/server/privacy/fields-service";
-import { createAssignmentService } from "@/server/assignments/assignment-service";
 import { createTurnService } from "@/server/turns/turn-service";
 import { hasDatabase } from "@/server/db/client";
 import {
@@ -84,10 +83,6 @@ export function getProxyService() {
 
 export function getFieldsService() {
   return createFieldsService();
-}
-
-export function getAssignmentService() {
-  return createAssignmentService();
 }
 
 export function getTurnService() {

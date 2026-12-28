@@ -1,12 +1,15 @@
 import { slugCandidate, slugFromName } from "@/lib/slug";
+import { isReminderActive } from "@/lib/assignment-schedule";
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { asBoolean, asDateOnly, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import { createId, withScope, type ScopedClient } from "@/server/db/scoped";
 import {
+  isResponsibilityPriority,
   isTurnEventKind,
   isTurnInterval,
   isTurnKind,
+  type ResponsibilityPriority,
   type TurnEventKind,
   type TurnInterval,
   type TurnKind,
@@ -14,10 +17,13 @@ import {
 import { currentHolderIds } from "@/server/turns/rotation";
 import type {
   Turn,
+  TurnComment,
   TurnCompletion,
   TurnEvent,
   TurnParticipant,
   TurnSlot,
+  TurnTask,
+  TurnTaskCheck,
 } from "@/server/turns/types";
 
 function asNumberOrNull(value: unknown): number | null {
@@ -26,6 +32,17 @@ function asNumberOrNull(value: unknown): number | null {
 
 function asStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function asDate(value: unknown): Date | null {
+  if (value instanceof Date) {
+    return value;
+  }
+  if (typeof value === "string" && value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  return null;
 }
 
 function personName(row: Record<string, unknown> | null | undefined): string {
@@ -66,6 +83,28 @@ function mapSlot(row: Record<string, unknown>): TurnSlot {
   };
 }
 
+function mapTask(row: Record<string, unknown>): TurnTask {
+  return {
+    id: asString(row.id),
+    title: asString(row.title),
+    position: asNumberOrNull(row.position) ?? 0,
+  };
+}
+
+function responsibilityClosed(tasks: TurnTask[], checks: TurnTaskCheck[], roundNumber: number, holderIds: string[]): boolean {
+  if (tasks.length === 0 || holderIds.length === 0) {
+    return false;
+  }
+  return holderIds.every((personId) =>
+    tasks.every((task) =>
+      checks.some(
+        (check) =>
+          check.taskId === task.id && check.roundNumber === roundNumber && check.personId === personId && check.done,
+      ),
+    ),
+  );
+}
+
 async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: boolean): Promise<Turn> {
   const turnId = asString(row.id);
   const familyId = asString(row.familyId);
@@ -77,10 +116,24 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     where: { turnId },
     orderBy: { position: "asc" },
   });
+  const taskRows = await db.turnTask.findMany({
+    where: { turnId },
+    orderBy: { position: "asc" },
+  });
+  const checkRows = await db.turnTaskCheck.findMany({
+    where: { turnId },
+    orderBy: { createdAt: "desc" },
+  });
   const completionRows = detail
     ? await db.turnCompletion.findMany({
         where: { turnId },
         orderBy: { createdAt: "desc" },
+      })
+    : [];
+  const commentRows = detail
+    ? await db.turnComment.findMany({
+        where: { turnId },
+        orderBy: { createdAt: "asc" },
       })
     : [];
   const eventRows = detail
@@ -99,6 +152,8 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
       asString(item.checkedByPersonId),
       asString(item.recordedByPersonId),
     ]),
+    ...checkRows.flatMap((item) => [asString(item.personId), asString(item.checkedByPersonId)]),
+    ...commentRows.map((item) => asString(item.authorPersonId)),
     ...eventRows.flatMap((item) => [asString(item.actorPersonId), asString(item.personId)]),
   ];
   const names = await loadNames(db, personIds);
@@ -106,6 +161,7 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     mapParticipant(item, names.get(asString(item.personId)) ?? "Family member"),
   );
   const slots = slotRows.map(mapSlot);
+  const tasks = taskRows.map(mapTask);
   const queuePersonIds = asStringArray(row.queuePersonIds);
   const rotate = row.rotate !== false;
   const currentAssignments =
@@ -144,6 +200,29 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
       updatedAt: asIso(item.updatedAt) ?? "",
     };
   });
+  const taskChecks: TurnTaskCheck[] = checkRows.map((item) => {
+    const checkedByPersonId = asStringOrNull(item.checkedByPersonId);
+    return {
+      id: asString(item.id),
+      taskId: asString(item.taskId),
+      roundNumber: asNumberOrNull(item.roundNumber) ?? 1,
+      personId: asString(item.personId),
+      personName: names.get(asString(item.personId)) ?? "Family member",
+      done: asBoolean(item.done),
+      checkedAt: asIso(item.checkedAt),
+      checkedByPersonId,
+      checkedByName: checkedByPersonId ? (names.get(checkedByPersonId) ?? "Family member") : null,
+    };
+  });
+  const comments: TurnComment[] = commentRows.map((item) => ({
+    id: asString(item.id),
+    turnId,
+    authorPersonId: asString(item.authorPersonId),
+    authorName: names.get(asString(item.authorPersonId)) ?? "Family member",
+    body: asString(item.body),
+    notifyEmail: asBoolean(item.notifyEmail),
+    createdAt: asIso(item.createdAt) ?? "",
+  }));
   const events: TurnEvent[] = eventRows.map((item) => {
     const kind = asString(item.kind);
     const personId = asStringOrNull(item.personId);
@@ -161,6 +240,11 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
   });
   const interval = asString(row.interval);
   const kind = asString(row.kind);
+  const priority = asString(row.priority, "Normal");
+  const deadline = asDate(row.deadline);
+  const reminderBeforeMinutes = asNumberOrNull(row.reminderBeforeMinutes);
+  const roundNumber = asNumberOrNull(row.roundNumber) ?? 1;
+  const holderIds = currentAssignments.map((assignment) => assignment.personId);
   return {
     id: turnId,
     familyId,
@@ -175,14 +259,31 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     trackCompletion: asBoolean(row.trackCompletion),
     kind: isTurnKind(kind) ? kind : "turn",
     rotate,
+    deadline: asIso(row.deadline),
+    timeZone: asString(row.timeZone, "UTC"),
+    priority: isResponsibilityPriority(priority) ? priority : "Normal",
+    tags: asStringArray(row.tags),
+    reminderBeforeMinutes,
+    reminderFiredAt: asIso(row.reminderFiredAt),
+    reminderDismissedAt: asIso(row.reminderDismissedAt),
+    reminderEmailedAt: asIso(row.reminderEmailedAt),
+    reminderActive: isReminderActive({
+      deadline,
+      reminderBeforeMinutes,
+      reminderDismissedAt: asIso(row.reminderDismissedAt),
+      status: responsibilityClosed(tasks, taskChecks, roundNumber, holderIds) ? "closed" : "open",
+    }),
     createdByPersonId: asString(row.createdByPersonId),
     createdByName: names.get(asString(row.createdByPersonId)) ?? "Family member",
     queuePersonIds,
-    roundNumber: asNumberOrNull(row.roundNumber) ?? 1,
+    roundNumber,
     participants,
     slots,
     currentAssignments,
     completions,
+    tasks,
+    taskChecks,
+    comments,
     events,
     createdAt: asIso(row.createdAt) ?? "",
     updatedAt: asIso(row.updatedAt) ?? "",
@@ -215,6 +316,14 @@ export async function getTurnForUser(userId: string, familyId: string, slugOrId:
     const row =
       (await db.turn.findFirst({ where: { familyId, slug: slugOrId } })) ??
       (await db.turn.findFirst({ where: { familyId, id: slugOrId } }));
+    return row ? hydrate(db, row, true) : null;
+  });
+}
+
+export async function getTurnByIdForUser(userId: string, slugOrId: string): Promise<Turn | null> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const row =
+      (await db.turn.findFirst({ where: { id: slugOrId } })) ?? (await db.turn.findFirst({ where: { slug: slugOrId } }));
     return row ? hydrate(db, row, true) : null;
   });
 }
@@ -270,6 +379,23 @@ async function replaceSlots(db: ScopedClient, turnId: string, familyId: string, 
   }
 }
 
+async function replaceTasks(db: ScopedClient, turnId: string, familyId: string, taskTitles: string[]): Promise<void> {
+  await db.turnTask.deleteMany({ where: { turnId, familyId } });
+  const now = new Date();
+  for (const [position, title] of taskTitles.entries()) {
+    await db.turnTask.create({
+      data: {
+        id: createId("ttask"),
+        turnId,
+        familyId,
+        title,
+        position,
+        createdAt: now,
+      },
+    });
+  }
+}
+
 export async function createTurnForUser(
   userId: string,
   familyId: string,
@@ -283,9 +409,15 @@ export async function createTurnForUser(
     trackCompletion: boolean;
     kind: TurnKind;
     rotate: boolean;
+    deadline: Date | null;
+    timeZone: string;
+    priority: ResponsibilityPriority;
+    tags: string[];
+    reminderBeforeMinutes: number | null;
     createdByPersonId: string;
     participantPersonIds: string[];
     slotNames: string[];
+    taskTitles: string[];
   },
 ): Promise<Turn> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
@@ -306,6 +438,11 @@ export async function createTurnForUser(
         trackCompletion: input.trackCompletion,
         kind: input.kind,
         rotate: input.rotate,
+        deadline: input.deadline,
+        timeZone: input.timeZone,
+        priority: input.priority,
+        tags: input.tags,
+        reminderBeforeMinutes: input.reminderBeforeMinutes,
         createdByPersonId: input.createdByPersonId,
         queuePersonIds: input.participantPersonIds,
         roundNumber: 1,
@@ -315,6 +452,7 @@ export async function createTurnForUser(
     });
     await replaceParticipants(db, id, familyId, input.participantPersonIds);
     await replaceSlots(db, id, familyId, input.slotNames);
+    await replaceTasks(db, id, familyId, input.taskTitles);
     const row = await db.turn.findFirst({ where: { id } });
     if (!row) {
       throw new Error("Turn could not be created");
@@ -328,7 +466,7 @@ export async function updateTurnForUser(
   familyId: string,
   turnId: string,
   data: Record<string, unknown>,
-  lists?: { participantPersonIds?: string[]; slotNames?: string[] },
+  lists?: { participantPersonIds?: string[]; slotNames?: string[]; taskTitles?: string[] },
 ): Promise<Turn | null> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
     await db.turn.updateMany({
@@ -340,6 +478,9 @@ export async function updateTurnForUser(
     }
     if (lists?.slotNames) {
       await replaceSlots(db, turnId, familyId, lists.slotNames);
+    }
+    if (lists?.taskTitles) {
+      await replaceTasks(db, turnId, familyId, lists.taskTitles);
     }
     const row = await db.turn.findFirst({ where: { id: turnId, familyId } });
     return row ? hydrate(db, row, true) : null;
@@ -443,5 +584,172 @@ export async function upsertTurnCompletion(
         updatedAt: now,
       },
     });
+  });
+}
+
+export async function upsertTurnTaskCheck(
+  userId: string,
+  familyId: string,
+  input: {
+    turnId: string;
+    taskId: string;
+    roundNumber: number;
+    personId: string;
+    done: boolean;
+    checkedByPersonId: string | null;
+  },
+): Promise<void> {
+  await withScope({ type: "family", familyId, userId }, async (db) => {
+    const existing = await db.turnTaskCheck.findFirst({
+      where: {
+        turnId: input.turnId,
+        familyId,
+        taskId: input.taskId,
+        roundNumber: input.roundNumber,
+        personId: input.personId,
+      },
+    });
+    const now = new Date();
+    if (existing) {
+      await db.turnTaskCheck.updateMany({
+        where: { id: asString(existing.id), familyId },
+        data: {
+          done: input.done,
+          checkedAt: input.done ? now : null,
+          checkedByPersonId: input.done ? input.checkedByPersonId : null,
+          updatedAt: now,
+        },
+      });
+      return;
+    }
+    await db.turnTaskCheck.create({
+      data: {
+        id: createId("tcheck"),
+        turnId: input.turnId,
+        familyId,
+        taskId: input.taskId,
+        roundNumber: input.roundNumber,
+        personId: input.personId,
+        done: input.done,
+        checkedAt: input.done ? now : null,
+        checkedByPersonId: input.done ? input.checkedByPersonId : null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+  });
+}
+
+export async function addTurnCommentForUser(
+  userId: string,
+  familyId: string,
+  turnId: string,
+  authorPersonId: string,
+  body: string,
+  notifyEmail: boolean,
+): Promise<TurnComment | null> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const turn = await db.turn.findFirst({ where: { id: turnId, familyId } });
+    if (!turn) {
+      return null;
+    }
+    const id = createId("tcomm");
+    const createdAt = new Date();
+    await db.turnComment.create({
+      data: {
+        id,
+        turnId,
+        familyId,
+        authorPersonId,
+        body,
+        notifyEmail,
+        createdAt,
+      },
+    });
+    const author = await db.person.findFirst({ where: { id: authorPersonId } });
+    return {
+      id,
+      turnId,
+      authorPersonId,
+      authorName: personName(author),
+      body,
+      notifyEmail,
+      createdAt: createdAt.toISOString(),
+    };
+  });
+}
+
+export async function listDueReminderTurns(userId: string): Promise<Turn[]> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const person = await findPersonRowInScope(db, userId);
+    if (!person) {
+      return [];
+    }
+    const rows = await db.turn.findMany({
+      where: {
+        kind: "responsibility",
+        reminderDismissedAt: null,
+      },
+    });
+    const turns: Turn[] = [];
+    for (const row of rows) {
+      const mapped = await hydrate(db, row, false);
+      if (
+        mapped.reminderActive &&
+        mapped.currentAssignments.some((assignment) => assignment.personId === asString(person.id))
+      ) {
+        turns.push(mapped);
+      }
+    }
+    return turns;
+  });
+}
+
+export async function listReminderJobTurns(): Promise<Array<Turn & { assigneeEmail: string | null; assigneeName: string }>> {
+  return withScope({ type: "assignment-job" }, async (db) => {
+    const rows = await db.turn.findMany({
+      where: {
+        kind: "responsibility",
+        reminderDismissedAt: null,
+      },
+    });
+    const due: Array<Turn & { assigneeEmail: string | null; assigneeName: string }> = [];
+    for (const row of rows) {
+      const mapped = await hydrate(db, row, false);
+      if (!mapped.reminderActive || mapped.reminderEmailedAt) {
+        continue;
+      }
+      const holder = mapped.currentAssignments[0];
+      const person = holder ? await db.person.findFirst({ where: { id: holder.personId } }) : null;
+      due.push({
+        ...mapped,
+        assigneeEmail: person ? asStringOrNull(person.email) : null,
+        assigneeName: personName(person),
+      });
+    }
+    return due;
+  });
+}
+
+export async function markTurnReminderJobProgress(
+  turnId: string,
+  data: { reminderFiredAt?: Date; reminderEmailedAt?: Date },
+): Promise<void> {
+  await withScope({ type: "assignment-job" }, async (db) => {
+    await db.turn.updateMany({
+      where: { id: turnId },
+      data: { ...data, updatedAt: new Date() },
+    });
+  });
+}
+
+export async function personContact(userId: string, personId: string): Promise<{ name: string; email: string | null } | null> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const row = await db.person.findFirst({ where: { id: personId } });
+    if (!row) {
+      return null;
+    }
+    const person = mapPerson(row);
+    return { name: person.displayName || person.givenName || "Family member", email: person.email };
   });
 }
