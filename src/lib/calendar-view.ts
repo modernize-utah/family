@@ -37,6 +37,29 @@ export function localDateKey(day: Date) {
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 }
 
+export function isCalendarView(value: string): value is CalendarView {
+  return value === "month" || value === "week" || value === "day";
+}
+
+export function parseDateKey(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const date = new Date(year, month, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) {
+    return null;
+  }
+  return date;
+}
+
+export function calendarPath(view: CalendarView, date: Date) {
+  return `/calendar/${view}/${localDateKey(date)}`;
+}
+
 export function addDays(day: Date, amount: number) {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate() + amount);
 }

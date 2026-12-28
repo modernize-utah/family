@@ -1,6 +1,9 @@
 import {
+  calendarPath,
   eventOccursOnDay,
+  isCalendarView,
   monthDays,
+  parseDateKey,
   setMonthYear,
   shiftCursor,
   startOfWeek,
@@ -68,6 +71,17 @@ describe("calendar view helpers", () => {
     const years = yearOptions(2010, new Date(2026, 11, 28));
     expect(years[0]).toBe(2010);
     expect(years.at(-1)).toBe(2036);
+  });
+
+  it("parses a local date key and builds a calendar path", () => {
+    const date = parseDateKey("2026-12-30");
+    expect(date?.getFullYear()).toBe(2026);
+    expect(date?.getMonth()).toBe(11);
+    expect(date?.getDate()).toBe(30);
+    expect(parseDateKey("2026-02-31")).toBeNull();
+    expect(isCalendarView("week")).toBe(true);
+    expect(isCalendarView("agenda")).toBe(false);
+    expect(calendarPath("day", new Date(2026, 11, 30))).toBe("/calendar/day/2026-12-30");
   });
 
   it("describes the visible range for each view", () => {

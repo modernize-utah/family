@@ -6,6 +6,12 @@ import { CalendarPanel } from "./calendar-panel";
 import type { VisibleCalendarEvent } from "@/server/calendar/types";
 
 const mutateAsync = jest.fn();
+const push = jest.fn();
+const replace = jest.fn();
+
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+}));
 
 jest.mock("../hooks/use-families", () => ({
   useDefaultFamily: () => ({
@@ -53,6 +59,8 @@ jest.mock("../hooks/use-calendar", () => ({
 
 describe("calendar panel", () => {
   beforeEach(() => {
+    push.mockReset();
+    replace.mockReset();
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 11, 28, 9, 0));
   });
@@ -62,29 +70,54 @@ describe("calendar panel", () => {
   });
 
   it("starts in month view with month and year dropdowns", () => {
-    render(<CalendarPanel />);
+    render(<CalendarPanel view="month" date="2026-12-28" />);
     expect(screen.getByText("December 2026")).toBeInTheDocument();
     expect(screen.getByLabelText("Month")).toHaveValue("11");
     expect(screen.getByLabelText("Year")).toHaveValue("2026");
     expect(screen.getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByText("Park picnic").length).toBeGreaterThan(0);
+    expect(screen.getByRole("complementary", { name: "Day schedule" })).toHaveTextContent("Liberty Park");
+    expect(screen.getByRole("button", { name: "Create event" })).toBeInTheDocument();
+    expect(screen.queryByText("Events from every synced family calendar. Private Google events show as busy to other members.")).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("selects a month day and keeps the month view in the route", () => {
+    render(<CalendarPanel view="month" date="2026-12-28" />);
+    fireEvent.click(screen.getByRole("button", { name: "Select January 1, 2027" }));
+    expect(push).toHaveBeenCalledWith("/calendar/month/2027-01-01");
+  });
+
+  it("puts today in the route when the calendar opens without a date", () => {
+    render(<CalendarPanel />);
+    expect(replace).toHaveBeenCalledWith("/calendar/month/2026-12-28");
   });
 
   it("switches to week and day views", () => {
-    render(<CalendarPanel />);
+    const { rerender } = render(<CalendarPanel view="month" date="2026-12-28" />);
     fireEvent.click(screen.getByRole("button", { name: "Week" }));
+    expect(push).toHaveBeenCalledWith("/calendar/week/2026-12-28");
+
+    rerender(<CalendarPanel view="week" date="2026-12-28" />);
     expect(screen.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "Day" }));
+    expect(push).toHaveBeenCalledWith("/calendar/day/2026-12-28");
+
+    rerender(<CalendarPanel view="day" date="2026-12-28" />);
     expect(screen.getByRole("button", { name: "Day" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getAllByText("Liberty Park").length).toBeGreaterThan(0);
+    expect(screen.getByRole("complementary", { name: "Day schedule" })).toHaveTextContent("Liberty Park");
   });
 
   it("jumps with the month and year dropdowns", () => {
-    render(<CalendarPanel />);
+    const { rerender } = render(<CalendarPanel view="month" date="2026-12-28" />);
     fireEvent.change(screen.getByLabelText("Month"), { target: { value: "0" } });
+    expect(push).toHaveBeenCalledWith("/calendar/month/2026-01-28");
     fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2027" } });
+    expect(push).toHaveBeenCalledWith("/calendar/month/2027-12-28");
+
+    rerender(<CalendarPanel view="month" date="2027-01-01" />);
     expect(screen.getByText("January 2027")).toBeInTheDocument();
-    expect(screen.getAllByText("New Year brunch").length).toBeGreaterThan(0);
+    expect(screen.getByRole("complementary", { name: "Day schedule" })).toHaveTextContent("New Year brunch");
   });
 });
