@@ -16,7 +16,26 @@ import {
   useSyncCalendar,
   useUpdateCalendarEvent,
 } from "@/hooks/use-calendar";
+import {
+  CALENDAR_VIEWS,
+  MONTH_LABELS,
+  WEEKDAY_LABELS,
+  eventsInRange,
+  eventsOnDay,
+  formatEventTime,
+  localDateKey,
+  monthDays,
+  setMonthYear,
+  shiftCursor,
+  viewTitle,
+  visibleRange,
+  weekDays,
+  yearOptions,
+  type CalendarView,
+} from "@/lib/calendar-view";
 import type { VisibleCalendarEvent } from "@/server/calendar/types";
+
+const selectClass = "h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm";
 
 function localInputValue(iso: string, allDay: boolean) {
   const date = new Date(iso);
@@ -42,27 +61,22 @@ function toIso(value: string, allDay: boolean, exclusiveEnd = false) {
   return new Date(value).toISOString();
 }
 
-function monthDays(anchor: Date) {
-  const start = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-  const startWeekday = start.getDay();
-  const days: Date[] = [];
-  for (let i = 0; i < startWeekday; i += 1) {
-    days.push(new Date(anchor.getFullYear(), anchor.getMonth(), i - startWeekday + 1));
-  }
-  const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate();
-  for (let day = 1; day <= last; day += 1) {
-    days.push(new Date(anchor.getFullYear(), anchor.getMonth(), day));
-  }
-  while (days.length % 7 !== 0) {
-    const next = days.length - startWeekday - last + 1;
-    days.push(new Date(anchor.getFullYear(), anchor.getMonth() + 1, next));
-  }
-  return days;
-}
-
-function sameDay(iso: string, day: Date) {
-  const date = new Date(iso);
-  return date.getFullYear() === day.getFullYear() && date.getMonth() === day.getMonth() && date.getDate() === day.getDate();
+function EventChip({
+  event,
+  onSelect,
+}: {
+  event: VisibleCalendarEvent;
+  onSelect: (event: VisibleCalendarEvent) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="mt-1 block w-full truncate rounded bg-muted px-1 text-left text-[11px]"
+      onClick={() => (event.canEdit ? onSelect(event) : undefined)}
+    >
+      {event.allDay ? event.title : `${formatEventTime(event).split(" – ")[0]} ${event.title}`}
+    </button>
+  );
 }
 
 export function CalendarPanel() {
@@ -74,7 +88,8 @@ export function CalendarPanel() {
   const updateEvent = useUpdateCalendarEvent(familyId);
   const deleteEvent = useDeleteCalendarEvent(familyId);
   const sync = useSyncCalendar(familyId);
-  const [month, setMonth] = useState(() => new Date());
+  const [cursor, setCursor] = useState(() => new Date());
+  const [view, setView] = useState<CalendarView>("month");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<VisibleCalendarEvent | null>(null);
   const [title, setTitle] = useState("");
@@ -85,8 +100,14 @@ export function CalendarPanel() {
   const [allDay, setAllDay] = useState(false);
   const [destination, setDestination] = useState<"personal" | "family">("family");
 
-  const days = useMemo(() => monthDays(month), [month]);
-  const agenda = events.data ?? [];
+  const allEvents = events.data;
+  const range = useMemo(() => visibleRange(cursor, view), [cursor, view]);
+  const agenda = useMemo(
+    () => eventsInRange(allEvents ?? [], range.start, range.end),
+    [allEvents, range.end, range.start],
+  );
+  const years = useMemo(() => yearOptions(cursor.getFullYear()), [cursor]);
+  const todayKey = localDateKey(new Date());
 
   function resetForm() {
     setEditing(null);
@@ -124,6 +145,11 @@ export function CalendarPanel() {
     setFormOpen(true);
   }
 
+  function openDay(day: Date) {
+    setCursor(day);
+    setView("day");
+  }
+
   async function onSubmit(formEvent: FormEvent) {
     formEvent.preventDefault();
     const payload = {
@@ -154,6 +180,10 @@ export function CalendarPanel() {
     return <p className="text-sm text-destructive">Calendar could not be loaded.</p>;
   }
 
+  const monthGrid = monthDays(cursor);
+  const weekGrid = weekDays(cursor);
+  const dayEvents = eventsOnDay(allEvents ?? [], cursor);
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -177,52 +207,163 @@ export function CalendarPanel() {
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            {month.toLocaleString(undefined, { month: "long", year: "numeric" })}
-          </CardTitle>
-          <CardDescription>Month view of family-visible events.</CardDescription>
+          <CardTitle>{viewTitle(cursor, view)}</CardTitle>
+          <CardDescription>
+            {view === "month"
+              ? "Month view of family-visible events."
+              : view === "week"
+                ? "Week view of family-visible events."
+                : "Day view of family-visible events."}
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="calendar-month">Month</Label>
+              <select
+                id="calendar-month"
+                className={selectClass}
+                value={cursor.getMonth()}
+                onChange={(event) => setCursor(setMonthYear(cursor, cursor.getFullYear(), Number(event.target.value)))}
+              >
+                {MONTH_LABELS.map((label, month) => (
+                  <option key={label} value={month}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="calendar-year">Year</Label>
+              <select
+                id="calendar-year"
+                className={selectClass}
+                value={cursor.getFullYear()}
+                onChange={(event) => setCursor(setMonthYear(cursor, Number(event.target.value), cursor.getMonth()))}
+              >
+                {years.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Calendar view">
+              {CALENDAR_VIEWS.map((option) => (
+                <Button
+                  key={option.id}
+                  type="button"
+                  variant={view === option.id ? "secondary" : "outline"}
+                  aria-pressed={view === option.id}
+                  onClick={() => setView(option.id)}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => setCursor(shiftCursor(cursor, view, -1))}>
               Previous
             </Button>
-            <Button type="button" variant="outline" onClick={() => setMonth(new Date())}>
+            <Button type="button" variant="outline" onClick={() => setCursor(new Date())}>
               Today
             </Button>
-            <Button type="button" variant="outline" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
+            <Button type="button" variant="outline" onClick={() => setCursor(shiftCursor(cursor, view, 1))}>
               Next
             </Button>
           </div>
-          <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label) => (
-              <div key={label}>{label}</div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7 gap-1">
-            {days.map((day) => {
-              const inMonth = day.getMonth() === month.getMonth();
-              const dayEvents = agenda.filter((event) => sameDay(event.startsAt, day));
-              return (
-                <div
-                  key={day.toISOString()}
-                  className={`min-h-20 rounded-md border p-1 text-left ${inMonth ? "" : "opacity-40"}`}
-                >
-                  <div className="text-xs font-medium">{day.getDate()}</div>
-                  {dayEvents.slice(0, 3).map((event) => (
-                    <button
-                      key={event.id}
-                      type="button"
-                      className="mt-1 block w-full truncate rounded bg-muted px-1 text-left text-[11px]"
-                      onClick={() => (event.canEdit ? startEdit(event) : undefined)}
+
+          {view === "month" ? (
+            <>
+              <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
+                {WEEKDAY_LABELS.map((label) => (
+                  <div key={label}>{label}</div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-1">
+                {monthGrid.map((day) => {
+                  const inMonth = day.getMonth() === cursor.getMonth();
+                  const dayEventsForCell = eventsOnDay(allEvents ?? [], day);
+                  const isToday = localDateKey(day) === todayKey;
+                  return (
+                    <div
+                      key={localDateKey(day)}
+                      className={`min-h-20 rounded-md border p-1 text-left ${inMonth ? "" : "opacity-40"} ${isToday ? "border-foreground" : ""}`}
                     >
-                      {event.title}
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
+                      <button
+                        type="button"
+                        className="text-xs font-medium hover:underline"
+                        onClick={() => openDay(day)}
+                      >
+                        {day.getDate()}
+                      </button>
+                      {dayEventsForCell.slice(0, 3).map((event) => (
+                        <EventChip key={event.id} event={event} onSelect={startEdit} />
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
+
+          {view === "week" ? (
+            <div className="overflow-x-auto">
+              <div className="grid min-w-[42rem] grid-cols-7 gap-1">
+                {weekGrid.map((day) => {
+                  const dayEventsForCell = eventsOnDay(allEvents ?? [], day);
+                  const isToday = localDateKey(day) === todayKey;
+                  return (
+                    <div
+                      key={localDateKey(day)}
+                      className={`min-h-48 rounded-md border p-2 ${isToday ? "border-foreground" : ""}`}
+                    >
+                      <button type="button" className="mb-2 text-left hover:underline" onClick={() => openDay(day)}>
+                        <div className="text-xs text-muted-foreground">{WEEKDAY_LABELS[day.getDay()]}</div>
+                        <div className="text-sm font-medium">
+                          {day.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                        </div>
+                      </button>
+                      {dayEventsForCell.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">No events</p>
+                      ) : (
+                        dayEventsForCell.map((event) => <EventChip key={event.id} event={event} onSelect={startEdit} />)
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {view === "day" ? (
+            <div className="flex flex-col gap-2">
+              {dayEvents.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No events on this day.</p>
+              ) : (
+                dayEvents.map((event) => (
+                  <div key={event.id} className="rounded-md border p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium">{event.title}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {formatEventTime(event)} · {event.sourceLabel}
+                        </p>
+                        {event.location ? <p className="text-sm">{event.location}</p> : null}
+                        {event.description ? <p className="text-sm text-muted-foreground">{event.description}</p> : null}
+                      </div>
+                      {event.canEdit ? (
+                        <Button type="button" variant="outline" onClick={() => startEdit(event)}>
+                          Edit
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -340,7 +481,7 @@ export function CalendarPanel() {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {agenda.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No synced events yet.</p>
+            <p className="text-sm text-muted-foreground">No events in this view.</p>
           ) : (
             agenda.map((event) => (
               <div key={event.id} className="rounded-md border p-3">
