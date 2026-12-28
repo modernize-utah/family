@@ -13,6 +13,7 @@ import type { ProfileService } from "@/server/profile/profile-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import type { TurnService } from "@/server/turns/turn-service";
 import type { CalendarService } from "@/server/calendar/calendar-service";
+import type { TasksService } from "@/server/tasks/tasks-service";
 import { unlockCookie } from "@/server/privacy/unlock";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -210,6 +211,7 @@ export function createApi(deps: {
   fields?: FieldsService;
   turns?: TurnService;
   calendar?: CalendarService;
+  tasks?: TasksService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -1576,6 +1578,182 @@ export function createApi(deps: {
     }
     try {
       return c.json(await deps.calendar.syncNow(c.get("actor"), c.req.param("familyId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/integrations/google-tasks", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.tasks.status(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/integrations/google-tasks/connect", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      const started = await deps.tasks.startConnect(c.get("actor"));
+      c.header("Set-Cookie", started.cookie);
+      return c.redirect(started.url);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/integrations/google-tasks/disconnect", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.tasks.disconnect(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/tasks/lists", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ lists: await deps.tasks.listFamilyLists(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/tasks/lists", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { title?: string } | null;
+    if (!body?.title) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const list = await deps.tasks.createList(c.get("actor"), c.req.param("familyId"), { title: body.title });
+      return c.json({ list }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/tasks/lists/:listId", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { title?: string } | null;
+    if (!body?.title) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const list = await deps.tasks.updateList(c.get("actor"), c.req.param("familyId"), c.req.param("listId"), {
+        title: body.title,
+      });
+      return c.json({ list });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/tasks/lists/:listId", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.tasks.deleteList(c.get("actor"), c.req.param("familyId"), c.req.param("listId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/tasks/lists/:listId/tasks", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      title?: string;
+      notes?: string;
+      due?: string | null;
+      completed?: boolean;
+    } | null;
+    if (!body?.title) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const task = await deps.tasks.createTask(c.get("actor"), c.req.param("familyId"), c.req.param("listId"), {
+        title: body.title,
+        notes: body.notes,
+        due: body.due,
+        completed: body.completed,
+      });
+      return c.json({ task }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/tasks/:taskId", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      title?: string;
+      notes?: string;
+      due?: string | null;
+      completed?: boolean;
+    } | null;
+    if (!body) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const task = await deps.tasks.updateTask(c.get("actor"), c.req.param("familyId"), c.req.param("taskId"), {
+        title: body.title ?? "",
+        notes: body.notes,
+        due: body.due,
+        completed: body.completed,
+      });
+      return c.json({ task });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/tasks/:taskId", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.tasks.deleteTask(c.get("actor"), c.req.param("familyId"), c.req.param("taskId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/tasks/sync", async (c) => {
+    if (!deps.tasks) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.tasks.syncNow(c.get("actor"), c.req.param("familyId")));
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

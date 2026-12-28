@@ -29,7 +29,8 @@ export default function TermsOfServicePage() {
         <h2>The service</h2>
         <p>
           Family is a private workspace for immediate family members. It includes profiles, messages, turns,
-          responsibilities, and an optional Google Calendar integration. Features may change as the product develops.
+          responsibilities, and optional Google Calendar and Google Tasks integrations. Features may change as the product
+          develops.
         </p>
       </section>
       <section className="flex flex-col gap-2">
@@ -57,6 +58,14 @@ export default function TermsOfServicePage() {
         </p>
       </section>
       <section className="flex flex-col gap-2">
+        <h2>Google Tasks</h2>
+        <p>
+          Connecting Google Tasks is optional. If you connect it, you authorize Family to read your task lists and to
+          create or update lists and tasks you add in the app. Family members can see those lists. You can disconnect at
+          any time in Settings. Google’s own terms also apply to your Google account.
+        </p>
+      </section>
+      <section className="flex flex-col gap-2">
         <h2>Your content</h2>
         <p>
           You keep ownership of the information you add. You give Family permission to store and display that information
@@ -67,7 +76,7 @@ export default function TermsOfServicePage() {
         <h2>Availability</h2>
         <p>
           Family is provided as available. We work to keep it reliable, but we do not guarantee uninterrupted service or
-          that every synced calendar change will appear immediately.
+          that every synced calendar or task change will appear immediately.
         </p>
       </section>
       <section className="flex flex-col gap-2">

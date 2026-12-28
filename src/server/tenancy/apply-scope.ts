@@ -16,6 +16,7 @@ export type ScopeMode =
   | { type: "api-key"; hash: string }
   | { type: "assignment-job" }
   | { type: "calendar-job" }
+  | { type: "tasks-job" }
   | { type: "provision"; tenantId: string };
 
 export type ScopeArgs = {
@@ -53,6 +54,9 @@ const USER_MODELS = new Set([
   "GoogleCalendarSource",
   "FamilyCalendarSetting",
   "CalendarEvent",
+  "GoogleTasksConnection",
+  "GoogleTaskList",
+  "GoogleTask",
 ]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
@@ -88,6 +92,9 @@ const FAMILY_MODELS = new Set([
   "GoogleCalendarSource",
   "FamilyCalendarSetting",
   "CalendarEvent",
+  "GoogleTasksConnection",
+  "GoogleTaskList",
+  "GoogleTask",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "FamilyConnectionInvite", "User"]);
 const ASSIGNMENT_JOB_MODELS = new Set([
@@ -110,6 +117,14 @@ const CALENDAR_JOB_MODELS = new Set([
   "GoogleCalendarSource",
   "FamilyCalendarSetting",
   "CalendarEvent",
+  "Family",
+  "Person",
+  "FamilyMembership",
+]);
+const TASKS_JOB_MODELS = new Set([
+  "GoogleTasksConnection",
+  "GoogleTaskList",
+  "GoogleTask",
   "Family",
   "Person",
   "FamilyMembership",
@@ -367,6 +382,20 @@ export function applyScope(
       operation !== "findMany"
     ) {
       throw new TenantScopeError("Calendar job can only read related family records");
+    }
+    return args;
+  }
+
+  if (mode.type === "tasks-job") {
+    if (!TASKS_JOB_MODELS.has(model)) {
+      throw new TenantScopeError("Tasks job cannot access this model");
+    }
+    if (
+      (model === "Person" || model === "Family" || model === "FamilyMembership") &&
+      operation !== "findFirst" &&
+      operation !== "findMany"
+    ) {
+      throw new TenantScopeError("Tasks job can only read related family records");
     }
     return args;
   }

@@ -34,4 +34,7 @@ export const FAMILY_TABLES = [
   "google_calendar_sources",
   "family_calendar_settings",
   "calendar_events",
+  "google_tasks_connections",
+  "google_task_lists",
+  "google_tasks",
 ] as const;

@@ -21,7 +21,7 @@ Set `FIELD_ENCRYPTION_KEY` to encrypt secret custom fields. If it is missing, th
 
 Secret unlock and Switch Member accept a 6-digit pincode or the intended person's Modernize Utah password. Password checks call `POST /api/auth/check-password` with the stored OAuth access token. Pincode checks call `POST /api/auth/authenticate-pincode`. Settings can change the current member password with `POST /api/auth/change-password` and the pincode with create or update pincode routes. The password must be 12 to 128 characters.
 
-Set `CRON_SECRET` so `/api/cron/responsibility-reminders` can send due responsibility reminder emails. Opening Responsibilities also fires due reminders for the person responsible. The same secret authorizes `/api/cron/google-calendar-sync`.
+Set `CRON_SECRET` so `/api/cron/responsibility-reminders` can send due responsibility reminder emails. Opening Responsibilities also fires due reminders for the person responsible. The same secret authorizes `/api/cron/google-calendar-sync` and `/api/cron/google-tasks-sync`.
 
 ## Google Calendar
 
@@ -41,3 +41,21 @@ Google Calendar is an optional Settings integration. Sign-in stays on Modernize 
 5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 Push notifications need a public HTTPS webhook at `/api/integrations/google-calendar/webhook`. Local development syncs when Calendar opens, when a member taps Sync now, and when the cron job runs.
+
+## Google Tasks
+
+Google Tasks is an optional Settings integration. Each member can connect their own Google account. Lists such as groceries stay owned by that member and sync with Google Tasks. Every family member can see those lists.
+
+1. Use the same Google Cloud project as Calendar, or create one, and enable the Google Tasks API.
+2. Configure the OAuth consent screen. Add authorized domains for local development and `familyis.life`. Set the home page to `https://familyis.life`, the privacy policy to `https://familyis.life/privacy`, and the terms of service to `https://familyis.life/terms`. Request these scopes:
+   - `openid`
+   - `email`
+   - `profile`
+   - `https://www.googleapis.com/auth/tasks`
+3. Create an OAuth 2.0 Web client, or add these redirect URIs to the existing client:
+   - `http://localhost:3000/api/integrations/google-tasks/callback` (or `${AUTH_URL}/api/integrations/google-tasks/callback` when the local origin differs)
+   - `https://familyis.life/api/integrations/google-tasks/callback`
+4. Keep the consent screen in Testing and add test Google accounts until Google verifies the app. The Tasks scope is sensitive.
+5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+Google Tasks does not offer push notifications. Local development syncs when Tasks opens, when a member taps Sync now, and when the cron job runs.

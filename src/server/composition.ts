@@ -10,6 +10,7 @@ import { createProfileService } from "@/server/profile/profile-service";
 import { createFieldsService } from "@/server/privacy/fields-service";
 import { createTurnService } from "@/server/turns/turn-service";
 import { createCalendarService } from "@/server/calendar/calendar-service";
+import { createTasksService } from "@/server/tasks/tasks-service";
 import { hasDatabase } from "@/server/db/client";
 import {
   confirmMembership,
@@ -92,6 +93,10 @@ export function getTurnService() {
 
 export function getCalendarService() {
   return createCalendarService();
+}
+
+export function getTasksService() {
+  return createTasksService();
 }
 
 export async function issueSessionToken(actor: Actor) {

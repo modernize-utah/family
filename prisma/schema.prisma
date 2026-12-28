@@ -191,6 +191,7 @@ model Person {
   turnComments TurnComment[]
   googleCalendarConnections GoogleCalendarConnection[]
   calendarEventsCreated CalendarEvent[]
+  googleTasksConnections GoogleTasksConnection[]
 
   @@map("persons")
 }
@@ -228,6 +229,9 @@ model Family {
   googleCalendarSources GoogleCalendarSource[]
   familyCalendarSetting FamilyCalendarSetting?
   calendarEvents  CalendarEvent[]
+  googleTasksConnections GoogleTasksConnection[]
+  googleTaskLists GoogleTaskList[]
+  googleTasks     GoogleTask[]
 
   @@map("families")
 }
@@ -847,4 +851,68 @@ model CalendarEvent {
   @@index([familyId, startsAt])
   @@index([sourceId])
   @@map("calendar_events")
+}
+
+model GoogleTasksConnection {
+  id                 String           @id
+  familyId           String           @map("family_id")
+  personId           String           @map("person_id")
+  googleAccountId    String           @map("google_account_id")
+  googleEmail        String           @map("google_email")
+  accessTokenCipher  String           @map("access_token_cipher") @db.Text
+  refreshTokenCipher String?          @map("refresh_token_cipher") @db.Text
+  expiresAt          DateTime?        @map("expires_at")
+  scopes             String           @default("")
+  status             String           @default("connected")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+  family             Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person             Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
+  lists              GoogleTaskList[]
+
+  @@unique([familyId, personId])
+  @@index([familyId])
+  @@index([personId])
+  @@map("google_tasks_connections")
+}
+
+model GoogleTaskList {
+  id               String                 @id
+  familyId         String                 @map("family_id")
+  connectionId     String                 @map("connection_id")
+  googleTaskListId String                 @map("google_task_list_id")
+  title            String                 @default("")
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+  family           Family                 @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  connection       GoogleTasksConnection  @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  tasks            GoogleTask[]
+
+  @@unique([connectionId, googleTaskListId])
+  @@index([familyId])
+  @@map("google_task_lists")
+}
+
+model GoogleTask {
+  id                 String         @id
+  familyId           String         @map("family_id")
+  listId             String         @map("list_id")
+  googleTaskId       String         @map("google_task_id")
+  title              String         @default("")
+  notes              String         @default("")
+  status             String         @default("needsAction")
+  due                DateTime?      @db.Date
+  completedAt        DateTime?      @map("completed_at")
+  parentGoogleTaskId String?        @map("parent_google_task_id")
+  position           String         @default("")
+  hidden             Boolean        @default(false)
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+  family             Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  list               GoogleTaskList @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, googleTaskId])
+  @@index([familyId])
+  @@index([listId])
+  @@map("google_tasks")
 }

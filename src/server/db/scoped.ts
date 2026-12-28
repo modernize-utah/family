@@ -55,6 +55,9 @@ export type ScopedClient = {
   googleCalendarSource: Delegate;
   familyCalendarSetting: Delegate;
   calendarEvent: Delegate;
+  googleTasksConnection: Delegate;
+  googleTaskList: Delegate;
+  googleTask: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 
@@ -105,6 +108,10 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "calendar-job") {
     await tx.$executeRaw`SELECT set_config('app.calendar_job', '1', true)`;
+    return;
+  }
+  if (mode.type === "tasks-job") {
+    await tx.$executeRaw`SELECT set_config('app.tasks_job', '1', true)`;
     return;
   }
   await tx.$executeRaw`SELECT set_config('app.api_key_hash', ${mode.hash}, true)`;

@@ -10,16 +10,21 @@ import {
   useSelectPersonalCalendars,
   useSetFamilyCalendar,
 } from "@/hooks/use-calendar";
+import { useDisconnectGoogleTasks, useTasksIntegration } from "@/hooks/use-tasks";
 
 export function IntegrationsPanel() {
   const searchParams = useSearchParams();
   const status = useCalendarIntegration();
+  const tasksStatus = useTasksIntegration();
   const disconnect = useDisconnectGoogleCalendar();
+  const disconnectTasks = useDisconnectGoogleTasks();
   const selectCalendars = useSelectPersonalCalendars();
   const setFamilyCalendar = useSetFamilyCalendar();
   const [selected, setSelected] = useState<string[] | null>(null);
   const error = searchParams.get("error");
   const connected = searchParams.get("connected");
+  const tasksError = searchParams.get("tasksError");
+  const tasksConnected = searchParams.get("tasksConnected");
 
   const selectedIds = useMemo(() => {
     if (selected) {
@@ -28,25 +33,28 @@ export function IntegrationsPanel() {
     return status.data?.calendars.filter((calendar) => calendar.selected).map((calendar) => calendar.id) ?? [];
   }, [selected, status.data?.calendars]);
 
-  if (status.isLoading) {
+  if (status.isLoading || tasksStatus.isLoading) {
     return <p className="text-sm text-muted-foreground">Loading integrations…</p>;
   }
-  if (status.isError || !status.data) {
+  if (status.isError || !status.data || tasksStatus.isError || !tasksStatus.data) {
     return <p className="text-sm text-destructive">Integrations could not be loaded.</p>;
   }
 
   const data = status.data;
+  const tasks = tasksStatus.data;
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-xl font-semibold">Integrations</h2>
         <p className="text-sm text-muted-foreground">
-          Connect optional services for this family. Google Calendar sync is optional for each member.
+          Connect optional services for this family. Google Calendar and Google Tasks sync are optional for each member.
         </p>
       </div>
       {error ? <p className="text-sm text-destructive">Google Calendar could not be connected.</p> : null}
       {connected ? <p className="text-sm text-muted-foreground">Google Calendar is connected.</p> : null}
+      {tasksError ? <p className="text-sm text-destructive">Google Tasks could not be connected.</p> : null}
+      {tasksConnected ? <p className="text-sm text-muted-foreground">Google Tasks is connected.</p> : null}
       <Card>
         <CardHeader>
           <CardTitle>Google Calendar</CardTitle>
@@ -147,6 +155,45 @@ export function IntegrationsPanel() {
           {selectCalendars.isError ? <p className="text-sm text-destructive">{selectCalendars.error.message}</p> : null}
           {setFamilyCalendar.isError ? <p className="text-sm text-destructive">{setFamilyCalendar.error.message}</p> : null}
           {disconnect.isError ? <p className="text-sm text-destructive">{disconnect.error.message}</p> : null}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Google Tasks</CardTitle>
+          <CardDescription>
+            Sync your own lists, such as groceries and simple tasks. Family members can see every connected list.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {!tasks.configured ? (
+            <p className="text-sm text-muted-foreground">Google Tasks is not configured for this app yet.</p>
+          ) : null}
+          {tasks.connected ? (
+            <p className="text-sm">
+              Connected as {tasks.googleEmail}
+              {tasks.status === "needs_reconnect" ? ". Reconnect to keep syncing." : "."}
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">No Google account is connected for the current member.</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {tasks.configured && tasks.canConnect ? (
+              <form action="/api/v1/integrations/google-tasks/connect" method="get">
+                <Button type="submit">{tasks.connected ? "Reconnect Google Tasks" : "Connect Google Tasks"}</Button>
+              </form>
+            ) : null}
+            {tasks.connected ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={disconnectTasks.isPending}
+                onClick={() => disconnectTasks.mutate()}
+              >
+                Disconnect
+              </Button>
+            ) : null}
+          </div>
+          {disconnectTasks.isError ? <p className="text-sm text-destructive">{disconnectTasks.error.message}</p> : null}
         </CardContent>
       </Card>
     </div>

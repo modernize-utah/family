@@ -583,3 +583,109 @@ describe("calendar API", () => {
     expect(response.status).toBe(201);
   });
 });
+
+describe("tasks API", () => {
+  function tasksApp(method: Actor["method"]) {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_acme", userId: "user_1", method }),
+      tasks: {
+        configured: () => true,
+        startConnect: async (actor: Actor) => {
+          if (actor.method !== "session") {
+            throw new Error("A browser session is required");
+          }
+          return { url: "https://accounts.google.com/o/oauth2/v2/auth", cookie: "family.gtasks_oauth=abc" };
+        },
+        finishConnect: async () => {
+          throw new Error("unused");
+        },
+        status: async () => ({
+          configured: true,
+          connected: false,
+          status: null,
+          googleEmail: null,
+          canConnect: method === "session",
+        }),
+        disconnect: async () => ({ disconnected: true }),
+        listFamilyLists: async () => [
+          {
+            id: "gtl_1",
+            title: "Groceries",
+            ownerPersonId: "person_1",
+            ownerName: "Jason",
+            canEdit: true,
+            tasks: [
+              {
+                id: "gtk_1",
+                listId: "gtl_1",
+                title: "Milk",
+                notes: "",
+                status: "needsAction",
+                due: null,
+                completed: false,
+                parentGoogleTaskId: null,
+                canEdit: true,
+              },
+            ],
+          },
+        ],
+        createList: async () => ({
+          id: "gtl_2",
+          title: "Weekend",
+          ownerPersonId: "person_1",
+          ownerName: "Jason",
+          canEdit: true,
+          tasks: [],
+        }),
+        updateList: async () => null,
+        deleteList: async () => ({ deleted: true }),
+        createTask: async () => ({
+          id: "gtk_2",
+          listId: "gtl_1",
+          title: "Eggs",
+          notes: "",
+          status: "needsAction",
+          due: null,
+          completed: false,
+          parentGoogleTaskId: null,
+          canEdit: true,
+        }),
+        updateTask: async () => null,
+        deleteTask: async () => ({ deleted: true }),
+        syncNow: async () => ({ synced: true }),
+        syncFamilyForUser: async () => undefined,
+        syncAll: async () => ({ synced: 0, connections: 0 }),
+      } as never,
+    });
+  }
+
+  it("lets a session actor read tasks integration status", async () => {
+    const response = await tasksApp("session").request("http://localhost/api/v1/integrations/google-tasks");
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ configured: true, connected: false });
+  });
+
+  it("lists family task lists", async () => {
+    const response = await tasksApp("session").request("http://localhost/api/v1/families/family_1/tasks/lists");
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { lists: Array<{ title: string }> };
+    expect(body.lists[0]?.title).toBe("Groceries");
+  });
+
+  it("creates a family task list", async () => {
+    const response = await tasksApp("session").request("http://localhost/api/v1/families/family_1/tasks/lists", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ title: "Weekend" }),
+    });
+    expect(response.status).toBe(201);
+  });
+});

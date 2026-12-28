@@ -94,6 +94,20 @@ describe("applyScope", () => {
     expect(() => applyScope({ type: "calendar-job" }, "Note", "findMany", {})).toThrow(TenantScopeError);
   });
 
+  it("scopes task list reads to the active family", () => {
+    expect(
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "GoogleTaskList", "findMany", {})
+        .where,
+    ).toEqual({
+      AND: [{}, { familyId: "family_1" }],
+    });
+  });
+
+  it("lets the tasks job read connections", () => {
+    expect(applyScope({ type: "tasks-job" }, "GoogleTasksConnection", "findMany", {}).where).toBeUndefined();
+    expect(() => applyScope({ type: "tasks-job" }, "Note", "findMany", {})).toThrow(TenantScopeError);
+  });
+
   it("lets the assignment job read due assignments", () => {
     expect(applyScope({ type: "assignment-job" }, "Assignment", "findMany", {}).where).toBeUndefined();
     expect(() => applyScope({ type: "assignment-job" }, "AssignmentComment", "findMany", {})).toThrow(TenantScopeError);

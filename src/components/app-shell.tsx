@@ -9,6 +9,7 @@ import {
   HiOutlineArrowPath,
   HiOutlineCheckCircle,
   HiOutlineCalendarDays,
+  HiOutlineClipboardDocumentList,
   HiOutlineBars3,
   HiOutlineChevronLeft,
   HiOutlineChevronRight,
@@ -152,6 +153,20 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
           >
             <HiOutlineCalendarDays className="size-5 shrink-0" aria-hidden />
             {compact ? <span className="sr-only">Calendar</span> : <span>Calendar</span>}
+          </Link>
+          <Link
+            href="/tasks"
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-2 py-2 text-sm",
+              compact ? "justify-center" : "",
+              pathname.startsWith("/tasks")
+                ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <HiOutlineClipboardDocumentList className="size-5 shrink-0" aria-hidden />
+            {compact ? <span className="sr-only">Tasks</span> : <span>Tasks</span>}
           </Link>
           <Link
             href="/responsibilities"
