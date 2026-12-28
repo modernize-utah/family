@@ -3,6 +3,7 @@
 import { FormEvent, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -74,6 +75,7 @@ export function CalendarPanel() {
   const deleteEvent = useDeleteCalendarEvent(familyId);
   const sync = useSyncCalendar(familyId);
   const [month, setMonth] = useState(() => new Date());
+  const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<VisibleCalendarEvent | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -95,6 +97,19 @@ export function CalendarPanel() {
     setEndsAt("");
     setAllDay(false);
     setDestination(integration.data?.familyCalendar ? "family" : "personal");
+    setFormOpen(false);
+  }
+
+  function startCreate() {
+    setEditing(null);
+    setTitle("");
+    setDescription("");
+    setLocation("");
+    setStartsAt("");
+    setEndsAt("");
+    setAllDay(false);
+    setDestination(integration.data?.familyCalendar ? "family" : "personal");
+    setFormOpen(true);
   }
 
   function startEdit(event: VisibleCalendarEvent) {
@@ -106,6 +121,7 @@ export function CalendarPanel() {
     setStartsAt(localInputValue(event.startsAt, event.allDay));
     setEndsAt(localInputValue(event.endsAt, event.allDay));
     setDestination(event.destination === "personal" ? "personal" : "family");
+    setFormOpen(true);
   }
 
   async function onSubmit(formEvent: FormEvent) {
@@ -147,9 +163,14 @@ export function CalendarPanel() {
             Events from every synced family calendar. Private Google events show as busy to other members.
           </p>
         </div>
-        <Button type="button" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
-          Sync now
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={startCreate}>
+            Create event
+          </Button>
+          <Button type="button" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
+            Sync now
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -203,12 +224,21 @@ export function CalendarPanel() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{editing ? "Edit event" : "Create event"}</CardTitle>
-          <CardDescription>Choose My calendar or Family calendar as the destination.</CardDescription>
-        </CardHeader>
-        <CardContent>
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            resetForm();
+            createEvent.reset();
+            updateEvent.reset();
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editing ? "Edit event" : "Create event"}</DialogTitle>
+            <DialogDescription>Choose My calendar or Family calendar as the destination.</DialogDescription>
+          </DialogHeader>
           <form className="flex flex-col gap-3" onSubmit={onSubmit}>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="event-title">Title</Label>
@@ -281,28 +311,26 @@ export function CalendarPanel() {
               <Button type="submit" disabled={createEvent.isPending || updateEvent.isPending}>
                 {editing ? "Save event" : "Create event"}
               </Button>
+              <Button type="button" variant="outline" onClick={resetForm}>
+                Cancel
+              </Button>
               {editing ? (
-                <>
-                  <Button type="button" variant="outline" onClick={resetForm}>
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={deleteEvent.isPending}
-                    onClick={async () => {
-                      await deleteEvent.mutateAsync(editing.id);
-                      resetForm();
-                    }}
-                  >
-                    Delete
-                  </Button>
-                </>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deleteEvent.isPending}
+                  onClick={async () => {
+                    await deleteEvent.mutateAsync(editing.id);
+                    resetForm();
+                  }}
+                >
+                  Delete
+                </Button>
               ) : null}
             </div>
           </form>
-        </CardContent>
-      </Card>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardHeader>
