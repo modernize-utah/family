@@ -12,7 +12,7 @@ import {
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 import { canManageFamilyMembers } from "@/server/family/constants";
 import { isTurnInterval, isWeekday, type TurnInterval } from "@/server/turns/constants";
-import { advanceQueue, resetQueue, sameIdList, skipQueue, uniqueHolderIds } from "@/server/turns/rotation";
+import { advanceQueue, gotoQueue, resetQueue, sameIdList, skipQueue, uniqueHolderIds } from "@/server/turns/rotation";
 import type { Turn, TurnCompletionInput, TurnInput, TurnPatch } from "@/server/turns/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -303,6 +303,33 @@ export function createTurnService() {
       await addTurnEvent(userId, family.id, {
         turnId: turn.id,
         kind: "skip",
+        actorPersonId: person.id,
+        personId,
+        roundNumber: turn.roundNumber,
+      });
+      return loadTurn(userId, family.id, turn.id);
+    },
+
+    async goto(actor: Actor, familyIdOrSlug: string, slugOrId: string, personId: string): Promise<Turn> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const { person } = await requireMemberPerson(userId, family.id);
+      const turn = await loadTurn(userId, family.id, slugOrId);
+      if (turn.slots.length > 0) {
+        throw new ValidationError("Go To is only available when a turn has no slots");
+      }
+      const participantIds = turn.participants.map((participant) => participant.personId);
+      if (!participantIds.includes(personId)) {
+        throw new ValidationError("Go To applies to a participant");
+      }
+      const queuePersonIds = gotoQueue(participantIds, personId);
+      const updated = await updateTurnForUser(userId, family.id, turn.id, { queuePersonIds });
+      if (!updated) {
+        throw new NotFoundError("Turn not found");
+      }
+      await addTurnEvent(userId, family.id, {
+        turnId: turn.id,
+        kind: "goto",
         actorPersonId: person.id,
         personId,
         roundNumber: turn.roundNumber,

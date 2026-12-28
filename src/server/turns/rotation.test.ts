@@ -1,4 +1,4 @@
-import { advanceQueue, currentHolderIds, skipQueue, uniqueHolderIds } from "@/server/turns/rotation";
+import { advanceQueue, currentHolderIds, gotoQueue, skipQueue, uniqueHolderIds } from "@/server/turns/rotation";
 
 const ada = "person_ada";
 const ben = "person_ben";
@@ -69,5 +69,19 @@ describe("turn rotation", () => {
 
   it("rejects skip for someone who is not a current holder", () => {
     expect(() => skipQueue(order, cara, 0)).toThrow("Skip applies to a current holder");
+  });
+
+  it("sets a simple turn to the selected person and keeps later participants", () => {
+    expect(gotoQueue(order, cara)).toEqual([cara]);
+    expect(currentHolderIds(gotoQueue(order, ben), 0)).toEqual([ben]);
+    expect(gotoQueue(order, ben)).toEqual([ben, cara]);
+    expect(advanceQueue(gotoQueue(order, ben), order, 0)).toEqual({
+      queuePersonIds: [cara],
+      roundReset: false,
+    });
+  });
+
+  it("rejects go to for someone who is not a participant", () => {
+    expect(() => gotoQueue(order, "person_dee")).toThrow("Go To applies to a participant");
   });
 });

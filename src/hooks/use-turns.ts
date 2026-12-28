@@ -89,6 +89,18 @@ export function useSkipTurn(familyId: string, turnSlug: string) {
   });
 }
 
+export function useGotoTurn(familyId: string, turnSlug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (personId: string) =>
+      api<{ turn: Turn }>(`/api/v1/families/${familyId}/turns/${turnSlug}/goto`, {
+        method: "POST",
+        body: JSON.stringify({ personId }),
+      }),
+    onSuccess: () => invalidateTurns(queryClient, familyId),
+  });
+}
+
 export function useCompleteTurn(familyId: string, turnSlug: string) {
   const queryClient = useQueryClient();
   return useMutation({

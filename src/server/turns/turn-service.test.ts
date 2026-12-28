@@ -178,6 +178,28 @@ describe("turn service", () => {
     await expect(service.skip(actor, "family_1", "family-prayer", "person_ben")).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it("lets a viewer go to a selected person on a simple turn", async () => {
+    jest.mocked(getMembershipForUser).mockResolvedValue(membership("viewer"));
+    const service = createTurnService();
+    await expect(service.goto(actor, "family_1", "family-prayer", "person_ben")).resolves.toEqual(turn);
+    expect(updateTurnForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      "turn_1",
+      expect.objectContaining({ queuePersonIds: ["person_ben"] }),
+    );
+  });
+
+  it("rejects go to on a slotted turn", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      slots: [{ id: "slot_1", name: "Toilet", position: 0 }],
+      currentAssignments: [{ slotId: "slot_1", slotName: "Toilet", personId: "person_ada", personName: "Ada" }],
+    });
+    const service = createTurnService();
+    await expect(service.goto(actor, "family_1", "family-prayer", "person_ben")).rejects.toBeInstanceOf(ValidationError);
+  });
+
   it("rejects skip on a slotted turn", async () => {
     jest.mocked(getTurnForUser).mockResolvedValue({
       ...turn,

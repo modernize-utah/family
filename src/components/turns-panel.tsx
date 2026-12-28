@@ -16,6 +16,7 @@ import {
   useCompleteTurn,
   useCreateTurn,
   useDeleteTurn,
+  useGotoTurn,
   useSkipTurn,
   useTurn,
   useTurns,
@@ -252,8 +253,13 @@ function TurnDetail({
   const remove = useDeleteTurn(familyId, turn.slug);
   const advance = useAdvanceTurn(familyId, turn.slug);
   const skip = useSkipTurn(familyId, turn.slug);
+  const goTo = useGotoTurn(familyId, turn.slug);
   const complete = useCompleteTurn(familyId, turn.slug);
   const currentCompletions = turn.completions.filter((item) => item.roundNumber === turn.roundNumber);
+  const [gotoPersonId, setGotoPersonId] = useState(turn.currentAssignments[0]?.personId ?? "");
+  const selectedGotoPersonId = turn.participants.some((participant) => participant.personId === gotoPersonId)
+    ? gotoPersonId
+    : (turn.currentAssignments[0]?.personId ?? "");
 
   return (
     <>
@@ -287,7 +293,55 @@ function TurnDetail({
         ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-      {turn.description ? <p className="text-sm">{turn.description}</p> : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {turn.description ? <p className="text-sm">{turn.description}</p> : <span />}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
+            Next
+          </Button>
+          {turn.slots.length === 0 ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={skip.isPending || !turn.currentAssignments[0]}
+                onClick={() => {
+                  const holderId = turn.currentAssignments[0]?.personId;
+                  if (holderId) {
+                    void skip.mutateAsync(holderId);
+                  }
+                }}
+              >
+                Skip
+              </Button>
+              <select
+                className={`${selectClass} w-auto min-w-28`}
+                value={selectedGotoPersonId}
+                aria-label="Go to person"
+                onChange={(event) => setGotoPersonId(event.target.value)}
+              >
+                {turn.participants.map((participant) => (
+                  <option key={participant.personId} value={participant.personId}>
+                    {participant.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={goTo.isPending || !selectedGotoPersonId}
+                onClick={() => {
+                  void goTo.mutateAsync(selectedGotoPersonId).then(() => setGotoPersonId(""));
+                }}
+              >
+                Go To
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </div>
       {editing ? (
         <TurnForm
           members={members}
@@ -328,41 +382,23 @@ function TurnDetail({
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-2">
-                    {index === 0 ? (
-                      <Button type="button" size="sm" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
-                        Next
-                      </Button>
-                    ) : null}
-                    {slotted && turn.trackCompletion ? (
-                      <label className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(recorded?.done)}
-                          disabled={!canCheck || complete.isPending}
-                          aria-label={`Mark ${assignment.slotName ?? "responsibility"} checked`}
-                          onChange={(event) => {
-                            void complete.mutateAsync({
-                              slotId: assignment.slotId,
-                              personId: assignment.personId,
-                              done: event.target.checked,
-                            });
-                          }}
-                        />
-                      </label>
-                    ) : null}
-                    {!slotted ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={skip.isPending}
-                        onClick={() => void skip.mutateAsync(assignment.personId)}
-                      >
-                        Skip
-                      </Button>
-                    ) : null}
-                  </div>
+                  {slotted && turn.trackCompletion ? (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(recorded?.done)}
+                        disabled={!canCheck || complete.isPending}
+                        aria-label={`Mark ${assignment.slotName ?? "responsibility"} checked`}
+                        onChange={(event) => {
+                          void complete.mutateAsync({
+                            slotId: assignment.slotId,
+                            personId: assignment.personId,
+                            done: event.target.checked,
+                          });
+                        }}
+                      />
+                    </label>
+                  ) : null}
                 </div>
                 {turn.trackCompletion && !slotted ? (
                   <form
@@ -405,9 +441,9 @@ function TurnDetail({
             );
           })}
       </ul>
-      {advance.isError || skip.isError || complete.isError ? (
+      {advance.isError || skip.isError || goTo.isError || complete.isError ? (
         <p className="text-sm text-destructive">
-          {advance.error?.message || skip.error?.message || complete.error?.message}
+          {advance.error?.message || skip.error?.message || goTo.error?.message || complete.error?.message}
         </p>
       ) : null}
       </CardContent>
@@ -525,6 +561,7 @@ export function TurnsPanel({ turnSlug }: { turnSlug?: string }) {
             </>
           ) : selectedTurn ? (
             <TurnDetail
+              key={selectedTurn.id}
               familyId={familyId}
               turn={selectedTurn}
               members={members.data ?? []}

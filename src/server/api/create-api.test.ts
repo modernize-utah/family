@@ -249,6 +249,36 @@ describe("turn API", () => {
     await expect(response.json()).resolves.toEqual({ turns: [] });
   });
 
+  it("goes to a selected person on a simple turn", async () => {
+    const goto = jest.fn(async () => ({ id: "turn_1", slug: "family-prayer" }));
+    const app = createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      turns: {
+        goto,
+      } as never,
+    });
+    const response = await app.request("http://localhost/api/v1/families/family_1/turns/family-prayer/goto", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ personId: "person_ben" }),
+    });
+    expect(response.status).toBe(200);
+    expect(goto).toHaveBeenCalledWith(
+      { tenantId: "tenant_1", userId: "user_1", method: "session" },
+      "family_1",
+      "family-prayer",
+      "person_ben",
+    );
+  });
+
   it("returns 403 when a viewer creates a turn", async () => {
     const response = await turnApp().request("http://localhost/api/v1/families/family_1/turns", {
       method: "POST",

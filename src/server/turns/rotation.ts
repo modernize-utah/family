@@ -46,6 +46,14 @@ export function advanceQueue(
   return { queuePersonIds: remaining, roundReset: false };
 }
 
+export function gotoQueue(participantPersonIds: string[], personId: string): string[] {
+  const index = participantPersonIds.indexOf(personId);
+  if (index < 0) {
+    throw new Error("Go To applies to a participant");
+  }
+  return participantPersonIds.slice(index);
+}
+
 export function resetQueue(participantPersonIds: string[]): string[] {
   return [...participantPersonIds];
 }

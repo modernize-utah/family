@@ -1,5 +1,5 @@
 export const TURN_INTERVALS = ["daily", "weekly", "monthly", "yearly", "other"] as const;
-export const TURN_EVENT_KINDS = ["next", "skip", "completion", "reset"] as const;
+export const TURN_EVENT_KINDS = ["next", "skip", "goto", "completion", "reset"] as const;
 
 export type TurnInterval = (typeof TURN_INTERVALS)[number];
 export type TurnEventKind = (typeof TURN_EVENT_KINDS)[number];

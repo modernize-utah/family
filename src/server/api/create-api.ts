@@ -148,6 +148,10 @@ const turnSkipInput = z.object({
   personId: z.string(),
 });
 
+const turnGotoInput = z.object({
+  personId: z.string(),
+});
+
 const turnCompletionInput = z.object({
   slotId: z.string().nullable().optional(),
   personId: z.string(),
@@ -1256,6 +1260,29 @@ export function createApi(deps: {
     try {
       return c.json({
         turn: await deps.turns.skip(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("turnSlug"),
+          parsed.data.personId,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/turns/:turnSlug/goto", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = turnGotoInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        turn: await deps.turns.goto(
           c.get("actor"),
           c.req.param("familyId"),
           c.req.param("turnSlug"),
