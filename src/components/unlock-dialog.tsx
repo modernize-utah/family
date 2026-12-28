@@ -46,11 +46,11 @@ export function UnlockDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Show secret field</DialogTitle>
-          <DialogDescription>Enter your 6-digit PIN or Modernize Utah password. You will not need to enter it again until you refresh the page.</DialogDescription>
+          <DialogDescription>Enter your 6-digit pincode or Modernize Utah password. You will not need to enter it again until you refresh the page.</DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="unlockPin">PIN</Label>
+            <Label htmlFor="unlockPin">Pincode</Label>
             <Input
               id="unlockPin"
               type="password"

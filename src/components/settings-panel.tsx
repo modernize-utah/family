@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CredentialsPanel } from "@/components/credentials-panel";
 import { NotesPanel } from "@/components/notes-panel";
+import { PasswordSettings } from "@/components/password-settings";
 import { PinSettings } from "@/components/pin-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,6 +49,7 @@ export function SettingsPanel() {
           Notes stay inside this tenant. Issue a JWT or an API key for <code>/api/v1</code>.
         </p>
       </div>
+      <PasswordSettings />
       <PinSettings />
       <CredentialsPanel />
       <NotesPanel />

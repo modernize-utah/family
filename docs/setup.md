@@ -19,6 +19,6 @@ Set `RESEND_API_KEY` and `FROM_EMAIL` to send family invite emails through Resen
 
 Set `FIELD_ENCRYPTION_KEY` to encrypt secret custom fields. If it is missing, the app derives a key from `AUTH_SECRET`.
 
-Secret unlock accepts a 6-digit PIN or the signed-in person's Modernize Utah password. Password unlock calls `POST /api/auth/check-password` with the stored OAuth access token. The password must be 12 to 128 characters.
+Secret unlock and Switch Member accept a 6-digit pincode or the intended person's Modernize Utah password. Password checks call `POST /api/auth/check-password` with the stored OAuth access token. Pincode checks call `POST /api/auth/authenticate-pincode`. Settings can change the current member password with `POST /api/auth/change-password` and the pincode with create or update pincode routes. The password must be 12 to 128 characters.
 
 Set `CRON_SECRET` so `/api/cron/assignment-reminders` can send due assignment reminder emails. The assignments page also fires due reminders when the assignee opens it.

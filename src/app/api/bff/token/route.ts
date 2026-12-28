@@ -10,7 +10,7 @@ export async function POST() {
   if (isResponse(actor)) {
     return actor;
   }
-  if (isProxying(actor)) {
+  if (isProxying(actor) && !actor.actingUserId) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
   const secret = process.env.AUTH_SECRET;

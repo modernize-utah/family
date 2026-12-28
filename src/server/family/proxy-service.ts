@@ -1,6 +1,7 @@
 import type { Actor } from "@/server/auth/actor";
 import { signedInUserId } from "@/server/auth/actor";
 import { runWithoutActingPerson } from "@/server/auth/acting-context";
+import { authenticateMuAuthPincode, checkMuAuthPassword } from "@/server/auth/mu-auth-credentials";
 import { isPersonId } from "@/server/auth/proxy-cookie";
 import {
   findPersonById,
@@ -32,6 +33,7 @@ async function membershipsForUser(userId: string) {
       displayName: string;
       slug: string;
       userId: string | null;
+      username: string | null;
     }> };
   }
   const families = await listFamiliesForUser(userId);
@@ -47,6 +49,7 @@ async function membershipsForUser(userId: string) {
         displayName: member.person.displayName || member.person.givenName || "Child",
         slug: member.person.slug,
         userId: member.person.userId,
+        username: member.person.username,
       });
     }
   }
@@ -73,12 +76,12 @@ export async function listProxyState(actor: Actor): Promise<ProxyState> {
 export async function resolveActingPerson(actor: Actor, personId: string): Promise<Person> {
   const userId = requireSignedIn(actor);
   if (!isPersonId(personId)) {
-    throw new ValidationError("Choose a child to act as");
+    throw new ValidationError("Choose a member to switch to");
   }
   return runWithoutActingPerson(async () => {
     const { person, memberships } = await membershipsForUser(userId);
     if (!person || !canActAsChild(person.id, personId, memberships)) {
-      throw new ForbiddenError("You can only act as a child in a family you parent or guard");
+      throw new ForbiddenError("You can only switch to a child in a family you parent or guard");
     }
     const child = await findPersonById(userId, personId);
     if (!child) {
@@ -86,6 +89,30 @@ export async function resolveActingPerson(actor: Actor, personId: string): Promi
     }
     return child;
   });
+}
+
+export async function verifySwitchCredentials(
+  actor: Actor,
+  person: Person,
+  input: { pincode?: string; password?: string },
+) {
+  const userId = requireSignedIn(actor);
+  if (!person.username) {
+    throw new ValidationError("This member needs a Modernize Utah account before you can switch to them");
+  }
+  const target = { username: person.username };
+  if (input.pincode) {
+    await authenticateMuAuthPincode(userId, input.pincode, target);
+    return;
+  }
+  if (input.password) {
+    const ok = await checkMuAuthPassword(userId, input.password, target);
+    if (!ok) {
+      throw new ForbiddenError("Password is incorrect");
+    }
+    return;
+  }
+  throw new ValidationError("Enter that member's pincode or password");
 }
 
 export async function applyProxyToActor(actor: Actor, personId: string | null): Promise<Actor> {
@@ -119,10 +146,21 @@ export async function applyProxyToActor(actor: Actor, personId: string | null): 
   }
 }
 
+export async function startProxy(
+  actor: Actor,
+  personId: string,
+  credentials: { pincode?: string; password?: string },
+) {
+  const child = await resolveActingPerson(actor, personId);
+  await verifySwitchCredentials(actor, child, credentials);
+  return child;
+}
+
 export function createProxyService() {
   return {
     state: listProxyState,
     resolve: resolveActingPerson,
+    start: startProxy,
   };
 }
 

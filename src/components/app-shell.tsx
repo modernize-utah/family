@@ -246,7 +246,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>
-                {acting ? `Acting as ${displayName}` : (user.email ?? user.name ?? "Account")}
+                {acting ? `Switched to ${displayName}` : (user.email ?? user.name ?? "Account")}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>

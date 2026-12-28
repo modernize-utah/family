@@ -374,7 +374,18 @@ describe("proxy API", () => {
         async resolve(_actor, personId) {
           if (personId !== child.id) {
             const { ForbiddenError } = await import("@/server/tenancy/errors");
-            throw new ForbiddenError("You can only act as a child in a family you parent or guard");
+            throw new ForbiddenError("You can only switch to a child in a family you parent or guard");
+          }
+          return child;
+        },
+        async start(_actor, personId, credentials) {
+          if (personId !== child.id) {
+            const { ForbiddenError } = await import("@/server/tenancy/errors");
+            throw new ForbiddenError("You can only switch to a child in a family you parent or guard");
+          }
+          if (!credentials.pincode && !credentials.password) {
+            const { ValidationError } = await import("@/server/tenancy/errors");
+            throw new ValidationError("Enter that member's pincode or password");
           }
           return child;
         },
@@ -386,17 +397,26 @@ describe("proxy API", () => {
     const response = await proxyApp("session").request("http://localhost/api/v1/proxy", {
       method: "POST",
       headers: { "content-type": "application/json", origin: "http://localhost" },
-      body: JSON.stringify({ personId: child.id }),
+      body: JSON.stringify({ personId: child.id, pincode: "482917" }),
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("set-cookie")).toContain("family.acting_person=person_child");
+  });
+
+  it("requires the target member pincode or password", async () => {
+    const response = await proxyApp("session").request("http://localhost/api/v1/proxy", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ personId: child.id }),
+    });
+    expect(response.status).toBe(400);
   });
 
   it("rejects proxy changes from a JWT caller", async () => {
     const response = await proxyApp("jwt").request("http://localhost/api/v1/proxy", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ personId: child.id }),
+      body: JSON.stringify({ personId: child.id, pincode: "482917" }),
     });
     expect(response.status).toBe(403);
   });

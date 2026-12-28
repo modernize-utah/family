@@ -11,6 +11,7 @@ const memberships = [
     displayName: "Ada",
     slug: "ada",
     userId: "user_mom",
+    username: null,
   },
   {
     familyId: "family_1",
@@ -20,6 +21,7 @@ const memberships = [
     displayName: "Byron",
     slug: "byron",
     userId: "user_child",
+    username: "byron",
   },
   {
     familyId: "family_1",
@@ -29,6 +31,7 @@ const memberships = [
     displayName: "Guest",
     slug: "guest",
     userId: null,
+    username: null,
   },
   {
     familyId: "family_2",
@@ -38,6 +41,7 @@ const memberships = [
     displayName: "Byron",
     slug: "byron",
     userId: "user_child",
+    username: "byron",
   },
   {
     familyId: "family_2",
@@ -47,6 +51,7 @@ const memberships = [
     displayName: "Ada",
     slug: "ada",
     userId: "user_mom",
+    username: null,
   },
 ];
 
@@ -57,6 +62,7 @@ describe("proxy targets", () => {
         personId: "person_child",
         displayName: "Byron",
         slug: "byron",
+        username: "byron",
         hasAccount: true,
         familyNames: ["Lovelace", "Byron"],
       },

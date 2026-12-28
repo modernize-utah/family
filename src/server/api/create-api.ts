@@ -162,6 +162,8 @@ const turnCompletionInput = z.object({
 
 const proxyInput = z.object({
   personId: z.string(),
+  pincode: z.string().optional(),
+  password: z.string().optional(),
 });
 
 async function readJson(c: { req: { json: () => Promise<unknown> } }) {
@@ -265,7 +267,10 @@ export function createApi(deps: {
       return c.json({ error: "invalid request" }, 400);
     }
     try {
-      const child = await deps.proxy.resolve(actor, parsed.data.personId);
+      const child = await deps.proxy.start(actor, parsed.data.personId, {
+        pincode: parsed.data.pincode,
+        password: parsed.data.password,
+      });
       c.header("Set-Cookie", actingPersonCookie(child.id));
       return c.json({ proxy: { active: true, actingPerson: child } });
     } catch (error) {
@@ -946,6 +951,50 @@ export function createApi(deps: {
     }
   });
 
+  app.get("/settings/pincode", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.fields.pincodeStatus(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.put("/settings/pincode", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { pincode?: string; currentPincode?: string } | null;
+    if (!body?.pincode) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(await deps.fields.setPincode(c.get("actor"), body.pincode, body.currentPincode));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.put("/settings/password", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { currentPassword?: string; newPassword?: string } | null;
+    if (!body?.currentPassword || !body.newPassword) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(await deps.fields.changePassword(c.get("actor"), body.currentPassword, body.newPassword));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
   app.put("/settings/pin", async (c) => {
     if (!deps.fields) {
       return c.json({ error: "not found" }, 404);
@@ -1332,7 +1381,7 @@ export function createApi(deps: {
 
   app.post("/tokens", async (c) => {
     const actor = c.get("actor");
-    if (actor.method !== "session" || !deps.issueToken || isProxying(actor)) {
+    if (actor.method !== "session" || !deps.issueToken || (isProxying(actor) && !actor.actingUserId)) {
       return c.json({ error: "forbidden" }, 403);
     }
     try {
@@ -1345,7 +1394,7 @@ export function createApi(deps: {
 
   app.get("/keys", async (c) => {
     const actor = c.get("actor");
-    if (actor.method !== "session" || !deps.listKeys || isProxying(actor)) {
+    if (actor.method !== "session" || !deps.listKeys || (isProxying(actor) && !actor.actingUserId)) {
       return c.json({ error: "forbidden" }, 403);
     }
     return c.json({ keys: await deps.listKeys(actor) });
@@ -1353,7 +1402,7 @@ export function createApi(deps: {
 
   app.post("/keys", async (c) => {
     const actor = c.get("actor");
-    if (actor.method !== "session" || !deps.createKey || isProxying(actor)) {
+    if (actor.method !== "session" || !deps.createKey || (isProxying(actor) && !actor.actingUserId)) {
       return c.json({ error: "forbidden" }, 403);
     }
     const body = (await readJson(c)) as { name?: string } | null;

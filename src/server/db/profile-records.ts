@@ -223,6 +223,62 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
   });
 }
 
+export async function updateCurrentPersonProfile(userId: string, input: ProfileInput): Promise<Profile> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const person = await findPersonRowInScope(db, userId);
+    if (!person) {
+      throw new Error("Person is missing");
+    }
+    const givenName = input.givenName ?? asString(person.givenName);
+    const middleName = input.middleName ?? asString(person.middleName);
+    const familyName = input.familyName ?? asString(person.familyName);
+    const displayName =
+      input.displayName ??
+      displayNameFrom({
+        preferredName: input.preferredName ?? "",
+        givenName,
+        middleName,
+        familyName,
+      });
+    const nextSlug =
+      (input.slug ? slugFromName(input.slug, "member") : "") ||
+      asString(person.slug) ||
+      slugFromName(personFullName({ givenName, middleName, familyName, displayName }), "member");
+    await db.person.updateMany({
+      where: { id: asString(person.id) },
+      data: {
+        givenName,
+        middleName,
+        familyName,
+        displayName,
+        slug: nextSlug,
+        birthDate: input.birthDate === undefined ? person.birthDate : input.birthDate ? new Date(input.birthDate) : null,
+        sex: input.sex === undefined ? person.sex : input.sex,
+        phone: input.phone ?? asString(person.phone),
+        altEmail: input.altEmail ?? asString(person.altEmail),
+      },
+    });
+    const updated = await db.person.findFirst({ where: { id: asString(person.id) } });
+    const mapped = mapPerson(updated ?? person);
+    return {
+      id: mapped.userId ?? mapped.id,
+      userId: mapped.userId ?? userId,
+      givenName: mapped.givenName,
+      middleName: mapped.middleName,
+      familyName: mapped.familyName,
+      preferredName: input.preferredName ?? "",
+      displayName: mapped.displayName,
+      bio: input.bio ?? "",
+      birthDate: mapped.birthDate,
+      sex: mapped.sex,
+      phone: mapped.phone,
+      altEmail: mapped.altEmail,
+      image: input.image ?? null,
+      onboardingCompletedAt: new Date(0).toISOString(),
+    };
+  });
+}
+
 export async function completeOnboarding(userId: string, input: ProfileInput): Promise<Profile> {
   await updateProfile(userId, input);
   return withScope({ type: "user", userId }, async (db) => {

@@ -7,7 +7,7 @@ export async function GET() {
   if (isResponse(actor)) {
     return actor;
   }
-  if (isProxying(actor)) {
+  if (isProxying(actor) && !actor.actingUserId) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
   const keys = await listApiKeys(actor.tenantId);
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   if (isResponse(actor)) {
     return actor;
   }
-  if (isProxying(actor)) {
+  if (isProxying(actor) && !actor.actingUserId) {
     return Response.json({ error: "forbidden" }, { status: 403 });
   }
   const body = (await request.json().catch(() => null)) as { name?: string } | null;

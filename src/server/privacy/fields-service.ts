@@ -1,6 +1,12 @@
 import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
-import { checkMuAuthPassword } from "@/server/auth/mu-auth-password";
+import {
+  authenticateMuAuthPincode,
+  changeMuAuthPassword,
+  checkMuAuthPassword,
+  muAuthPincodeStatus,
+  saveMuAuthPincode,
+} from "@/server/auth/mu-auth-credentials";
 import { findFamilyForUser, findPersonById, listFamiliesForPerson, listFamilyMembers, listRelationshipsForPerson } from "@/server/db/family-records";
 import { findCurrentPerson, findProfileByUserId, findPublicProfileBySlug, mapPerson } from "@/server/db/profile-records";
 import {
@@ -373,9 +379,6 @@ export function createFieldsService() {
       actor: Actor,
       input: { personId: string; label: string; valueKind: ValueKind; visibility: Visibility; secret: boolean },
     ) {
-      if (isProxying(actor)) {
-        throw new ForbiddenError("Stop acting as this child before copying a field to family members");
-      }
       const userId = requireUser(actor);
       const viewer = await findPersonById(userId, input.personId);
       if (!viewer) {
@@ -496,9 +499,6 @@ export function createFieldsService() {
 
     async requireParentEditor(actor: Actor, familyIdOrSlug: string) {
       const userId = requireUser(actor);
-      if (isProxying(actor)) {
-        throw new ForbiddenError("Stop acting as this child before changing inherited fields");
-      }
       const family = await findFamilyForUser(userId, familyIdOrSlug);
       if (!family) {
         throw new NotFoundError("Family not found");
@@ -652,6 +652,47 @@ export function createFieldsService() {
       return { hasPin: true };
     },
 
+    async credentialTarget(actor: Actor) {
+      const userId = requireUser(actor);
+      const person = await findCurrentPerson(userId);
+      if (!person) {
+        throw new NotFoundError("Person not found");
+      }
+      const tokenUserId = signedInUserId(actor) ?? userId;
+      return {
+        tokenUserId,
+        target: isProxying(actor) ? { username: person.username } : undefined,
+        person,
+      };
+    },
+
+    async pincodeStatus(actor: Actor) {
+      requireSession(actor);
+      const { tokenUserId, target, person } = await this.credentialTarget(actor);
+      if (isProxying(actor) && !person.username) {
+        return { hasPincode: false };
+      }
+      return muAuthPincodeStatus(tokenUserId, target);
+    },
+
+    async setPincode(actor: Actor, pincode: string, currentPincode?: string) {
+      requireSession(actor);
+      const { tokenUserId, target, person } = await this.credentialTarget(actor);
+      if (!person.username && isProxying(actor)) {
+        throw new ValidationError("This member needs a Modernize Utah account before a pincode can be saved");
+      }
+      return saveMuAuthPincode(tokenUserId, { pincode, currentPincode }, target);
+    },
+
+    async changePassword(actor: Actor, currentPassword: string, newPassword: string) {
+      requireSession(actor);
+      const { tokenUserId, target, person } = await this.credentialTarget(actor);
+      if (!person.username && isProxying(actor)) {
+        throw new ValidationError("This member needs a Modernize Utah account before a password can be changed");
+      }
+      return changeMuAuthPassword(tokenUserId, { currentPassword, newPassword }, target);
+    },
+
     async unlock(actor: Actor, input: { pin?: string; password?: string }) {
       requireSession(actor);
       const userId = requireUser(actor);
@@ -660,9 +701,26 @@ export function createFieldsService() {
         throw new NotFoundError("Person not found");
       }
       if (input.pin) {
+        const person = await findCurrentPerson(userId);
+        const tokenUserId = signedInUserId(actor) ?? userId;
+        if (person?.username) {
+          try {
+            await authenticateMuAuthPincode(
+              tokenUserId,
+              input.pin,
+              isProxying(actor) ? { username: person.username } : undefined,
+            );
+            await this.auditUnlockedSecrets(actor);
+            return createUnlockGrant(userId, personId);
+          } catch (error) {
+            if (!(error instanceof ValidationError) || !/pincode/i.test(error.message)) {
+              throw error;
+            }
+          }
+        }
         const pin = await findPin(userId, personId);
         if (!pin) {
-          throw new ValidationError("Set a 6-digit PIN in Settings before unlocking with a PIN");
+          throw new ValidationError("Set a 6-digit pincode in Settings before unlocking with a pincode");
         }
         if (pin.lockedUntil && new Date(pin.lockedUntil).getTime() > Date.now()) {
           throw new ForbiddenError("PIN unlock is temporarily locked");
@@ -678,21 +736,26 @@ export function createFieldsService() {
         return createUnlockGrant(userId, personId);
       }
       if (input.password) {
-        if (isProxying(actor) && !actor.actingUserId) {
-          throw new ForbiddenError("This child needs a PIN to unlock secrets");
-        }
-        const passwordUserId = actor.actingUserId ?? signedInUserId(actor) ?? actor.userId;
+        const person = await findCurrentPerson(userId);
+        const passwordUserId = signedInUserId(actor) ?? actor.userId;
         if (!passwordUserId) {
           throw new ForbiddenError("A signed-in user is required");
         }
-        const ok = await checkMuAuthPassword(passwordUserId, input.password);
+        if (isProxying(actor) && !person?.username) {
+          throw new ForbiddenError("This member needs a pincode to unlock secrets");
+        }
+        const ok = await checkMuAuthPassword(
+          passwordUserId,
+          input.password,
+          isProxying(actor) ? { username: person?.username } : undefined,
+        );
         if (!ok) {
           throw new ForbiddenError("Password is incorrect");
         }
         await this.auditUnlockedSecrets(actor);
         return createUnlockGrant(userId, personId);
       }
-      throw new ValidationError("Enter a PIN or password");
+      throw new ValidationError("Enter a pincode or password");
     },
 
     async auditUnlockedSecrets(actor: Actor) {

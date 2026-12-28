@@ -98,6 +98,31 @@ export function useSetPin() {
   });
 }
 
+export function usePincodeStatus() {
+  return useQuery({
+    queryKey: ["settings", "pincode"],
+    queryFn: () => api<{ hasPincode: boolean }>("/api/v1/settings/pincode"),
+  });
+}
+
+export function useSetPincode() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { pincode: string; currentPincode?: string }) =>
+      api("/api/v1/settings/pincode", { method: "PUT", body: JSON.stringify(input) }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["settings", "pincode"] });
+    },
+  });
+}
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (input: { currentPassword: string; newPassword: string }) =>
+      api("/api/v1/settings/password", { method: "PUT", body: JSON.stringify(input) }),
+  });
+}
+
 export function useFieldTemplates(familyId: string, enabled = true) {
   return useQuery({
     queryKey: ["families", familyId, "field-templates"],

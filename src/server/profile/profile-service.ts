@@ -7,6 +7,7 @@ import {
   findCurrentPerson,
   findPersonForUser,
   findProfile,
+  updateCurrentPersonProfile,
   updateProfile,
 } from "@/server/db/profile-records";
 import { countFamiliesForUser } from "@/server/db/family-records";
@@ -41,12 +42,6 @@ function profileFromPerson(person: Person, userId: string): Profile {
     image: null,
     onboardingCompletedAt: new Date(0).toISOString(),
   };
-}
-
-function assertNotProxying(actor: Actor) {
-  if (isProxying(actor) && !actor.actingUserId) {
-    throw new ForbiddenError("Stop acting as this child before changing a profile");
-  }
 }
 
 function trim(value: string | undefined, max: number, label: string): string | undefined {
@@ -142,11 +137,13 @@ export function createProfileService() {
 
     async update(actor: Actor, input: ProfileInput): Promise<Profile> {
       const userId = requireUser(actor);
-      assertNotProxying(actor);
-      await ensureProfile({ id: userId });
       const next = normalizeProfileInput(input);
       assertSlug(next.slug);
       try {
+        if (isProxying(actor) && !actor.actingUserId) {
+          return await updateCurrentPersonProfile(userId, next);
+        }
+        await ensureProfile({ id: userId });
         return await updateProfile(userId, next);
       } catch (error) {
         if (isUniqueConflict(error)) {
@@ -158,14 +155,13 @@ export function createProfileService() {
 
     async complete(actor: Actor, input: ProfileInput): Promise<Profile> {
       const userId = requireUser(actor);
-      assertNotProxying(actor);
-      if (isProxying(actor)) {
-        throw new ForbiddenError("Stop acting as this child before finishing onboarding");
+      const next = normalizeProfileInput(input, { completing: true });
+      assertSlug(next.slug);
+      if (isProxying(actor) && !actor.actingUserId) {
+        return updateCurrentPersonProfile(userId, next);
       }
       await ensureProfile({ id: userId });
       await ensurePersonForUser({ id: userId });
-      const next = normalizeProfileInput(input, { completing: true });
-      assertSlug(next.slug);
       return completeOnboarding(userId, next);
     },
   };

@@ -12,6 +12,7 @@ export type ProxyTarget = {
   personId: string;
   displayName: string;
   slug: string;
+  username: string | null;
   hasAccount: boolean;
   familyNames: string[];
 };
@@ -24,7 +25,7 @@ export type ProxyState = {
 
 export function proxyTargetsFor(
   actorPersonId: string,
-  memberships: Array<ProxyMembership & { displayName: string; slug: string; userId: string | null }>,
+  memberships: Array<ProxyMembership & { displayName: string; slug: string; userId: string | null; username?: string | null }>,
 ): ProxyTarget[] {
   const actorFamilies = new Map<string, string>();
   for (const membership of memberships) {
@@ -56,7 +57,8 @@ export function proxyTargetsFor(
       personId: membership.personId,
       displayName: membership.displayName,
       slug: membership.slug,
-      hasAccount: Boolean(membership.userId),
+      username: membership.username ?? null,
+      hasAccount: Boolean(membership.userId || membership.username),
       familyNames: [familyName],
     });
   }

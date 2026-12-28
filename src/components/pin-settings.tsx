@@ -5,62 +5,62 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { usePinStatus, useSetPin } from "@/hooks/use-fields";
+import { usePincodeStatus, useSetPincode } from "@/hooks/use-fields";
 
 export function PinSettings() {
-  const status = usePinStatus();
-  const setPin = useSetPin();
-  const [pin, setPinValue] = useState("");
-  const [currentPin, setCurrentPin] = useState("");
+  const status = usePincodeStatus();
+  const setPincode = useSetPincode();
+  const [pincode, setPincodeValue] = useState("");
+  const [currentPincode, setCurrentPincode] = useState("");
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    await setPin.mutateAsync({ pin, currentPin: currentPin || undefined });
-    setPinValue("");
-    setCurrentPin("");
+    await setPincode.mutateAsync({ pincode, currentPincode: currentPincode || undefined });
+    setPincodeValue("");
+    setCurrentPincode("");
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Secret unlock PIN</CardTitle>
+        <CardTitle>Pincode</CardTitle>
         <CardDescription>
-          Set a 6-digit PIN to reveal secret profile fields. You can also unlock with your Modernize Utah password.
+          Set a 6-digit pincode for secret fields and switching members. You can also use the Modernize Utah password.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-          {status.data?.hasPin ? (
+          {status.data?.hasPincode ? (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="currentPin">Current PIN</Label>
+              <Label htmlFor="currentPincode">Current pincode</Label>
               <Input
-                id="currentPin"
+                id="currentPincode"
                 type="password"
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={6}
-                value={currentPin}
-                onChange={(event) => setCurrentPin(event.target.value)}
+                value={currentPincode}
+                onChange={(event) => setCurrentPincode(event.target.value)}
               />
             </div>
           ) : null}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="newPin">{status.data?.hasPin ? "New PIN" : "PIN"}</Label>
+            <Label htmlFor="newPincode">{status.data?.hasPincode ? "New pincode" : "Pincode"}</Label>
             <Input
-              id="newPin"
+              id="newPincode"
               type="password"
               inputMode="numeric"
               autoComplete="off"
               maxLength={6}
-              value={pin}
-              onChange={(event) => setPinValue(event.target.value)}
+              value={pincode}
+              onChange={(event) => setPincodeValue(event.target.value)}
               required
             />
           </div>
-          {setPin.isError ? <p className="text-sm text-destructive">{setPin.error.message}</p> : null}
-          {setPin.isSuccess ? <p className="text-sm text-muted-foreground">PIN saved.</p> : null}
-          <Button type="submit" disabled={setPin.isPending}>
-            Save PIN
+          {setPincode.isError ? <p className="text-sm text-destructive">{setPincode.error.message}</p> : null}
+          {setPincode.isSuccess ? <p className="text-sm text-muted-foreground">Pincode saved.</p> : null}
+          <Button type="submit" disabled={setPincode.isPending}>
+            Save pincode
           </Button>
         </form>
       </CardContent>

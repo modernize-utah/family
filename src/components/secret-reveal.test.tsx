@@ -50,9 +50,9 @@ describe("secret field visibility", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Show Locker Code" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByLabelText("PIN")).toHaveAttribute("type", "password");
+    expect(screen.getByLabelText("Pincode")).toHaveAttribute("type", "password");
 
-    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "123456" } });
+    fireEvent.change(screen.getByLabelText("Pincode"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
 
     await waitFor(() => {
