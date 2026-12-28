@@ -11,12 +11,11 @@ import {
   HiOutlineCalendarDays,
   HiOutlineClipboardDocumentList,
   HiOutlineBars3,
-  HiOutlineChevronLeft,
-  HiOutlineChevronRight,
   HiOutlineUser,
   HiOutlineCog6Tooth,
   HiOutlineHome,
 } from "react-icons/hi2";
+import { PanelLeft } from "lucide-react";
 import { AssignmentReminderBanner } from "@/components/assignment-reminder-banner";
 import { BrandLogo } from "@/components/brand-logo";
 import { ProxyBanner, ProxySwitcher } from "@/components/proxy-switcher";
@@ -83,39 +82,14 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
           compact ? "w-16" : "w-64",
         )}
       >
-        <div className={cn("flex items-center gap-2 px-3 py-3", compact ? "justify-center" : "justify-between")}>
+        <div className={cn("flex items-center gap-2 px-3 py-3", compact ? "justify-center" : "")}>
           <BrandLogo
             href={defaultFamily ? familyPath(defaultFamily) : "/families/new"}
             size={32}
             withWordmark={false}
             wordmarkImage={!compact}
           />
-          {compact ? null : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="hidden md:inline-flex"
-              onClick={() => setCollapsed(true)}
-              aria-label="Collapse sidebar"
-            >
-              <HiOutlineChevronLeft aria-hidden />
-            </Button>
-          )}
         </div>
-        {compact ? (
-          <div className="hidden justify-center px-2 pb-2 md:flex">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setCollapsed(false)}
-              aria-label="Expand sidebar"
-            >
-              <HiOutlineChevronRight aria-hidden />
-            </Button>
-          </div>
-        ) : null}
         <nav className="flex flex-1 flex-col gap-1 px-2" aria-label="App">
           <Link
             href="/messages"
@@ -188,6 +162,17 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             {compact ? <span className="sr-only">Responsibilities</span> : <span>Responsibilities</span>}
           </Link>
         </nav>
+        <div className={cn("mt-auto hidden px-2 py-3 md:flex", compact ? "justify-center" : "")}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setCollapsed((value) => !value)}
+            aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <PanelLeft aria-hidden />
+          </Button>
+        </div>
       </aside>
     );
   }

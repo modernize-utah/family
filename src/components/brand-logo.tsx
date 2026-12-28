@@ -21,12 +21,12 @@ export function BrandLogo({
 }: BrandLogoProps) {
   const content = wordmarkImage ? (
     <Image
-      src="/icons/family-is-life-text.png"
+      src="/icons/fil-logo.png"
       alt="Family is Life"
       width={2000}
       height={706}
       preload={preload}
-      className="h-9 w-auto max-w-[11.5rem] object-contain object-left dark:rounded-md dark:bg-brand-cream dark:px-1.5 dark:py-1"
+      className="h-10 w-auto max-w-[13.5rem] bg-transparent object-contain object-left"
     />
   ) : (
     <>
