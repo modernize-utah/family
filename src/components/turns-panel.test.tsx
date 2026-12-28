@@ -8,7 +8,7 @@ import type { Turn } from "@/server/turns/types";
 const mutateAsync = jest.fn();
 
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
 jest.mock("../hooks/use-families", () => ({
@@ -48,6 +48,8 @@ const slottedTurn: Turn = {
   weekday: null,
   nextDate: null,
   trackCompletion: true,
+  kind: "responsibility",
+  rotate: true,
   createdByPersonId: "person_ada",
   createdByName: "Ada",
   queuePersonIds: ["person_cambry", "person_maiya"],
@@ -87,6 +89,8 @@ const simpleTurn: Turn = {
   title: "Family prayer",
   description: "Evening prayer",
   trackCompletion: false,
+  kind: "turn",
+  rotate: true,
   slots: [],
   currentAssignments: [
     { slotId: null, slotName: null, personId: "person_cambry", personName: "Cambry Elizabeth Baddley" },
@@ -114,8 +118,8 @@ describe("turns panel", () => {
     currentTurn = slottedTurn;
   });
 
-  it("keeps Next with the turn header on a slotted turn", () => {
-    render(<TurnsPanel turnSlug="chores" />);
+  it("keeps Next with the responsibility header on a slotted responsibility", () => {
+    render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
     expect(screen.getByText("Kid's Weekly Bathroom Chores")).toBeInTheDocument();
     const next = screen.getByRole("button", { name: "Next" });
     const toilet = screen.getByText("Toilet").closest("li");
@@ -123,6 +127,15 @@ describe("turns panel", () => {
     expect(within(toilet as HTMLElement).queryByRole("button", { name: "Next" })).toBeNull();
     expect(next).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Go To" })).toBeNull();
+  });
+
+  it("records a non-rotating responsibility without Skip or Go To", () => {
+    currentTurn = { ...slottedTurn, rotate: false };
+    render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
+    expect(screen.getByRole("button", { name: "Next interval" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Go To" })).toBeNull();
+    expect(screen.getByText("Assignments stay the same. Record whether each responsibility was done for this interval.")).toBeInTheDocument();
   });
 
   it("keeps Next and Skip with the current person on a simple turn", () => {

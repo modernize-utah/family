@@ -138,11 +138,13 @@ const turnInput = z.object({
   weekday: z.number().int().nullable().optional(),
   nextDate: z.string().nullable().optional(),
   trackCompletion: z.boolean().optional(),
+  kind: z.enum(["turn", "responsibility"]).optional(),
+  rotate: z.boolean().optional(),
   participantPersonIds: z.array(z.string()),
   slotNames: z.array(z.string()).optional(),
 });
 
-const turnPatch = turnInput.partial();
+const turnPatch = turnInput.omit({ kind: true }).partial();
 
 const turnSkipInput = z.object({
   personId: z.string(),
@@ -1215,7 +1217,9 @@ export function createApi(deps: {
       return c.json({ error: "not found" }, 404);
     }
     try {
-      return c.json({ turns: await deps.turns.list(c.get("actor"), c.req.param("familyId")) });
+      return c.json({
+        turns: await deps.turns.list(c.get("actor"), c.req.param("familyId"), c.req.query("kind")),
+      });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

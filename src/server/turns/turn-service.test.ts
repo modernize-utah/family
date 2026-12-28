@@ -71,6 +71,8 @@ const turn = {
   weekday: null,
   nextDate: null,
   trackCompletion: false,
+  kind: "turn" as const,
+  rotate: true,
   createdByPersonId: "person_ada",
   createdByName: "Ada",
   queuePersonIds: ["person_ada", "person_ben"],
@@ -161,6 +163,27 @@ describe("turn service", () => {
     expect(createTurnForUser).toHaveBeenCalled();
   });
 
+  it("creates a non-rotating responsibility that tracks completion", async () => {
+    const service = createTurnService();
+    await service.create(actor, "family_1", {
+      title: "Dishes",
+      kind: "responsibility",
+      rotate: false,
+      participantPersonIds: ["person_ada", "person_ben"],
+      slotNames: ["Wash", "Dry"],
+    });
+    expect(createTurnForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({
+        kind: "responsibility",
+        rotate: false,
+        trackCompletion: true,
+        slotNames: ["Wash", "Dry"],
+      }),
+    );
+  });
+
   it("lets a viewer advance a turn", async () => {
     jest.mocked(getMembershipForUser).mockResolvedValue(membership("viewer"));
     const service = createTurnService();
@@ -205,6 +228,33 @@ describe("turn service", () => {
       ...turn,
       slots: [{ id: "slot_1", name: "Toilet", position: 0 }],
       currentAssignments: [{ slotId: "slot_1", slotName: "Toilet", personId: "person_ada", personName: "Ada" }],
+    });
+    const service = createTurnService();
+    await expect(service.skip(actor, "family_1", "family-prayer", "person_ada")).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("starts the next interval without rotating when rotate is off", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      rotate: false,
+      trackCompletion: true,
+      slots: [{ id: "slot_1", name: "Toilet", position: 0 }],
+      currentAssignments: [{ slotId: "slot_1", slotName: "Toilet", personId: "person_ada", personName: "Ada" }],
+    });
+    const service = createTurnService();
+    await expect(service.next(actor, "family_1", "family-prayer")).resolves.toMatchObject({
+      kind: "responsibility",
+      rotate: false,
+    });
+    expect(updateTurnForUser).toHaveBeenCalledWith("user_1", "family_1", "turn_1", { roundNumber: 2 });
+  });
+
+  it("rejects skip when a responsibility does not rotate", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      rotate: false,
     });
     const service = createTurnService();
     await expect(service.skip(actor, "family_1", "family-prayer", "person_ada")).rejects.toBeInstanceOf(ValidationError);

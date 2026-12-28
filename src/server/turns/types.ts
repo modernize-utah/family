@@ -1,4 +1,4 @@
-import type { TurnEventKind, TurnInterval } from "@/server/turns/constants";
+import type { TurnEventKind, TurnInterval, TurnKind } from "@/server/turns/constants";
 
 export type TurnParticipant = {
   personId: string;
@@ -61,6 +61,8 @@ export type Turn = {
   weekday: number | null;
   nextDate: string | null;
   trackCompletion: boolean;
+  kind: TurnKind;
+  rotate: boolean;
   createdByPersonId: string;
   createdByName: string;
   queuePersonIds: string[];
@@ -82,6 +84,8 @@ export type TurnInput = {
   weekday?: number | null;
   nextDate?: string | null;
   trackCompletion?: boolean;
+  kind?: TurnKind;
+  rotate?: boolean;
   participantPersonIds: string[];
   slotNames?: string[];
 };
@@ -94,6 +98,7 @@ export type TurnPatch = {
   weekday?: number | null;
   nextDate?: string | null;
   trackCompletion?: boolean;
+  rotate?: boolean;
   participantPersonIds?: string[];
   slotNames?: string[];
 };

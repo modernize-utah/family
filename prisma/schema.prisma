@@ -477,6 +477,8 @@ model Turn {
   weekday            Int?
   nextDate           DateTime?         @map("next_date") @db.Date
   trackCompletion    Boolean           @default(false) @map("track_completion")
+  kind               String            @default("turn")
+  rotate             Boolean           @default(true)
   createdByPersonId  String            @map("created_by_person_id")
   queuePersonIds     String[]          @default([]) @map("queue_person_ids")
   roundNumber        Int               @default(1) @map("round_number")

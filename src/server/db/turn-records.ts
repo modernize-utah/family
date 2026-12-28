@@ -3,7 +3,14 @@ import { findPersonRowInScope } from "@/server/db/current-person";
 import { asBoolean, asDateOnly, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import { createId, withScope, type ScopedClient } from "@/server/db/scoped";
-import { isTurnEventKind, isTurnInterval, type TurnEventKind, type TurnInterval } from "@/server/turns/constants";
+import {
+  isTurnEventKind,
+  isTurnInterval,
+  isTurnKind,
+  type TurnEventKind,
+  type TurnInterval,
+  type TurnKind,
+} from "@/server/turns/constants";
 import { currentHolderIds } from "@/server/turns/rotation";
 import type {
   Turn,
@@ -100,13 +107,21 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
   );
   const slots = slotRows.map(mapSlot);
   const queuePersonIds = asStringArray(row.queuePersonIds);
-  const holderIds = currentHolderIds(queuePersonIds, slots.length);
-  const currentAssignments = holderIds.map((personId, index) => ({
-    slotId: slots[index]?.id ?? null,
-    slotName: slots[index]?.name ?? null,
-    personId,
-    personName: names.get(personId) ?? "Family member",
-  }));
+  const rotate = row.rotate !== false;
+  const currentAssignments =
+    !rotate && slots.length === 0
+      ? participants.map((participant) => ({
+          slotId: null,
+          slotName: null,
+          personId: participant.personId,
+          personName: participant.name,
+        }))
+      : currentHolderIds(queuePersonIds, slots.length).map((personId, index) => ({
+          slotId: slots[index]?.id ?? null,
+          slotName: slots[index]?.name ?? null,
+          personId,
+          personName: names.get(personId) ?? "Family member",
+        }));
   const slotNames = new Map(slots.map((slot) => [slot.id, slot.name]));
   const completions: TurnCompletion[] = completionRows.map((item) => {
     const slotId = asStringOrNull(item.slotId);
@@ -145,6 +160,7 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     };
   });
   const interval = asString(row.interval);
+  const kind = asString(row.kind);
   return {
     id: turnId,
     familyId,
@@ -157,6 +173,8 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     weekday: asNumberOrNull(row.weekday),
     nextDate: asDateOnly(row.nextDate),
     trackCompletion: asBoolean(row.trackCompletion),
+    kind: isTurnKind(kind) ? kind : "turn",
+    rotate,
     createdByPersonId: asString(row.createdByPersonId),
     createdByName: names.get(asString(row.createdByPersonId)) ?? "Family member",
     queuePersonIds,
@@ -178,10 +196,10 @@ export async function currentTurnPerson(userId: string) {
   });
 }
 
-export async function listTurnsForUser(userId: string, familyId: string): Promise<Turn[]> {
+export async function listTurnsForUser(userId: string, familyId: string, kind?: TurnKind): Promise<Turn[]> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
     const rows = await db.turn.findMany({
-      where: { familyId },
+      where: kind ? { familyId, kind } : { familyId },
       orderBy: { createdAt: "desc" },
     });
     const turns: Turn[] = [];
@@ -263,6 +281,8 @@ export async function createTurnForUser(
     weekday: number | null;
     nextDate: Date | null;
     trackCompletion: boolean;
+    kind: TurnKind;
+    rotate: boolean;
     createdByPersonId: string;
     participantPersonIds: string[];
     slotNames: string[];
@@ -284,6 +304,8 @@ export async function createTurnForUser(
         weekday: input.weekday,
         nextDate: input.nextDate,
         trackCompletion: input.trackCompletion,
+        kind: input.kind,
+        rotate: input.rotate,
         createdByPersonId: input.createdByPersonId,
         queuePersonIds: input.participantPersonIds,
         roundNumber: 1,

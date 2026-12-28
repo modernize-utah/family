@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { TurnKind } from "@/server/turns/constants";
 import type { Turn, TurnCompletionInput, TurnInput, TurnPatch } from "@/server/turns/types";
 
 function invalidateTurns(queryClient: ReturnType<typeof useQueryClient>, familyId: string) {
@@ -9,11 +10,12 @@ function invalidateTurns(queryClient: ReturnType<typeof useQueryClient>, familyI
   void queryClient.invalidateQueries({ queryKey: ["turns"] });
 }
 
-export function useTurns(familyId: string) {
+export function useTurns(familyId: string, kind?: TurnKind) {
   return useQuery({
-    queryKey: ["families", familyId, "turns"],
+    queryKey: ["families", familyId, "turns", kind ?? "all"],
     queryFn: async () => {
-      const body = await api<{ turns: Turn[] }>(`/api/v1/families/${familyId}/turns`);
+      const query = kind ? `?kind=${kind}` : "";
+      const body = await api<{ turns: Turn[] }>(`/api/v1/families/${familyId}/turns${query}`);
       return body.turns;
     },
     enabled: Boolean(familyId),

@@ -5,6 +5,7 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   "members",
   "assignments",
   "turns",
+  "responsibilities",
   "chat",
   "tree",
   "identity",

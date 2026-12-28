@@ -11,7 +11,7 @@ import {
 } from "@/server/db/turn-records";
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 import { canManageFamilyMembers } from "@/server/family/constants";
-import { isTurnInterval, isWeekday, type TurnInterval } from "@/server/turns/constants";
+import { isTurnInterval, isTurnKind, isWeekday, type TurnInterval, type TurnKind } from "@/server/turns/constants";
 import { advanceQueue, gotoQueue, resetQueue, sameIdList, skipQueue, uniqueHolderIds } from "@/server/turns/rotation";
 import type { Turn, TurnCompletionInput, TurnInput, TurnPatch } from "@/server/turns/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
@@ -135,6 +135,29 @@ function normalizeSlots(slotNames: string[] | undefined): string[] {
   return names;
 }
 
+function normalizeKind(value: string | undefined, slotNames: string[]): TurnKind {
+  if (value == null || value === "") {
+    return slotNames.length > 0 ? "responsibility" : "turn";
+  }
+  if (!isTurnKind(value)) {
+    throw new ValidationError("Kind must be turn or responsibility");
+  }
+  return value;
+}
+
+function normalizeRotate(kind: TurnKind, value: boolean | undefined): boolean {
+  if (kind === "turn") {
+    return true;
+  }
+  return value !== false;
+}
+
+function requireRotation(turn: Turn): void {
+  if (!turn.rotate) {
+    throw new ValidationError("This item does not rotate");
+  }
+}
+
 async function loadTurn(userId: string, familyId: string, slugOrId: string): Promise<Turn> {
   const turn = await getTurnForUser(userId, familyId, slugOrId);
   if (!turn) {
@@ -145,11 +168,14 @@ async function loadTurn(userId: string, familyId: string, slugOrId: string): Pro
 
 export function createTurnService() {
   return {
-    async list(actor: Actor, familyIdOrSlug: string): Promise<Turn[]> {
+    async list(actor: Actor, familyIdOrSlug: string, kind?: string): Promise<Turn[]> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyIdOrSlug);
       await requireMemberPerson(userId, family.id);
-      return listTurnsForUser(userId, family.id);
+      if (kind != null && kind !== "" && !isTurnKind(kind)) {
+        throw new ValidationError("Kind must be turn or responsibility");
+      }
+      return listTurnsForUser(userId, family.id, kind && isTurnKind(kind) ? kind : undefined);
     },
 
     async get(actor: Actor, familyIdOrSlug: string, slugOrId: string): Promise<Turn> {
@@ -165,6 +191,12 @@ export function createTurnService() {
       const { person, members } = await requireEditor(userId, family.id);
       const interval = normalizeInterval(input.interval);
       const memberIds = new Set(members.map((member) => member.personId));
+      const slotNames = normalizeSlots(input.slotNames);
+      const kind = normalizeKind(input.kind, slotNames);
+      if (kind === "turn" && slotNames.length > 0) {
+        throw new ValidationError("Turns do not use slots");
+      }
+      const rotate = normalizeRotate(kind, input.rotate);
       return createTurnForUser(userId, family.id, {
         title: normalizeTitle(input.title),
         description: normalizeDescription(input.description),
@@ -172,10 +204,12 @@ export function createTurnService() {
         intervalLabel: normalizeIntervalLabel(interval, input.intervalLabel),
         weekday: normalizeWeekday(input.weekday),
         nextDate: parseDateOnly(input.nextDate),
-        trackCompletion: Boolean(input.trackCompletion),
+        trackCompletion: kind === "responsibility" ? input.trackCompletion !== false : Boolean(input.trackCompletion),
+        kind,
+        rotate,
         createdByPersonId: person.id,
         participantPersonIds: normalizeParticipants(input.participantPersonIds, memberIds),
-        slotNames: normalizeSlots(input.slotNames),
+        slotNames,
       });
     },
 
@@ -191,6 +225,10 @@ export function createTurnService() {
           ? normalizeParticipants(input.participantPersonIds, memberIds)
           : turn.participants.map((participant) => participant.personId);
       const nextSlots = input.slotNames !== undefined ? normalizeSlots(input.slotNames) : turn.slots.map((slot) => slot.name);
+      if (turn.kind === "turn" && nextSlots.length > 0) {
+        throw new ValidationError("Turns do not use slots");
+      }
+      const nextRotate = input.rotate !== undefined ? normalizeRotate(turn.kind, input.rotate) : turn.rotate;
       const participantsChanged = !sameIdList(
         nextParticipants,
         turn.participants.map((participant) => participant.personId),
@@ -215,6 +253,7 @@ export function createTurnService() {
           weekday: input.weekday !== undefined ? normalizeWeekday(input.weekday) : turn.weekday,
           nextDate: input.nextDate !== undefined ? parseDateOnly(input.nextDate) : parseDateOnly(turn.nextDate),
           trackCompletion: input.trackCompletion !== undefined ? Boolean(input.trackCompletion) : turn.trackCompletion,
+          rotate: nextRotate,
           queuePersonIds: resetRound ? resetQueue(nextParticipants) : turn.queuePersonIds,
           roundNumber: resetRound ? turn.roundNumber + 1 : turn.roundNumber,
         },
@@ -255,6 +294,22 @@ export function createTurnService() {
       const family = await resolveFamily(userId, familyIdOrSlug);
       const { person } = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
+      if (!turn.rotate) {
+        const updated = await updateTurnForUser(userId, family.id, turn.id, {
+          roundNumber: turn.roundNumber + 1,
+        });
+        if (!updated) {
+          throw new NotFoundError("Turn not found");
+        }
+        await addTurnEvent(userId, family.id, {
+          turnId: turn.id,
+          kind: "next",
+          actorPersonId: person.id,
+          roundNumber: turn.roundNumber,
+          detail: "Interval complete",
+        });
+        return loadTurn(userId, family.id, turn.id);
+      }
       const participantIds = turn.participants.map((participant) => participant.personId);
       const advanced = advanceQueue(turn.queuePersonIds, participantIds, turn.slots.length);
       const updated = await updateTurnForUser(userId, family.id, turn.id, {
@@ -288,6 +343,7 @@ export function createTurnService() {
       const family = await resolveFamily(userId, familyIdOrSlug);
       const { person } = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
+      requireRotation(turn);
       if (turn.slots.length > 0) {
         throw new ValidationError("Skip is only available when a turn has no slots");
       }
@@ -315,6 +371,7 @@ export function createTurnService() {
       const family = await resolveFamily(userId, familyIdOrSlug);
       const { person } = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
+      requireRotation(turn);
       if (turn.slots.length > 0) {
         throw new ValidationError("Go To is only available when a turn has no slots");
       }
@@ -355,6 +412,12 @@ export function createTurnService() {
       );
       if (!assignment || assignment.personId !== input.personId) {
         throw new ValidationError("Completion must match a current holder");
+      }
+      if (!turn.rotate && turn.slots.length === 0) {
+        const participantIds = new Set(turn.participants.map((participant) => participant.personId));
+        if (!participantIds.has(input.personId)) {
+          throw new ValidationError("Completion must match a participant");
+        }
       }
       const slotted = turn.slots.length > 0;
       if (slotted && person.id === assignment.personId) {

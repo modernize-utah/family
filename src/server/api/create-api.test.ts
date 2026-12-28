@@ -230,8 +230,8 @@ describe("turn API", () => {
       }),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       turns: {
-        async list() {
-          return [];
+        async list(_actor: unknown, _familyId: string, kind?: string) {
+          return kind === "responsibility" ? [{ id: "turn_chores", kind: "responsibility" }] : [];
         },
         async create() {
           const { ForbiddenError } = await import("@/server/tenancy/errors");
@@ -247,6 +247,16 @@ describe("turn API", () => {
     });
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ turns: [] });
+  });
+
+  it("lists responsibilities when kind is responsibility", async () => {
+    const response = await turnApp().request("http://localhost/api/v1/families/family_1/turns?kind=responsibility", {
+      headers: { origin: "http://localhost" },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      turns: [{ id: "turn_chores", kind: "responsibility" }],
+    });
   });
 
   it("goes to a selected person on a simple turn", async () => {
