@@ -25,7 +25,7 @@ export function persistablePlannerItem(
   if (dueAt && Number.isNaN(dueAt.getTime())) {
     return null;
   }
-  const submissions = item.submissions && item.submissions !== false ? item.submissions : null;
+  const submissions = item.submissions ? item.submissions : null;
   const submitted = Boolean(submissions?.submitted || submissions?.excused);
   const complete = Boolean(item.planner_override?.marked_complete || submitted);
   return {
