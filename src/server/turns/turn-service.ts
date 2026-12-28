@@ -22,7 +22,7 @@ import { sendAssignmentCommentEmail } from "@/server/email/assignment-comment-em
 import { sendAssignmentReminderEmail } from "@/server/email/assignment-reminder-email";
 import { emailConfigured } from "@/server/email/send-email";
 import { canManageFamilyMembers } from "@/server/family/constants";
-import { isIanaTimeZone } from "@/lib/assignment-schedule";
+import { isIanaTimeZone, zonedLocalToUtc } from "@/lib/assignment-schedule";
 import { followingOccurrenceDate, nextMatchingDate, responsibilityDueAt } from "@/lib/responsibility-schedule";
 import {
   isDailyWhen,
@@ -214,13 +214,17 @@ function parseDateOnly(value: string | null | undefined): Date | null {
   return date;
 }
 
-function parseDeadline(value: string | null | undefined): Date | null {
+function parseDeadline(value: string | null | undefined, timeZone = "UTC"): Date | null {
   if (value == null || value === "") {
     return null;
   }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    return zonedLocalToUtc(year, month, day, 9, 0, timeZone);
+  }
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
-    throw new ValidationError("Deadline must be a valid date and time");
+    throw new ValidationError("Goal must be a valid date");
   }
   return date;
 }
@@ -250,7 +254,7 @@ function normalizeReminder(value: number | null | undefined): number | null {
     return null;
   }
   if (!Number.isInteger(value) || value < 1 || value > 60 * 24 * 30) {
-    throw new ValidationError("Reminder must be between 1 minute and 30 days before the deadline");
+    throw new ValidationError("Reminder must be between 1 minute and 30 days before the goal");
   }
   return value;
 }
@@ -396,7 +400,11 @@ async function maybeEmailReminder(
       to: contact.email,
       assigneeName: contact.name,
       assignmentTitle: turn.title,
-      deadlineLabel: turn.deadline ? new Date(turn.deadline).toLocaleString() : "",
+      deadlineLabel: turn.deadline
+        ? turn.interval === "once"
+          ? new Date(turn.deadline).toLocaleDateString()
+          : new Date(turn.deadline).toLocaleString()
+        : turn.nextDate || "",
       assignmentUrl: responsibilityUrl(turn),
     });
     await markTurnReminderJobProgress(turn.id, {
@@ -493,7 +501,7 @@ export function createTurnService() {
             : parseDateOnly(input.nextDate) ??
               parseDateOnlyValue(nextMatchingDate({ interval, whenValue, timeZone }))
           : parseDateOnly(input.nextDate);
-      const deadline = kind === "responsibility" && interval === "once" ? parseDeadline(input.deadline) : null;
+      const deadline = kind === "responsibility" && interval === "once" ? parseDeadline(input.deadline, timeZone) : null;
       const reminderBeforeMinutes = kind === "responsibility" ? normalizeReminder(input.reminderBeforeMinutes) : null;
       const dueAt = responsibilityDueAt({
         interval,
@@ -503,7 +511,7 @@ export function createTurnService() {
         timeZone,
       });
       if (reminderBeforeMinutes != null && !dueAt) {
-        throw new ValidationError("A reminder needs a deadline or a scheduled When");
+        throw new ValidationError("A reminder needs a goal or a scheduled When");
       }
       const trackIfDone =
         kind === "responsibility" ? input.trackIfDone !== false && input.trackCompletion !== false : Boolean(input.trackCompletion);
@@ -600,8 +608,8 @@ export function createTurnService() {
       const deadline =
         turn.kind === "responsibility" && interval === "once"
           ? input.deadline !== undefined
-            ? parseDeadline(input.deadline)
-            : parseDeadline(turn.deadline)
+            ? parseDeadline(input.deadline, timeZone)
+            : parseDeadline(turn.deadline, timeZone)
           : null;
       const reminderBeforeMinutes =
         input.reminderBeforeMinutes !== undefined
@@ -615,7 +623,7 @@ export function createTurnService() {
         timeZone,
       });
       if (reminderBeforeMinutes != null && !dueAt) {
-        throw new ValidationError("A reminder needs a deadline or a scheduled When");
+        throw new ValidationError("A reminder needs a goal or a scheduled When");
       }
       const trackIfDone =
         input.trackIfDone !== undefined

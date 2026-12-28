@@ -1,16 +1,22 @@
 "use client";
 
-import { HiOutlinePlus, HiOutlineTrash } from "react-icons/hi2";
+import { HiOutlineEllipsisVertical, HiOutlinePlus, HiOutlineTrash } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { TurnTaskInput } from "@/server/turns/types";
 
-export type DraftTask = TurnTaskInput & { detail: "instructions" | "checklist" };
+export type DraftTask = TurnTaskInput & { detail: "instructions" | "checklist" | null };
 
 export function emptyTask(): DraftTask {
-  return { title: "", instructions: "", checklist: [""], detail: "instructions" };
+  return { title: "", instructions: "", checklist: [""], detail: null };
 }
 
 export function draftsFromTasks(
@@ -18,11 +24,12 @@ export function draftsFromTasks(
 ): DraftTask[] {
   return tasks.map((task) => {
     const checklist = (task.checklist ?? []).map((item) => (typeof item === "string" ? item : item.title));
+    const instructions = task.instructions ?? "";
     return {
       title: task.title,
-      instructions: task.instructions ?? "",
+      instructions,
       checklist: checklist.length > 0 ? checklist : [""],
-      detail: checklist.length > 0 ? "checklist" : "instructions",
+      detail: checklist.length > 0 ? "checklist" : instructions ? "instructions" : null,
     };
   });
 }
@@ -57,7 +64,7 @@ export function ResponsibilityTaskFields({
           Add task
         </Button>
       </div>
-      {tasks.length === 0 ? <p className="text-sm text-muted-foreground">Add a task with instructions or a checklist.</p> : null}
+      {tasks.length === 0 ? <p className="text-sm text-muted-foreground">Add a task, then choose instructions or a checklist.</p> : null}
       {tasks.map((task, index) => (
         <div key={index} className="flex flex-col gap-2 rounded-lg border p-3">
           <div className="flex items-start gap-2">
@@ -67,36 +74,32 @@ export function ResponsibilityTaskFields({
               placeholder="Task title"
               onChange={(event) => update(index, { title: event.target.value })}
             />
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              className="text-destructive"
-              aria-label={`Remove task ${index + 1}`}
-              onClick={() => onChange(tasks.filter((_, current) => current !== index))}
-            >
-              <HiOutlineTrash aria-hidden />
-            </Button>
-          </div>
-          <div className="flex flex-wrap gap-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name={`task-detail-${index}`}
-                checked={task.detail === "instructions"}
-                onChange={() => update(index, { detail: "instructions" })}
-              />
-              Instructions
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name={`task-detail-${index}`}
-                checked={task.detail === "checklist"}
-                onChange={() => update(index, { detail: "checklist" })}
-              />
-              Checklist
-            </label>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Task ${index + 1} actions`}>
+                  <HiOutlineEllipsisVertical aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => update(index, { detail: "instructions" })}>Instructions</DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    update(index, {
+                      detail: "checklist",
+                      checklist: (task.checklist ?? []).length > 0 ? task.checklist : [""],
+                    })
+                  }
+                >
+                  Checklist
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-destructive"
+                  onSelect={() => onChange(tasks.filter((_, current) => current !== index))}
+                >
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           {task.detail === "instructions" ? (
             <Textarea
@@ -105,7 +108,8 @@ export function ResponsibilityTaskFields({
               placeholder="How to accomplish this task"
               onChange={(event) => update(index, { instructions: event.target.value })}
             />
-          ) : (
+          ) : null}
+          {task.detail === "checklist" ? (
             <div className="flex flex-col gap-2">
               {(task.checklist ?? [""]).map((item, itemIndex) => (
                 <div key={itemIndex} className="flex items-center gap-2">
@@ -145,7 +149,7 @@ export function ResponsibilityTaskFields({
                 Add checklist item
               </Button>
             </div>
-          )}
+          ) : null}
         </div>
       ))}
     </div>

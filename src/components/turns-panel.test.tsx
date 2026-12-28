@@ -136,7 +136,9 @@ describe("turns panel", () => {
 
   it("lets the responsible person check off tasks", () => {
     render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
-    expect(screen.getByText("Kid's Weekly Bathroom Chores")).toBeInTheDocument();
+    expect(screen.getAllByText("Chores").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Kid's Weekly Bathroom Chores")).toBeNull();
+    expect(screen.queryByLabelText("Description")).toBeNull();
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Done" }).length).toBeGreaterThan(0);
     expect(screen.getByText("Toilet")).toBeInTheDocument();

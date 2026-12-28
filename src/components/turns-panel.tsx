@@ -98,32 +98,27 @@ function itemPath(turn: Turn) {
   return viewPath(turn.kind === "responsibility" ? "responsibilities" : "turns", turn.slug);
 }
 
-function toLocalInput(value: string | null): string {
+function toDateInput(value: string | null): string {
   if (!value) {
     return "";
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return value;
   }
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return "";
   }
   const pad = (part: number) => String(part).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-function fromLocalInput(value: string): string | null {
+function formatGoal(value: string | null): string {
   if (!value) {
-    return null;
+    return "No goal";
   }
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function formatDeadline(value: string | null): string {
-  if (!value) {
-    return "No deadline";
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "No deadline" : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? "No goal" : date.toLocaleDateString();
 }
 
 function reminderLabel(minutes: number | null): string {
@@ -192,7 +187,7 @@ function TurnForm({
     initial?.participants.map((participant) => participant.personId) ?? [],
   );
   const [tasks, setTasks] = useState<DraftTask[]>(initial?.tasks ? draftsFromTasks(initial.tasks) : []);
-  const [deadline, setDeadline] = useState(toLocalInput(initial?.deadline ?? null));
+  const [deadline, setDeadline] = useState(toDateInput(initial?.deadline ?? null));
   const [priority, setPriority] = useState(initial?.priority ?? "Normal");
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
   const [reminderBeforeMinutes, setReminderBeforeMinutes] = useState(
@@ -245,7 +240,7 @@ function TurnForm({
     const when = whenValue === "" ? null : Number(whenValue);
     await onSubmit({
       title,
-      description,
+      description: responsibility ? "" : description,
       interval,
       intervalLabel: customInterval,
       weekday: interval === "weekly" ? when : null,
@@ -259,7 +254,7 @@ function TurnForm({
       participantPersonIds,
       slotNames: [],
       tasks: responsibility ? tasksFromDrafts(tasks) : [],
-      deadline: responsibility && interval === "once" ? fromLocalInput(deadline) : null,
+      deadline: responsibility && interval === "once" ? deadline || null : null,
       timeZone,
       priority: responsibility ? priority : "Normal",
       tags: responsibility
@@ -303,14 +298,16 @@ function TurnForm({
           </div>
         ) : null}
       </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="turn-description">Description</Label>
-        <Textarea
-          id="turn-description"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </div>
+      {responsibility ? null : (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="turn-description">Description</Label>
+          <Textarea
+            id="turn-description"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </div>
+      )}
       {responsibility ? <ResponsibilityTaskFields tasks={tasks} onChange={setTasks} /> : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1">
@@ -341,10 +338,10 @@ function TurnForm({
         ) : null}
         {interval === "once" ? (
           <div className="flex flex-col gap-1 sm:col-span-2">
-            <Label htmlFor="turn-deadline">Deadline</Label>
+            <Label htmlFor="turn-deadline">Goal</Label>
             <Input
               id="turn-deadline"
-              type="datetime-local"
+              type="date"
               value={deadline}
               onChange={(event) => {
                 setDeadline(event.target.value);
@@ -880,7 +877,7 @@ function TurnDetail({
     <>
       <CardHeader>
         <CardTitle>{turn.title}</CardTitle>
-        {turn.description ? <CardDescription>{turn.description}</CardDescription> : null}
+        {!responsibility && turn.description ? <CardDescription>{turn.description}</CardDescription> : null}
         {canEdit ? (
           <CardAction className="flex gap-1">
             <Button
@@ -913,7 +910,7 @@ function TurnDetail({
           <div className="rounded-lg border border-border bg-muted px-3 py-2 text-sm">
             <p className="font-medium">Reminder: {turn.title}</p>
             <p className="text-muted-foreground">
-              Due {turn.interval === "once" ? formatDeadline(turn.deadline) : turn.nextDate || "soon"}
+              Due {turn.interval === "once" ? formatGoal(turn.deadline) : turn.nextDate || "soon"}
             </p>
             <Button
               type="button"
@@ -956,7 +953,7 @@ function TurnDetail({
             {intervalLabel(turn)}
             {whenLabel(turn) ? ` · ${whenLabel(turn)}` : ""}
             {turn.interval === "once"
-              ? ` · Deadline: ${formatDeadline(turn.deadline)}`
+              ? ` · Goal: ${formatGoal(turn.deadline)}`
               : turn.nextDate
                 ? ` · Next date: ${turn.nextDate}`
                 : ""}
@@ -1270,7 +1267,7 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
                         <ItemDescription>
                           {intervalLabel(turn)}
                           {turn.rotate ? (holder ? ` · ${holder}` : "") : holder ? ` · ${holder}` : ""}
-                          {turn.interval === "once" && turn.deadline ? ` · ${formatDeadline(turn.deadline)}` : ""}
+                          {turn.interval === "once" && turn.deadline ? ` · ${formatGoal(turn.deadline)}` : ""}
                           {turn.interval !== "once" && turn.nextDate ? ` · ${turn.nextDate}` : ""}
                         </ItemDescription>
                       </ItemContent>

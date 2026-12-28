@@ -32,17 +32,17 @@ export function PillInput({
     () => value.map((item) => options.find((option) => option.value === item)).filter(Boolean) as PillOption[],
     [options, value],
   );
-  const remaining = options.filter((option) => !value.includes(option.value));
 
   function remove(item: string) {
     onChange(value.filter((current) => current !== item));
   }
 
-  function add(item: string) {
-    if (!value.includes(item)) {
-      onChange([...value, item]);
+  function toggle(item: string) {
+    if (value.includes(item)) {
+      remove(item);
+      return;
     }
-    setOpen(false);
+    onChange([...value, item]);
   }
 
   return (
@@ -69,23 +69,27 @@ export function PillInput({
       ))}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" size="xs" variant="ghost" disabled={disabled || remaining.length === 0}>
+          <Button type="button" size="xs" variant="ghost" disabled={disabled || options.length === 0}>
             {placeholder}
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="max-h-56 overflow-y-auto">
-          {remaining.length === 0 ? (
-            <p className="px-2 py-1.5 text-sm text-muted-foreground">Everyone is already added.</p>
+        <PopoverContent className="max-h-56 w-56 overflow-y-auto">
+          {options.length === 0 ? (
+            <p className="px-2 py-1.5 text-sm text-muted-foreground">No people to add.</p>
           ) : (
-            remaining.map((option) => (
-              <button
+            options.map((option) => (
+              <label
                 key={option.value}
-                type="button"
-                className="flex w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
-                onClick={() => add(option.value)}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
               >
+                <input
+                  type="checkbox"
+                  checked={value.includes(option.value)}
+                  disabled={disabled}
+                  onChange={() => toggle(option.value)}
+                />
                 {option.label}
-              </button>
+              </label>
             ))
           )}
         </PopoverContent>

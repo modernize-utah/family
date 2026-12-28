@@ -198,9 +198,8 @@ export function reminderOptionsFor(input: {
       return [];
     }
     return [
-      { minutes: 15, label: "15 minutes before" },
-      { minutes: 60, label: "1 hour before" },
       { minutes: 1440, label: "1 day before" },
+      { minutes: 4320, label: "3 days before" },
       { minutes: 10080, label: "1 week before" },
     ];
   }

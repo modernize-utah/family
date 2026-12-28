@@ -33,6 +33,11 @@ describe("responsibility schedule", () => {
     expect(followingOccurrenceDate({ interval: "weekly", whenValue: 1, nextDate: "2026-12-28" })).toBe("2027-01-04");
     expect(reminderOptionsFor({ interval: "once", whenValue: null, nextDate: null, deadline: null })).toEqual([]);
     expect(
+      reminderOptionsFor({ interval: "once", whenValue: null, nextDate: null, deadline: "2026-12-30" }).map(
+        (option) => option.label,
+      ),
+    ).toEqual(["1 day before", "3 days before", "1 week before"]);
+    expect(
       reminderOptionsFor({
         interval: "daily",
         whenValue: 0,
