@@ -71,7 +71,7 @@ describe("calendar panel", () => {
 
   it("starts in month view with month and year dropdowns", () => {
     render(<CalendarPanel view="month" date="2026-12-28" />);
-    expect(screen.getByText("December 2026")).toBeInTheDocument();
+    expect(screen.getByText("Monday, December 28, 2026")).toBeInTheDocument();
     expect(screen.getByLabelText("Month")).toHaveValue("11");
     expect(screen.getByLabelText("Year")).toHaveValue("2026");
     expect(screen.getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true");
@@ -117,7 +117,7 @@ describe("calendar panel", () => {
     expect(push).toHaveBeenCalledWith("/calendar/month/2027-12-28");
 
     rerender(<CalendarPanel view="month" date="2027-01-01" />);
-    expect(screen.getByText("January 2027")).toBeInTheDocument();
+    expect(screen.getByText("Friday, January 1, 2027")).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Day schedule" })).toHaveTextContent("New Year brunch");
   });
 });

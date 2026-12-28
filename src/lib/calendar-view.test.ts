@@ -86,7 +86,7 @@ describe("calendar view helpers", () => {
 
   it("describes the visible range for each view", () => {
     const cursor = new Date(2026, 11, 28);
-    expect(viewTitle(cursor, "month")).toMatch(/December 2026/);
+    expect(viewTitle(cursor, "month")).toMatch(/Monday, December 28, 2026/);
     expect(visibleRange(cursor, "day").start.getDate()).toBe(28);
     expect(visibleRange(cursor, "week").start.getDate()).toBe(27);
   });

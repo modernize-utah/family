@@ -217,7 +217,12 @@ export function viewTitle(cursor: Date, view: CalendarView) {
     });
     return `${startLabel} – ${endLabel}`;
   }
-  return cursor.toLocaleString(undefined, { month: "long", year: "numeric" });
+  return cursor.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 export function formatEventTime(event: CalendarEventLike) {
