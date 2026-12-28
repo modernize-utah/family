@@ -39,6 +39,11 @@ export type ScopedClient = {
   assignment: Delegate;
   assignmentComment: Delegate;
   assignmentStatusEvent: Delegate;
+  turn: Delegate;
+  turnParticipant: Delegate;
+  turnSlot: Delegate;
+  turnCompletion: Delegate;
+  turnEvent: Delegate;
 };
 
 async function applyActingPerson(tx: ScopedClient, mode: Extract<ScopeMode, { type: "user" | "family" }>) {

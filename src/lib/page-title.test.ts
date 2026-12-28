@@ -24,5 +24,7 @@ describe("pageTitle", () => {
     expect(pageTitle("/families/new")).toBe("Create family");
     expect(pageTitle("/assignments")).toBe("Assignments");
     expect(pageTitle("/assignments/asgn_1")).toBe("Assignments");
+    expect(pageTitle("/turns")).toBe("Turns");
+    expect(pageTitle("/turns/family-prayer")).toBe("Turns");
   });
 });

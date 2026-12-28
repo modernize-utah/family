@@ -1,0 +1,421 @@
+import { slugCandidate, slugFromName } from "@/lib/slug";
+import { findPersonRowInScope } from "@/server/db/current-person";
+import { asBoolean, asDateOnly, asIso, asString, asStringOrNull } from "@/server/db/map";
+import { mapPerson } from "@/server/db/profile-records";
+import { createId, withScope, type ScopedClient } from "@/server/db/scoped";
+import { isTurnEventKind, isTurnInterval, type TurnEventKind, type TurnInterval } from "@/server/turns/constants";
+import { currentHolderIds } from "@/server/turns/rotation";
+import type {
+  Turn,
+  TurnCompletion,
+  TurnEvent,
+  TurnParticipant,
+  TurnSlot,
+} from "@/server/turns/types";
+
+function asNumberOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function personName(row: Record<string, unknown> | null | undefined): string {
+  if (!row) {
+    return "Family member";
+  }
+  const person = mapPerson(row);
+  return person.displayName || person.givenName || "Family member";
+}
+
+async function loadNames(db: ScopedClient, personIds: string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const personId of [...new Set(personIds.filter(Boolean))]) {
+    const person = await db.person.findFirst({ where: { id: personId } });
+    names.set(personId, personName(person));
+  }
+  return names;
+}
+
+async function familySlug(db: ScopedClient, familyId: string): Promise<string> {
+  const family = await db.family.findFirst({ where: { id: familyId } });
+  return family ? asString(family.slug) : "";
+}
+
+function mapParticipant(row: Record<string, unknown>, name: string): TurnParticipant {
+  return {
+    personId: asString(row.personId),
+    name,
+    position: asNumberOrNull(row.position) ?? 0,
+  };
+}
+
+function mapSlot(row: Record<string, unknown>): TurnSlot {
+  return {
+    id: asString(row.id),
+    name: asString(row.name),
+    position: asNumberOrNull(row.position) ?? 0,
+  };
+}
+
+async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: boolean): Promise<Turn> {
+  const turnId = asString(row.id);
+  const familyId = asString(row.familyId);
+  const participantRows = await db.turnParticipant.findMany({
+    where: { turnId },
+    orderBy: { position: "asc" },
+  });
+  const slotRows = await db.turnSlot.findMany({
+    where: { turnId },
+    orderBy: { position: "asc" },
+  });
+  const completionRows = detail
+    ? await db.turnCompletion.findMany({
+        where: { turnId },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+  const eventRows = detail
+    ? await db.turnEvent.findMany({
+        where: { turnId },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+
+  const personIds = [
+    asString(row.createdByPersonId),
+    ...participantRows.map((item) => asString(item.personId)),
+    ...asStringArray(row.queuePersonIds),
+    ...completionRows.flatMap((item) => [
+      asString(item.personId),
+      asString(item.checkedByPersonId),
+      asString(item.recordedByPersonId),
+    ]),
+    ...eventRows.flatMap((item) => [asString(item.actorPersonId), asString(item.personId)]),
+  ];
+  const names = await loadNames(db, personIds);
+  const participants = participantRows.map((item) =>
+    mapParticipant(item, names.get(asString(item.personId)) ?? "Family member"),
+  );
+  const slots = slotRows.map(mapSlot);
+  const queuePersonIds = asStringArray(row.queuePersonIds);
+  const holderIds = currentHolderIds(queuePersonIds, slots.length);
+  const currentAssignments = holderIds.map((personId, index) => ({
+    slotId: slots[index]?.id ?? null,
+    slotName: slots[index]?.name ?? null,
+    personId,
+    personName: names.get(personId) ?? "Family member",
+  }));
+  const slotNames = new Map(slots.map((slot) => [slot.id, slot.name]));
+  const completions: TurnCompletion[] = completionRows.map((item) => {
+    const slotId = asStringOrNull(item.slotId);
+    const checkedByPersonId = asStringOrNull(item.checkedByPersonId);
+    return {
+      id: asString(item.id),
+      slotId,
+      slotName: slotId ? (slotNames.get(slotId) ?? null) : null,
+      roundNumber: asNumberOrNull(item.roundNumber) ?? 1,
+      personId: asString(item.personId),
+      personName: names.get(asString(item.personId)) ?? "Family member",
+      done: asBoolean(item.done),
+      completedOn: asDateOnly(item.completedOn),
+      checkedByPersonId,
+      checkedByName: checkedByPersonId ? (names.get(checkedByPersonId) ?? "Family member") : null,
+      recordedByPersonId: asString(item.recordedByPersonId),
+      recordedByName: names.get(asString(item.recordedByPersonId)) ?? "Family member",
+      createdAt: asIso(item.createdAt) ?? "",
+      updatedAt: asIso(item.updatedAt) ?? "",
+    };
+  });
+  const events: TurnEvent[] = eventRows.map((item) => {
+    const kind = asString(item.kind);
+    const personId = asStringOrNull(item.personId);
+    return {
+      id: asString(item.id),
+      kind: isTurnEventKind(kind) ? kind : "next",
+      actorPersonId: asString(item.actorPersonId),
+      actorName: names.get(asString(item.actorPersonId)) ?? "Family member",
+      personId,
+      personName: personId ? (names.get(personId) ?? "Family member") : null,
+      roundNumber: asNumberOrNull(item.roundNumber) ?? 1,
+      detail: asString(item.detail),
+      createdAt: asIso(item.createdAt) ?? "",
+    };
+  });
+  const interval = asString(row.interval);
+  return {
+    id: turnId,
+    familyId,
+    familySlug: await familySlug(db, familyId),
+    slug: asString(row.slug),
+    title: asString(row.title),
+    description: asString(row.description),
+    interval: isTurnInterval(interval) ? interval : "weekly",
+    intervalLabel: asString(row.intervalLabel),
+    weekday: asNumberOrNull(row.weekday),
+    nextDate: asDateOnly(row.nextDate),
+    trackCompletion: asBoolean(row.trackCompletion),
+    createdByPersonId: asString(row.createdByPersonId),
+    createdByName: names.get(asString(row.createdByPersonId)) ?? "Family member",
+    queuePersonIds,
+    roundNumber: asNumberOrNull(row.roundNumber) ?? 1,
+    participants,
+    slots,
+    currentAssignments,
+    completions,
+    events,
+    createdAt: asIso(row.createdAt) ?? "",
+    updatedAt: asIso(row.updatedAt) ?? "",
+  };
+}
+
+export async function currentTurnPerson(userId: string) {
+  return withScope({ type: "user", userId }, async (db) => {
+    const person = await findPersonRowInScope(db, userId);
+    return person ? mapPerson(person) : null;
+  });
+}
+
+export async function listTurnsForUser(userId: string, familyId: string): Promise<Turn[]> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const rows = await db.turn.findMany({
+      where: { familyId },
+      orderBy: { createdAt: "desc" },
+    });
+    const turns: Turn[] = [];
+    for (const row of rows) {
+      turns.push(await hydrate(db, row, false));
+    }
+    return turns;
+  });
+}
+
+export async function getTurnForUser(userId: string, familyId: string, slugOrId: string): Promise<Turn | null> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const row =
+      (await db.turn.findFirst({ where: { familyId, slug: slugOrId } })) ??
+      (await db.turn.findFirst({ where: { familyId, id: slugOrId } }));
+    return row ? hydrate(db, row, true) : null;
+  });
+}
+
+async function allocateSlug(db: ScopedClient, familyId: string, title: string, excludeId?: string): Promise<string> {
+  const base = slugFromName(title, "turn");
+  for (let attempt = 1; attempt <= 50; attempt += 1) {
+    const slug = slugCandidate(base, attempt);
+    const existing = await db.turn.findFirst({ where: { familyId, slug } });
+    if (!existing || asString(existing.id) === excludeId) {
+      return slug;
+    }
+  }
+  return `${base}-${createId("slug").slice(-6)}`;
+}
+
+async function replaceParticipants(
+  db: ScopedClient,
+  turnId: string,
+  familyId: string,
+  personIds: string[],
+): Promise<void> {
+  await db.turnParticipant.deleteMany({ where: { turnId, familyId } });
+  const now = new Date();
+  for (const [position, personId] of personIds.entries()) {
+    await db.turnParticipant.create({
+      data: {
+        id: createId("tpart"),
+        turnId,
+        familyId,
+        personId,
+        position,
+        createdAt: now,
+      },
+    });
+  }
+}
+
+async function replaceSlots(db: ScopedClient, turnId: string, familyId: string, slotNames: string[]): Promise<void> {
+  await db.turnSlot.deleteMany({ where: { turnId, familyId } });
+  const now = new Date();
+  for (const [position, name] of slotNames.entries()) {
+    await db.turnSlot.create({
+      data: {
+        id: createId("tslot"),
+        turnId,
+        familyId,
+        name,
+        position,
+        createdAt: now,
+      },
+    });
+  }
+}
+
+export async function createTurnForUser(
+  userId: string,
+  familyId: string,
+  input: {
+    title: string;
+    description: string;
+    interval: TurnInterval;
+    intervalLabel: string;
+    weekday: number | null;
+    nextDate: Date | null;
+    trackCompletion: boolean;
+    createdByPersonId: string;
+    participantPersonIds: string[];
+    slotNames: string[];
+  },
+): Promise<Turn> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const id = createId("turn");
+    const now = new Date();
+    const slug = await allocateSlug(db, familyId, input.title);
+    await db.turn.create({
+      data: {
+        id,
+        familyId,
+        slug,
+        title: input.title,
+        description: input.description,
+        interval: input.interval,
+        intervalLabel: input.intervalLabel,
+        weekday: input.weekday,
+        nextDate: input.nextDate,
+        trackCompletion: input.trackCompletion,
+        createdByPersonId: input.createdByPersonId,
+        queuePersonIds: input.participantPersonIds,
+        roundNumber: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+    await replaceParticipants(db, id, familyId, input.participantPersonIds);
+    await replaceSlots(db, id, familyId, input.slotNames);
+    const row = await db.turn.findFirst({ where: { id } });
+    if (!row) {
+      throw new Error("Turn could not be created");
+    }
+    return hydrate(db, row, true);
+  });
+}
+
+export async function updateTurnForUser(
+  userId: string,
+  familyId: string,
+  turnId: string,
+  data: Record<string, unknown>,
+  lists?: { participantPersonIds?: string[]; slotNames?: string[] },
+): Promise<Turn | null> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    await db.turn.updateMany({
+      where: { id: turnId, familyId },
+      data: { ...data, updatedAt: new Date() },
+    });
+    if (lists?.participantPersonIds) {
+      await replaceParticipants(db, turnId, familyId, lists.participantPersonIds);
+    }
+    if (lists?.slotNames) {
+      await replaceSlots(db, turnId, familyId, lists.slotNames);
+    }
+    const row = await db.turn.findFirst({ where: { id: turnId, familyId } });
+    return row ? hydrate(db, row, true) : null;
+  });
+}
+
+export async function deleteTurnForUser(userId: string, familyId: string, turnId: string): Promise<boolean> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const existing = await db.turn.findFirst({ where: { id: turnId, familyId } });
+    if (!existing) {
+      return false;
+    }
+    await db.turn.deleteMany({ where: { id: turnId, familyId } });
+    return true;
+  });
+}
+
+export async function addTurnEvent(
+  userId: string,
+  familyId: string,
+  input: {
+    turnId: string;
+    kind: TurnEventKind;
+    actorPersonId: string;
+    personId?: string | null;
+    roundNumber: number;
+    detail?: string;
+  },
+): Promise<void> {
+  await withScope({ type: "family", familyId, userId }, async (db) => {
+    await db.turnEvent.create({
+      data: {
+        id: createId("tevt"),
+        turnId: input.turnId,
+        familyId,
+        kind: input.kind,
+        actorPersonId: input.actorPersonId,
+        personId: input.personId ?? null,
+        roundNumber: input.roundNumber,
+        detail: input.detail ?? "",
+        createdAt: new Date(),
+      },
+    });
+  });
+}
+
+export async function upsertTurnCompletion(
+  userId: string,
+  familyId: string,
+  input: {
+    turnId: string;
+    slotId: string | null;
+    roundNumber: number;
+    personId: string;
+    done: boolean;
+    completedOn: Date | null;
+    checkedByPersonId: string | null;
+    recordedByPersonId: string;
+  },
+): Promise<void> {
+  await withScope({ type: "family", familyId, userId }, async (db) => {
+    const existing = await db.turnCompletion.findFirst({
+      where: {
+        turnId: input.turnId,
+        familyId,
+        roundNumber: input.roundNumber,
+        personId: input.personId,
+        slotId: input.slotId,
+      },
+    });
+    const now = new Date();
+    if (existing) {
+      await db.turnCompletion.updateMany({
+        where: { id: asString(existing.id), familyId },
+        data: {
+          done: input.done,
+          completedOn: input.completedOn,
+          checkedByPersonId: input.checkedByPersonId,
+          recordedByPersonId: input.recordedByPersonId,
+          updatedAt: now,
+        },
+      });
+      return;
+    }
+    await db.turnCompletion.create({
+      data: {
+        id: createId("tdone"),
+        turnId: input.turnId,
+        familyId,
+        slotId: input.slotId,
+        roundNumber: input.roundNumber,
+        personId: input.personId,
+        done: input.done,
+        completedOn: input.completedOn,
+        checkedByPersonId: input.checkedByPersonId,
+        recordedByPersonId: input.recordedByPersonId,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+  });
+}

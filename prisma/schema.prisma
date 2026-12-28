@@ -177,6 +177,12 @@ model Person {
   assignmentsAssignedBy Assignment[] @relation("AssignmentAssigner")
   assignmentComments AssignmentComment[]
   assignmentStatusEvents AssignmentStatusEvent[]
+  turnsCreated Turn[] @relation("TurnCreator")
+  turnParticipants TurnParticipant[]
+  turnCompletions TurnCompletion[] @relation("TurnCompletionPerson")
+  turnCompletionsChecked TurnCompletion[] @relation("TurnCompletionChecker")
+  turnCompletionsRecorded TurnCompletion[] @relation("TurnCompletionRecorder")
+  turnEvents TurnEvent[]
 
   @@map("persons")
 }
@@ -197,6 +203,11 @@ model Family {
   assignments     Assignment[]
   assignmentComments AssignmentComment[]
   assignmentStatusEvents AssignmentStatusEvent[]
+  turns           Turn[]
+  turnParticipants TurnParticipant[]
+  turnSlots       TurnSlot[]
+  turnCompletions TurnCompletion[]
+  turnEvents      TurnEvent[]
 
   @@map("families")
 }
@@ -453,4 +464,111 @@ model AssignmentStatusEvent {
   @@index([assignmentId, createdAt])
   @@index([familyId])
   @@map("assignment_status_events")
+}
+
+model Turn {
+  id                 String            @id
+  familyId           String            @map("family_id")
+  slug               String
+  title              String
+  description        String            @default("")
+  interval           String            @default("weekly")
+  intervalLabel      String            @default("") @map("interval_label")
+  weekday            Int?
+  nextDate           DateTime?         @map("next_date") @db.Date
+  trackCompletion    Boolean           @default(false) @map("track_completion")
+  createdByPersonId  String            @map("created_by_person_id")
+  queuePersonIds     String[]          @default([]) @map("queue_person_ids")
+  roundNumber        Int               @default(1) @map("round_number")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+  family             Family            @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdBy          Person            @relation("TurnCreator", fields: [createdByPersonId], references: [id], onDelete: Cascade)
+  participants       TurnParticipant[]
+  slots              TurnSlot[]
+  completions        TurnCompletion[]
+  events             TurnEvent[]
+
+  @@unique([familyId, slug])
+  @@index([familyId])
+  @@index([createdByPersonId])
+  @@map("turns")
+}
+
+model TurnParticipant {
+  id        String   @id
+  turnId    String   @map("turn_id")
+  familyId  String   @map("family_id")
+  personId  String   @map("person_id")
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  turn      Turn     @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([turnId, personId])
+  @@unique([turnId, position])
+  @@index([familyId])
+  @@index([personId])
+  @@map("turn_participants")
+}
+
+model TurnSlot {
+  id        String   @id
+  turnId    String   @map("turn_id")
+  familyId  String   @map("family_id")
+  name      String
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  turn      Turn     @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  completions TurnCompletion[]
+
+  @@unique([turnId, position])
+  @@index([familyId])
+  @@map("turn_slots")
+}
+
+model TurnCompletion {
+  id                 String    @id
+  turnId             String    @map("turn_id")
+  familyId           String    @map("family_id")
+  slotId             String?   @map("slot_id")
+  roundNumber        Int       @map("round_number")
+  personId           String    @map("person_id")
+  done               Boolean   @default(false)
+  completedOn        DateTime? @map("completed_on") @db.Date
+  checkedByPersonId  String?   @map("checked_by_person_id")
+  recordedByPersonId String    @map("recorded_by_person_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  turn               Turn      @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family             Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  slot               TurnSlot? @relation(fields: [slotId], references: [id], onDelete: SetNull)
+  person             Person    @relation("TurnCompletionPerson", fields: [personId], references: [id], onDelete: Cascade)
+  checkedBy          Person?   @relation("TurnCompletionChecker", fields: [checkedByPersonId], references: [id], onDelete: SetNull)
+  recordedBy         Person    @relation("TurnCompletionRecorder", fields: [recordedByPersonId], references: [id], onDelete: Cascade)
+
+  @@index([turnId, roundNumber])
+  @@index([familyId])
+  @@map("turn_completions")
+}
+
+model TurnEvent {
+  id              String   @id
+  turnId          String   @map("turn_id")
+  familyId        String   @map("family_id")
+  kind            String
+  actorPersonId   String   @map("actor_person_id")
+  personId        String?  @map("person_id")
+  roundNumber     Int      @map("round_number")
+  detail          String   @default("")
+  createdAt       DateTime @default(now()) @map("created_at")
+  turn            Turn     @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family          Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  actor           Person   @relation(fields: [actorPersonId], references: [id], onDelete: Cascade)
+
+  @@index([turnId, createdAt])
+  @@index([familyId])
+  @@map("turn_events")
 }

@@ -217,6 +217,48 @@ describe("assignment API", () => {
   });
 });
 
+describe("turn API", () => {
+  function turnApp() {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      turns: {
+        async list() {
+          return [];
+        },
+        async create() {
+          const { ForbiddenError } = await import("@/server/tenancy/errors");
+          throw new ForbiddenError("Only a family editor can change turns");
+        },
+      } as never,
+    });
+  }
+
+  it("lists turns for a signed-in member", async () => {
+    const response = await turnApp().request("http://localhost/api/v1/families/family_1/turns", {
+      headers: { origin: "http://localhost" },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ turns: [] });
+  });
+
+  it("returns 403 when a viewer creates a turn", async () => {
+    const response = await turnApp().request("http://localhost/api/v1/families/family_1/turns", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ title: "Family prayer", participantPersonIds: ["person_ada"] }),
+    });
+    expect(response.status).toBe(403);
+  });
+});
+
 describe("custom field API", () => {
   function fieldsApp() {
     return createApi({

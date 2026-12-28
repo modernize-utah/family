@@ -4,6 +4,7 @@ export const RESERVED_FAMILY_SLUGS = new Set(["new", "default"]);
 export const RESERVED_MEMBER_SLUGS = new Set([
   "members",
   "assignments",
+  "turns",
   "chat",
   "tree",
   "identity",

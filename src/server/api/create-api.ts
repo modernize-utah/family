@@ -12,6 +12,7 @@ import type { NotesService } from "@/server/notes/notes-service";
 import type { ProfileService } from "@/server/profile/profile-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import type { AssignmentService } from "@/server/assignments/assignment-service";
+import type { TurnService } from "@/server/turns/turn-service";
 import { unlockCookie } from "@/server/privacy/unlock";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -129,6 +130,32 @@ const assignmentCommentInput = z.object({
   notifyEmail: z.boolean().optional(),
 });
 
+const turnInput = z.object({
+  title: z.string(),
+  description: z.string().optional(),
+  interval: z.string().optional(),
+  intervalLabel: z.string().optional(),
+  weekday: z.number().int().nullable().optional(),
+  nextDate: z.string().nullable().optional(),
+  trackCompletion: z.boolean().optional(),
+  participantPersonIds: z.array(z.string()),
+  slotNames: z.array(z.string()).optional(),
+});
+
+const turnPatch = turnInput.partial();
+
+const turnSkipInput = z.object({
+  personId: z.string(),
+});
+
+const turnCompletionInput = z.object({
+  slotId: z.string().nullable().optional(),
+  personId: z.string(),
+  done: z.boolean(),
+  completedOn: z.string().nullable().optional(),
+  checkedByPersonId: z.string().nullable().optional(),
+});
+
 const proxyInput = z.object({
   personId: z.string(),
 });
@@ -154,6 +181,7 @@ export function createApi(deps: {
   proxy?: ProxyService;
   fields?: FieldsService;
   assignments?: AssignmentService;
+  turns?: TurnService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -1121,6 +1149,140 @@ export function createApi(deps: {
           c.get("actor"),
           c.req.param("familyId"),
           c.req.param("assignmentId"),
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/turns", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ turns: await deps.turns.list(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/turns", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = turnInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const turn = await deps.turns.create(c.get("actor"), c.req.param("familyId"), parsed.data);
+      return c.json({ turn }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/turns/:turnSlug", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        turn: await deps.turns.get(c.get("actor"), c.req.param("familyId"), c.req.param("turnSlug")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/turns/:turnSlug", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = turnPatch.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        turn: await deps.turns.update(c.get("actor"), c.req.param("familyId"), c.req.param("turnSlug"), parsed.data),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/turns/:turnSlug", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.turns.remove(c.get("actor"), c.req.param("familyId"), c.req.param("turnSlug"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/turns/:turnSlug/next", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        turn: await deps.turns.next(c.get("actor"), c.req.param("familyId"), c.req.param("turnSlug")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/turns/:turnSlug/skip", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = turnSkipInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        turn: await deps.turns.skip(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("turnSlug"),
+          parsed.data.personId,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/turns/:turnSlug/completions", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = turnCompletionInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        turn: await deps.turns.complete(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("turnSlug"),
+          parsed.data,
         ),
       });
     } catch (error) {
