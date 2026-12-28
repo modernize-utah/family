@@ -7,5 +7,6 @@ export const config: VercelConfig = {
     { path: "/api/cron/responsibility-reminders", schedule: "*/15 * * * *" },
     { path: "/api/cron/google-calendar-sync", schedule: "*/15 * * * *" },
     { path: "/api/cron/google-tasks-sync", schedule: "*/15 * * * *" },
+    { path: "/api/cron/canvas-sync", schedule: "*/15 * * * *" },
   ],
 };

@@ -17,6 +17,8 @@ export type ScopeMode =
   | { type: "assignment-job" }
   | { type: "calendar-job" }
   | { type: "tasks-job" }
+  | { type: "canvas-job" }
+  | { type: "app-admin"; userId: string }
   | { type: "provision"; tenantId: string };
 
 export type ScopeArgs = {
@@ -57,6 +59,10 @@ const USER_MODELS = new Set([
   "GoogleTasksConnection",
   "GoogleTaskList",
   "GoogleTask",
+  "CanvasConnection",
+  "CanvasPlannerItem",
+  "CanvasCalendarFeed",
+  "CanvasCalendarEvent",
 ]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
@@ -95,6 +101,10 @@ const FAMILY_MODELS = new Set([
   "GoogleTasksConnection",
   "GoogleTaskList",
   "GoogleTask",
+  "CanvasConnection",
+  "CanvasPlannerItem",
+  "CanvasCalendarFeed",
+  "CanvasCalendarEvent",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "FamilyConnectionInvite", "User"]);
 const ASSIGNMENT_JOB_MODELS = new Set([
@@ -129,6 +139,17 @@ const TASKS_JOB_MODELS = new Set([
   "Person",
   "FamilyMembership",
 ]);
+const CANVAS_JOB_MODELS = new Set([
+  "CanvasHost",
+  "CanvasConnection",
+  "CanvasPlannerItem",
+  "CanvasCalendarFeed",
+  "CanvasCalendarEvent",
+  "Family",
+  "Person",
+  "FamilyMembership",
+]);
+const APP_ADMIN_MODELS = new Set(["CanvasHost", "User"]);
 
 const PUBLIC_TENANT_SELECT = {
   id: true,
@@ -396,6 +417,40 @@ export function applyScope(
       operation !== "findMany"
     ) {
       throw new TenantScopeError("Tasks job can only read related family records");
+    }
+    return args;
+  }
+
+  if (mode.type === "canvas-job") {
+    if (!CANVAS_JOB_MODELS.has(model)) {
+      throw new TenantScopeError("Canvas job cannot access this model");
+    }
+    if (
+      (model === "Person" || model === "Family" || model === "FamilyMembership") &&
+      operation !== "findFirst" &&
+      operation !== "findMany"
+    ) {
+      throw new TenantScopeError("Canvas job can only read related family records");
+    }
+    if (model === "CanvasHost" && operation !== "findFirst" && operation !== "findMany") {
+      throw new TenantScopeError("Canvas job can only read host records");
+    }
+    return args;
+  }
+
+  if (mode.type === "app-admin") {
+    assertUserId(mode.userId);
+    if (!APP_ADMIN_MODELS.has(model)) {
+      throw new TenantScopeError("App admin cannot access this model");
+    }
+    if (model === "User") {
+      if (operation !== "findFirst" && operation !== "findMany") {
+        throw new TenantScopeError("App admin can only read the signed-in user");
+      }
+      return {
+        ...args,
+        where: mergeFieldWhere("id", mode.userId, args.where, "Query user does not match the active user"),
+      };
     }
     return args;
   }

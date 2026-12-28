@@ -18,6 +18,7 @@ import {
   useSyncCalendar,
   useUpdateCalendarEvent,
 } from "@/hooks/use-calendar";
+import { useCanvasIntegration } from "@/hooks/use-canvas";
 import {
   CALENDAR_VIEWS,
   MONTH_LABELS,
@@ -145,6 +146,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
   const familyId = family.data?.id ?? "";
   const events = useCalendarEvents(familyId);
   const integration = useCalendarIntegration();
+  const canvas = useCanvasIntegration();
   const createEvent = useCreateCalendarEvent(familyId);
   const updateEvent = useUpdateCalendarEvent(familyId);
   const deleteEvent = useDeleteCalendarEvent(familyId);
@@ -321,7 +323,10 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
               >
                 <HiOutlineChevronRight aria-hidden />
               </Button>
-              {integration.data?.connected || integration.data?.familyCalendar ? (
+              {integration.data?.connected ||
+              integration.data?.familyCalendar ||
+              canvas.data?.connected ||
+              canvas.data?.calendarConnected ? (
                 <Button type="button" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
                   Sync now
                 </Button>

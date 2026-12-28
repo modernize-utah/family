@@ -24,6 +24,7 @@ describe("pageTitle", () => {
     expect(pageTitle("/families/new")).toBe("Create immediate family");
     expect(pageTitle("/turns")).toBe("Turns");
     expect(pageTitle("/calendar")).toBe("Calendar");
+    expect(pageTitle("/school")).toBe("School");
     expect(pageTitle("/lists")).toBe("Lists");
     expect(pageTitle("/tasks")).toBe("Lists");
     expect(pageTitle("/turns/family-prayer")).toBe("Turns");

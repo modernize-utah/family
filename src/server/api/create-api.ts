@@ -14,6 +14,7 @@ import type { FieldsService } from "@/server/privacy/fields-service";
 import type { TurnService } from "@/server/turns/turn-service";
 import type { CalendarService } from "@/server/calendar/calendar-service";
 import type { TasksService } from "@/server/tasks/tasks-service";
+import type { CanvasService } from "@/server/canvas/canvas-service";
 import { unlockCookie } from "@/server/privacy/unlock";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -211,6 +212,7 @@ export function createApi(deps: {
   fields?: FieldsService;
   turns?: TurnService;
   calendar?: CalendarService;
+  canvas?: CanvasService;
   tasks?: TasksService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
@@ -259,7 +261,8 @@ export function createApi(deps: {
       const actor = c.get("actor");
       const me = await deps.profiles.me(actor);
       const proxy = deps.proxy ? await deps.proxy.state(actor) : { active: false, actingPerson: null, targets: [] };
-      return c.json({ ...me, proxy });
+      const isAppAdmin = deps.canvas ? await deps.canvas.isAppAdmin(actor) : false;
+      return c.json({ ...me, proxy, isAppAdmin });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);
@@ -1483,7 +1486,11 @@ export function createApi(deps: {
       return c.json({ error: "not found" }, 404);
     }
     try {
-      return c.json({ events: await deps.calendar.listEvents(c.get("actor"), c.req.param("familyId")) });
+      const events = await deps.calendar.listEvents(c.get("actor"), c.req.param("familyId"));
+      const canvasEvents = deps.canvas
+        ? await deps.canvas.listVisibleCalendarEvents(c.get("actor"), c.req.param("familyId"))
+        : [];
+      return c.json({ events: [...events, ...canvasEvents] });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);
@@ -1577,7 +1584,11 @@ export function createApi(deps: {
       return c.json({ error: "not found" }, 404);
     }
     try {
-      return c.json(await deps.calendar.syncNow(c.get("actor"), c.req.param("familyId")));
+      const result = await deps.calendar.syncNow(c.get("actor"), c.req.param("familyId"));
+      if (deps.canvas) {
+        await deps.canvas.syncNow(c.get("actor"), c.req.param("familyId")).catch(() => undefined);
+      }
+      return c.json(result);
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);
@@ -1789,6 +1800,206 @@ export function createApi(deps: {
     const body = (await readJson(c)) as { name?: string } | null;
     const name = typeof body?.name === "string" && body.name.trim() ? body.name.trim() : "external";
     return c.json(await deps.createKey(actor, name), 201);
+  });
+
+  app.get("/integrations/canvas", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.canvas.status(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/integrations/canvas/connect", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { canvasUrl?: string } | null;
+    if (!body?.canvasUrl) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const started = await deps.canvas.startConnect(c.get("actor"), body.canvasUrl);
+      if (started.mode === "oauth") {
+        c.header("Set-Cookie", started.cookie);
+      }
+      return c.json(started.mode === "oauth" ? { mode: started.mode, url: started.url, host: started.host } : started);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/integrations/canvas/token", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { canvasUrl?: string; accessToken?: string } | null;
+    if (!body?.canvasUrl || !body.accessToken) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(await deps.canvas.connectToken(c.get("actor"), body.canvasUrl, body.accessToken));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/integrations/canvas/disconnect", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.canvas.disconnect(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/integrations/canvas/calendar", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { feedUrl?: string } | null;
+    if (!body?.feedUrl) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(await deps.canvas.connectCalendar(c.get("actor"), body.feedUrl));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/integrations/canvas/calendar/disconnect", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.canvas.disconnectCalendar(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/school/items", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.canvas.listSchoolItems(c.get("actor"), c.req.param("familyId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/school/sync", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.canvas.syncNow(c.get("actor"), c.req.param("familyId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/admin/canvas-hosts", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ hosts: await deps.canvas.listHosts(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/admin/canvas-hosts", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      canvasUrl?: string;
+      displayName?: string;
+      clientId?: string;
+      clientSecret?: string;
+      enabled?: boolean;
+    } | null;
+    if (!body?.canvasUrl || !body.clientId || !body.clientSecret) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(
+        {
+          host: await deps.canvas.saveHost(c.get("actor"), {
+            canvasUrl: body.canvasUrl,
+            displayName: body.displayName,
+            clientId: body.clientId,
+            clientSecret: body.clientSecret,
+            enabled: body.enabled,
+          }),
+        },
+        201,
+      );
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/admin/canvas-hosts/:hostId", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      canvasUrl?: string;
+      displayName?: string;
+      clientId?: string;
+      clientSecret?: string;
+      enabled?: boolean;
+    } | null;
+    if (!body?.canvasUrl || !body.clientId) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        host: await deps.canvas.saveHost(c.get("actor"), {
+          id: c.req.param("hostId"),
+          canvasUrl: body.canvasUrl,
+          displayName: body.displayName,
+          clientId: body.clientId,
+          clientSecret: body.clientSecret,
+          enabled: body.enabled,
+        }),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/admin/canvas-hosts/:hostId", async (c) => {
+    if (!deps.canvas) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.canvas.removeHost(c.get("actor"), c.req.param("hostId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
   });
 
   return app;

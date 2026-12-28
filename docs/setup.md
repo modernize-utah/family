@@ -21,7 +21,9 @@ Set `FIELD_ENCRYPTION_KEY` to encrypt secret custom fields. If it is missing, th
 
 Secret unlock and Switch Member accept a 6-digit pincode or the intended person's Modernize Utah password. Password checks call `POST /api/auth/check-password` with the stored OAuth access token. Pincode checks call `POST /api/auth/authenticate-pincode`. Settings can change the current member password with `POST /api/auth/change-password` and the pincode with create or update pincode routes. The password must be 12 to 128 characters.
 
-Set `CRON_SECRET` so `/api/cron/responsibility-reminders` can send due responsibility reminder emails. Opening Responsibilities also fires due reminders for the person responsible. The same secret authorizes `/api/cron/google-calendar-sync` and `/api/cron/google-tasks-sync`.
+Set `CRON_SECRET` so `/api/cron/responsibility-reminders` can send due responsibility reminder emails. Opening Responsibilities also fires due reminders for the person responsible. The same secret authorizes `/api/cron/google-calendar-sync`, `/api/cron/google-tasks-sync`, and `/api/cron/canvas-sync`.
+
+Set `APP_ADMIN_EMAILS` to a comma-separated list of Modernize Utah emails. Those accounts can open Settings → App and store encrypted Canvas school URLs and developer keys.
 
 ## Google Calendar
 
@@ -59,3 +61,20 @@ Google Tasks is an optional Settings integration. Each member can connect their 
 5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 Google Tasks does not offer push notifications. Local development syncs when Lists opens, when a member taps Sync now, and when the cron job runs.
+
+## Canvas
+
+Canvas is an optional Settings integration. Each member can connect their own school Canvas account. Students see their own due and upcoming work. Qualifying parents also see each child’s items. School calendar events appear on the main Calendar as read-only and never sync to Google Calendar.
+
+1. Add AppAdmin emails to `APP_ADMIN_EMAILS`.
+2. When a school issues a developer key, an AppAdmin saves the school Canvas URL, client ID, and client secret in Settings → App. Register these redirect URIs on the key:
+   - `http://localhost:3000/api/integrations/canvas/callback` (or `${AUTH_URL}/api/integrations/canvas/callback` when the local origin differs)
+   - `https://familyis.life/api/integrations/canvas/callback`
+3. Ask the school admin to enable these read scopes:
+   - `url:GET|/api/v1/users/self`
+   - `url:GET|/api/v1/courses`
+   - `url:GET|/api/v1/planner/items`
+4. If no developer key is stored for that school, the member can paste a personal access token. Family stores the token for 30 days.
+5. A member can also paste a personal Canvas calendar feed URL ending in `.ics`.
+
+Canvas does not offer push notifications for this integration. Local development syncs when School or Calendar opens, when a member taps Sync now, and when the cron job runs.

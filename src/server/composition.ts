@@ -11,6 +11,7 @@ import { createFieldsService } from "@/server/privacy/fields-service";
 import { createTurnService } from "@/server/turns/turn-service";
 import { createCalendarService } from "@/server/calendar/calendar-service";
 import { createTasksService } from "@/server/tasks/tasks-service";
+import { createCanvasService } from "@/server/canvas/canvas-service";
 import { hasDatabase } from "@/server/db/client";
 import {
   confirmMembership,
@@ -97,6 +98,10 @@ export function getCalendarService() {
 
 export function getTasksService() {
   return createTasksService();
+}
+
+export function getCanvasService() {
+  return createCanvasService();
 }
 
 export async function issueSessionToken(actor: Actor) {

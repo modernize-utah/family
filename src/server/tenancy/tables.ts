@@ -37,4 +37,8 @@ export const FAMILY_TABLES = [
   "google_tasks_connections",
   "google_task_lists",
   "google_tasks",
+  "canvas_connections",
+  "canvas_planner_items",
+  "canvas_calendar_feeds",
+  "canvas_calendar_events",
 ] as const;

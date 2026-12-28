@@ -12,6 +12,7 @@ export type MeResponse = {
   onboardingComplete: boolean;
   familyCount: number;
   proxy?: ProxyState;
+  isAppAdmin?: boolean;
 };
 
 export function useMe() {

@@ -29,8 +29,8 @@ export default function TermsOfServicePage() {
         <h2>The service</h2>
         <p>
           Family is a private workspace for immediate family members. It includes profiles, messages, turns,
-          responsibilities, and optional Google Calendar and Google Tasks integrations. Features may change as the product
-          develops.
+          responsibilities, and optional Google Calendar, Google Tasks, and Canvas integrations. Features may change as the
+          product develops.
         </p>
       </section>
       <section className="flex flex-col gap-2">
@@ -63,6 +63,14 @@ export default function TermsOfServicePage() {
           Connecting Google Tasks is optional. If you connect it, you authorize Family to read your task lists and to
           create or update lists and tasks you add in the app. Family members can see those lists. You can disconnect at
           any time in Settings. Google’s own terms also apply to your Google account.
+        </p>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h2>Canvas</h2>
+        <p>
+          Connecting Canvas is optional. If you connect it, you authorize Family to read your due work and, if you add a
+          calendar feed, your school calendar events. Parents may see a child’s Canvas items. Family does not submit work
+          or change Canvas. You can disconnect at any time in Settings. Your school’s Canvas terms also apply.
         </p>
       </section>
       <section className="flex flex-col gap-2">

@@ -57,6 +57,10 @@ jest.mock("../hooks/use-calendar", () => ({
   useSyncCalendar: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 
+jest.mock("../hooks/use-canvas", () => ({
+  useCanvasIntegration: () => ({ data: { connected: false, calendarConnected: false } }),
+}));
+
 describe("calendar panel", () => {
   beforeEach(() => {
     push.mockReset();

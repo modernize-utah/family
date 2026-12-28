@@ -30,6 +30,7 @@ export default function PrivacyPolicyPage() {
           <li>Session cookies, API keys, and security records needed to keep the workspace signed in and scoped to the right family.</li>
           <li>If you connect Google Calendar, Google account email, calendar list, selected calendar events, and encrypted OAuth tokens.</li>
           <li>If you connect Google Tasks, Google account email, task lists, tasks, and encrypted OAuth tokens.</li>
+          <li>If you connect Canvas, the school host, Canvas user name, due work, calendar feed events, and encrypted access tokens or calendar feed URLs.</li>
         </ul>
       </section>
       <section className="flex flex-col gap-2">
@@ -40,6 +41,7 @@ export default function PrivacyPolicyPage() {
           <li>To send invite, reminder, and secret-access emails.</li>
           <li>To sync selected Google calendars and write events you create in Family back to Google Calendar.</li>
           <li>To sync Google Tasks lists and write lists and tasks you create in Family back to Google Tasks.</li>
+          <li>To read Canvas due work and calendar feeds so students and parents can see school items. Family does not write back to Canvas or copy school events into Google Calendar.</li>
         </ul>
       </section>
       <section className="flex flex-col gap-2">
@@ -61,14 +63,16 @@ export default function PrivacyPolicyPage() {
           Public profile pages show only fields marked public. Secret field values stay hidden until unlocked. Synced
           calendar events are visible to immediate family members. Google events marked private or confidential show as
           busy to other family members. Synced Google Tasks lists are visible to immediate family members. Only the list
-          owner can change a list or its tasks.
+          owner can change a list or its tasks. Canvas due work and school calendar events are visible to the student and
+          to qualifying parents. Siblings do not see each other’s Canvas items.
         </p>
       </section>
       <section className="flex flex-col gap-2">
         <h2>Service providers</h2>
         <p>
           Family uses Modernize Utah for sign-in, Vercel for hosting, PostgreSQL for storage, and Resend for email. Google
-          is used only when a member connects Google Calendar or Google Tasks.
+          is used only when a member connects Google Calendar or Google Tasks. Canvas is used only when a member connects
+          a school account or calendar feed.
         </p>
       </section>
       <section className="flex flex-col gap-2">
@@ -76,7 +80,8 @@ export default function PrivacyPolicyPage() {
         <p>
           We keep workspace data while the family account is active. Disconnecting Google Calendar removes stored Google
           tokens and imported events from that connection. Disconnecting Google Tasks removes stored Google tokens and
-          imported lists from that connection. You can ask a family owner to remove a member or delete family data.
+          imported lists from that connection. Disconnecting Canvas removes stored tokens, planner items, calendar feeds,
+          and school events from that connection. You can ask a family owner to remove a member or delete family data.
         </p>
       </section>
       <section className="flex flex-col gap-2">

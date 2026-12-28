@@ -11,6 +11,7 @@ import {
   useSetFamilyCalendar,
 } from "@/hooks/use-calendar";
 import { useDisconnectGoogleTasks, useTasksIntegration } from "@/hooks/use-tasks";
+import { CanvasIntegrationsCard } from "@/components/canvas-integrations-card";
 
 export function IntegrationsPanel() {
   const searchParams = useSearchParams();
@@ -48,7 +49,8 @@ export function IntegrationsPanel() {
       <div>
         <h2 className="text-xl font-semibold">Integrations</h2>
         <p className="text-sm text-muted-foreground">
-          Connect optional services for this family. Google Calendar and Google Tasks sync are optional for each member.
+          Connect optional services for this family. Google Calendar, Google Tasks, and Canvas are optional for each
+          member.
         </p>
       </div>
       {error ? <p className="text-sm text-destructive">Google Calendar could not be connected.</p> : null}
@@ -196,6 +198,7 @@ export function IntegrationsPanel() {
           {disconnectTasks.isError ? <p className="text-sm text-destructive">{disconnectTasks.error.message}</p> : null}
         </CardContent>
       </Card>
+      <CanvasIntegrationsCard />
     </div>
   );
 }

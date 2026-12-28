@@ -58,6 +58,11 @@ export type ScopedClient = {
   googleTasksConnection: Delegate;
   googleTaskList: Delegate;
   googleTask: Delegate;
+  canvasHost: Delegate;
+  canvasConnection: Delegate;
+  canvasPlannerItem: Delegate;
+  canvasCalendarFeed: Delegate;
+  canvasCalendarEvent: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 
@@ -112,6 +117,15 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "tasks-job") {
     await tx.$executeRaw`SELECT set_config('app.tasks_job', '1', true)`;
+    return;
+  }
+  if (mode.type === "canvas-job") {
+    await tx.$executeRaw`SELECT set_config('app.canvas_job', '1', true)`;
+    return;
+  }
+  if (mode.type === "app-admin") {
+    await tx.$executeRaw`SELECT set_config('app.user_id', ${mode.userId}, true)`;
+    await tx.$executeRaw`SELECT set_config('app.app_admin', '1', true)`;
     return;
   }
   await tx.$executeRaw`SELECT set_config('app.api_key_hash', ${mode.hash}, true)`;

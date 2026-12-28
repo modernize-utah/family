@@ -112,4 +112,24 @@ describe("applyScope", () => {
     expect(applyScope({ type: "assignment-job" }, "Assignment", "findMany", {}).where).toBeUndefined();
     expect(() => applyScope({ type: "assignment-job" }, "AssignmentComment", "findMany", {})).toThrow(TenantScopeError);
   });
+
+  it("scopes Canvas reads to the active family", () => {
+    expect(
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "CanvasPlannerItem", "findMany", {})
+        .where,
+    ).toEqual({
+      AND: [{}, { familyId: "family_1" }],
+    });
+    expect(() =>
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "CanvasHost", "findMany", {}),
+    ).toThrow(TenantScopeError);
+  });
+
+  it("lets the canvas job read connections and hosts", () => {
+    expect(applyScope({ type: "canvas-job" }, "CanvasConnection", "findMany", {}).where).toBeUndefined();
+    expect(applyScope({ type: "canvas-job" }, "CanvasHost", "findMany", {}).where).toBeUndefined();
+    expect(() => applyScope({ type: "canvas-job" }, "CanvasHost", "create", { data: { host: "school.edu" } })).toThrow(
+      TenantScopeError,
+    );
+  });
 });

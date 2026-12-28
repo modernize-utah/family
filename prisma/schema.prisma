@@ -192,6 +192,8 @@ model Person {
   googleCalendarConnections GoogleCalendarConnection[]
   calendarEventsCreated CalendarEvent[]
   googleTasksConnections GoogleTasksConnection[]
+  canvasConnections CanvasConnection[]
+  canvasCalendarFeeds CanvasCalendarFeed[]
 
   @@map("persons")
 }
@@ -232,6 +234,10 @@ model Family {
   googleTasksConnections GoogleTasksConnection[]
   googleTaskLists GoogleTaskList[]
   googleTasks     GoogleTask[]
+  canvasConnections CanvasConnection[]
+  canvasPlannerItems CanvasPlannerItem[]
+  canvasCalendarFeeds CanvasCalendarFeed[]
+  canvasCalendarEvents CanvasCalendarEvent[]
 
   @@map("families")
 }
@@ -915,4 +921,117 @@ model GoogleTask {
   @@index([familyId])
   @@index([listId])
   @@map("google_tasks")
+}
+
+model CanvasHost {
+  id                 String             @id
+  host               String             @unique
+  displayName        String             @default("") @map("display_name")
+  clientId           String             @map("client_id")
+  clientSecretCipher String             @map("client_secret_cipher") @db.Text
+  enabled            Boolean            @default(true)
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  connections        CanvasConnection[]
+
+  @@map("canvas_hosts")
+}
+
+model CanvasConnection {
+  id                 String              @id
+  familyId           String              @map("family_id")
+  personId           String              @map("person_id")
+  hostId             String?             @map("host_id")
+  host               String
+  authMethod         String              @map("auth_method")
+  canvasUserId       String              @map("canvas_user_id")
+  canvasUserName     String              @default("") @map("canvas_user_name")
+  accessTokenCipher  String              @map("access_token_cipher") @db.Text
+  refreshTokenCipher String?             @map("refresh_token_cipher") @db.Text
+  expiresAt          DateTime?           @map("expires_at")
+  scopes             String              @default("")
+  status             String              @default("connected")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  family             Family              @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person             Person              @relation(fields: [personId], references: [id], onDelete: Cascade)
+  canvasHost         CanvasHost?         @relation(fields: [hostId], references: [id], onDelete: SetNull)
+  items              CanvasPlannerItem[]
+
+  @@unique([familyId, personId])
+  @@index([familyId])
+  @@index([personId])
+  @@index([hostId])
+  @@map("canvas_connections")
+}
+
+model CanvasPlannerItem {
+  id            String           @id
+  familyId      String           @map("family_id")
+  connectionId  String           @map("connection_id")
+  personId      String           @map("person_id")
+  canvasItemKey String           @map("canvas_item_key")
+  title         String           @default("")
+  courseName    String           @default("") @map("course_name")
+  plannableType String           @default("") @map("plannable_type")
+  dueAt         DateTime?        @map("due_at")
+  htmlUrl       String           @default("") @map("html_url")
+  submitted     Boolean          @default(false)
+  missing       Boolean          @default(false)
+  late          Boolean          @default(false)
+  graded        Boolean          @default(false)
+  complete      Boolean          @default(false)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  family        Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  connection    CanvasConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, canvasItemKey])
+  @@index([familyId, dueAt])
+  @@index([personId])
+  @@map("canvas_planner_items")
+}
+
+model CanvasCalendarFeed {
+  id           String                @id
+  familyId     String                @map("family_id")
+  personId     String                @map("person_id")
+  host         String
+  feedUrlCipher String               @map("feed_url_cipher") @db.Text
+  status       String                @default("connected")
+  lastSyncedAt DateTime?             @map("last_synced_at")
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+  family       Family                @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person       Person                @relation(fields: [personId], references: [id], onDelete: Cascade)
+  events       CanvasCalendarEvent[]
+
+  @@unique([familyId, personId])
+  @@index([familyId])
+  @@index([personId])
+  @@map("canvas_calendar_feeds")
+}
+
+model CanvasCalendarEvent {
+  id          String             @id
+  familyId    String             @map("family_id")
+  feedId      String             @map("feed_id")
+  personId    String             @map("person_id")
+  uid         String
+  title       String             @default("")
+  description String             @default("")
+  location    String             @default("")
+  startsAt    DateTime           @map("starts_at")
+  endsAt      DateTime           @map("ends_at")
+  allDay      Boolean            @default(false) @map("all_day")
+  htmlUrl     String             @default("") @map("html_url")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  family      Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  feed        CanvasCalendarFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+
+  @@unique([feedId, uid])
+  @@index([familyId, startsAt])
+  @@index([personId])
+  @@map("canvas_calendar_events")
 }

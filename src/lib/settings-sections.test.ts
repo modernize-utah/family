@@ -8,6 +8,7 @@ describe("settings sections", () => {
       "Pincode",
       "Integrations",
       "Workspace",
+      "App",
     ]);
   });
 
@@ -18,5 +19,6 @@ describe("settings sections", () => {
     expect(settingsSectionFromPath("/settings/pincode")).toBe("pincode");
     expect(settingsSectionFromPath("/settings/integrations")).toBe("integrations");
     expect(settingsSectionFromPath("/settings/workspace")).toBe("workspace");
+    expect(settingsSectionFromPath("/settings/app")).toBe("app");
   });
 });

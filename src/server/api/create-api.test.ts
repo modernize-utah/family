@@ -689,3 +689,99 @@ describe("tasks API", () => {
     expect(response.status).toBe(201);
   });
 });
+
+describe("canvas API", () => {
+  function canvasApp(method: Actor["method"]) {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_acme", userId: "user_1", method }),
+      canvas: {
+        status: async () => ({
+          connected: false,
+          status: null,
+          host: null,
+          canvasUserName: null,
+          authMethod: null,
+          expiresAt: null,
+          calendarConnected: false,
+          calendarHost: null,
+          calendarStatus: null,
+          canConnect: method === "session",
+        }),
+        startConnect: async () => ({ mode: "token", host: "school.instructure.com" }),
+        connectToken: async () => ({
+          connected: true,
+          status: "connected",
+          host: "school.instructure.com",
+          canvasUserName: "Ada",
+          authMethod: "token",
+          expiresAt: "2027-01-27T00:00:00.000Z",
+          calendarConnected: false,
+          calendarHost: null,
+          calendarStatus: null,
+          canConnect: true,
+        }),
+        disconnect: async () => ({ connected: false }),
+        connectCalendar: async () => ({ calendarConnected: true }),
+        disconnectCalendar: async () => ({ calendarConnected: false }),
+        listSchoolItems: async () => ({
+          people: [{ personId: "person_1", name: "Ada", connected: true }],
+          items: [
+            {
+              id: "cpi_1",
+              personId: "person_1",
+              ownerName: "Ada",
+              title: "Lab",
+              courseName: "Biology",
+              plannableType: "assignment",
+              dueAt: "2026-12-29T18:00:00.000Z",
+              htmlUrl: "",
+              submitted: false,
+              missing: false,
+              late: false,
+              complete: false,
+              source: "planner",
+            },
+          ],
+        }),
+        syncNow: async () => ({ synced: true }),
+        listHosts: async () => [],
+        saveHost: async () => ({
+          id: "chost_1",
+          host: "school.instructure.com",
+          displayName: "School",
+          clientId: "123",
+          enabled: true,
+          hasSecret: true,
+        }),
+        removeHost: async () => ({ deleted: true }),
+        isAppAdmin: async () => false,
+        listVisibleCalendarEvents: async () => [],
+      } as never,
+    });
+  }
+
+  it("returns token mode when a school has no developer key", async () => {
+    const response = await canvasApp("session").request("http://localhost/api/v1/integrations/canvas/connect", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ canvasUrl: "https://school.instructure.com" }),
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ mode: "token", host: "school.instructure.com" });
+  });
+
+  it("lists school items for a family member", async () => {
+    const response = await canvasApp("session").request("http://localhost/api/v1/families/family_1/school/items");
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { items: Array<{ title: string }> };
+    expect(body.items[0]?.title).toBe("Lab");
+  });
+});
