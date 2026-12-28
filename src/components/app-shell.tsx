@@ -86,8 +86,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
           <BrandLogo
             href={defaultFamily ? familyPath(defaultFamily) : "/families/new"}
             size={32}
-            withWordmark={false}
-            wordmarkImage={!compact}
+            withWordmark={!compact}
           />
         </div>
         <nav className="flex flex-1 flex-col gap-1 px-2" aria-label="App">
