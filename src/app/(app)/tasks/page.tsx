@@ -1,7 +1,22 @@
-import { TasksPanel } from "@/components/tasks-panel";
+import { permanentRedirect } from "next/navigation";
 
 export const instant = false;
 
-export default function TasksPage() {
-  return <TasksPanel />;
+function searchSuffix(searchParams: Record<string, string | string[] | undefined>) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (typeof value === "string") {
+      search.set(key, value);
+    }
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+export default async function TasksPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  permanentRedirect(`/lists${searchSuffix(await searchParams)}`);
 }

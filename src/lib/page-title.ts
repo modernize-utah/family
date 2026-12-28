@@ -13,8 +13,13 @@ export function pageTitle(pathname: string, familyName?: string | null): string 
   if (pathname === "/calendar" || pathname.startsWith("/calendar/")) {
     return "Calendar";
   }
-  if (pathname === "/tasks" || pathname.startsWith("/tasks/")) {
-    return "Tasks";
+  if (
+    pathname === "/lists" ||
+    pathname.startsWith("/lists/") ||
+    pathname === "/tasks" ||
+    pathname.startsWith("/tasks/")
+  ) {
+    return "Lists";
   }
   if (pathname === "/responsibilities" || pathname.startsWith("/responsibilities/")) {
     return "Responsibilities";

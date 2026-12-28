@@ -6,6 +6,7 @@ const protectedPrefixes = [
   "/assignments",
   "/turns",
   "/calendar",
+  "/lists",
   "/tasks",
   "/responsibilities",
   "/people",

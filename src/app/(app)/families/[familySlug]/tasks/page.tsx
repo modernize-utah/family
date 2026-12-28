@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 export const instant = false;
 
@@ -19,5 +19,5 @@ export default async function FamilyTasksPage({
   params: Promise<{ familySlug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  redirect(`/tasks${searchSuffix(await searchParams)}`);
+  permanentRedirect(`/lists${searchSuffix(await searchParams)}`);
 }

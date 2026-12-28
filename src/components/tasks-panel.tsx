@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
-import Link from "next/link";
 import { HiOutlinePlus } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,7 +25,7 @@ import type { VisibleGoogleTask, VisibleGoogleTaskList } from "@/server/tasks/ty
 
 const NEW_LIST = "__new__";
 
-export function TasksPanel() {
+export function ListsPanel() {
   const family = useDefaultFamily();
   const familyId = family.data?.id ?? "";
   const lists = useTaskLists(familyId);
@@ -127,23 +126,19 @@ export function TasksPanel() {
   }
 
   if (family.isLoading || lists.isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading tasks…</p>;
+    return <p className="text-sm text-muted-foreground">Loading lists…</p>;
   }
   if (!family.data) {
-    return <p className="text-sm text-muted-foreground">Join a family to use Tasks.</p>;
+    return <p className="text-sm text-muted-foreground">Join a family to use Lists.</p>;
   }
   if (lists.isError) {
-    return <p className="text-sm text-destructive">Tasks could not be loaded.</p>;
+    return <p className="text-sm text-destructive">Lists could not be loaded.</p>;
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          Lists and tasks for {family.data.name}. Each member keeps their own Google Tasks lists, and the family can see
-          them.
-        </p>
-        <div className="flex flex-wrap gap-2">
+      {integration.data?.connected || canSync ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {integration.data?.connected ? (
             <Button type="button" size="sm" onClick={startCreate}>
               <HiOutlinePlus aria-hidden />
@@ -156,16 +151,6 @@ export function TasksPanel() {
             </Button>
           ) : null}
         </div>
-      </div>
-
-      {!integration.data?.connected ? (
-        <p className="text-sm text-muted-foreground">
-          Connect Google Tasks in{" "}
-          <Link href="/settings/integrations" className="text-primary underline-offset-4 hover:underline">
-            Settings
-          </Link>{" "}
-          to add your own lists and tasks. You can still view lists other members have shared.
-        </p>
       ) : null}
 
       <Dialog
@@ -285,7 +270,7 @@ export function TasksPanel() {
 
         <Card>
           <CardHeader>
-            <CardTitle>{selected ? selected.title : "Tasks"}</CardTitle>
+            <CardTitle>{selected ? selected.title : "Lists"}</CardTitle>
             <CardDescription>
               {selected
                 ? `${selected.ownerName}'s list${selected.canEdit ? "" : " · view only"}`

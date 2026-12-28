@@ -58,4 +58,4 @@ Google Tasks is an optional Settings integration. Each member can connect their 
 4. Keep the consent screen in Testing and add test Google accounts until Google verifies the app. The Tasks scope is sensitive.
 5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
-Google Tasks does not offer push notifications. Local development syncs when Tasks opens, when a member taps Sync now, and when the cron job runs.
+Google Tasks does not offer push notifications. Local development syncs when Lists opens, when a member taps Sync now, and when the cron job runs.
