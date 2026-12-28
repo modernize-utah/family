@@ -134,7 +134,7 @@ function AssignmentForm({
       recurrenceCadence: recurring ? recurrenceCadence : "",
       recurrenceWeekday: recurring && recurrenceCadence === "weekly" ? Number(recurrenceWeekday) : null,
       recurrenceTime: recurring ? recurrenceTime : "",
-      reminderBeforeMinutes: reminderBeforeMinutes ? Number(reminderBeforeMinutes) : null,
+      reminderBeforeMinutes: deadline && reminderBeforeMinutes ? Number(reminderBeforeMinutes) : null,
     });
   }
 
@@ -195,13 +195,33 @@ function AssignmentForm({
         </div>
       </div>
       <div className="flex flex-col gap-1">
-        <Label htmlFor="assignment-deadline">Deadline</Label>
-        <Input
-          id="assignment-deadline"
-          type="datetime-local"
-          value={deadline}
-          onChange={(event) => setDeadline(event.target.value)}
-        />
+        <Label htmlFor="assignment-deadline">Deadline (optional)</Label>
+        <div className="flex gap-2">
+          <Input
+            id="assignment-deadline"
+            type="datetime-local"
+            value={deadline}
+            onChange={(event) => {
+              const next = event.target.value;
+              setDeadline(next);
+              if (!next) {
+                setReminderBeforeMinutes("");
+              }
+            }}
+          />
+          {deadline ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setDeadline("");
+                setReminderBeforeMinutes("");
+              }}
+            >
+              Clear
+            </Button>
+          ) : null}
+        </div>
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="assignment-tags">Tags</Label>
@@ -267,6 +287,7 @@ function AssignmentForm({
           id="assignment-reminder"
           className={selectClass}
           value={reminderBeforeMinutes}
+          disabled={!deadline}
           onChange={(event) => setReminderBeforeMinutes(event.target.value)}
         >
           <option value="">None</option>
@@ -275,6 +296,7 @@ function AssignmentForm({
           <option value="1440">1 day before</option>
           <option value="10080">1 week before</option>
         </select>
+        {!deadline ? <p className="text-xs text-muted-foreground">Add a deadline to set a reminder.</p> : null}
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <Button type="submit" disabled={pending}>

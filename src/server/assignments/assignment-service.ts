@@ -134,20 +134,18 @@ function validateRecurrence(input: {
   if (!input.recurring) {
     return { recurring: false, recurrenceCadence: "", recurrenceWeekday: null, recurrenceTime: "" };
   }
-  if (!input.deadline) {
-    throw new ValidationError("A recurring assignment needs a deadline");
-  }
   const cadence = (input.cadence ?? "").trim();
   if (!isRecurrenceCadence(cadence)) {
     throw new ValidationError("Recurrence must be daily, weekly, or monthly");
   }
-  const time = (input.time ?? "").trim() || localTimeFromDeadline(input.deadline, input.timeZone);
+  const scheduleAnchor = input.deadline ?? new Date();
+  const time = (input.time ?? "").trim() || localTimeFromDeadline(scheduleAnchor, input.timeZone);
   if (!isRecurrenceTime(time)) {
     throw new ValidationError("Recurrence time must use HH:mm");
   }
   let weekday = input.weekday ?? null;
   if (cadence === "weekly") {
-    weekday = weekday ?? localWeekdayFromDeadline(input.deadline, input.timeZone);
+    weekday = weekday ?? localWeekdayFromDeadline(scheduleAnchor, input.timeZone);
     if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) {
       throw new ValidationError("Weekly recurrence needs a weekday");
     }
@@ -197,9 +195,9 @@ async function changeStatus(
   await updateAssignmentForUser(userId, familyId, assignment.id, { status });
   await addAssignmentStatusEvent(userId, familyId, assignment.id, assignment.status, status, personId);
 
-  if (status === "completed" && assignment.recurring && assignment.deadline && isRecurrenceCadence(assignment.recurrenceCadence)) {
+  if (status === "completed" && assignment.recurring && isRecurrenceCadence(assignment.recurrenceCadence)) {
     const next = nextOccurrence({
-      deadline: new Date(assignment.deadline),
+      deadline: assignment.deadline ? new Date(assignment.deadline) : new Date(),
       cadence: assignment.recurrenceCadence,
       weekday: assignment.recurrenceWeekday,
       time: assignment.recurrenceTime,

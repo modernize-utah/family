@@ -269,4 +269,94 @@ describe("assignment service", () => {
       }),
     ).resolves.toMatchObject({ assignedToPersonId: "person_charles" });
   });
+
+  it("creates an assignment without a deadline", async () => {
+    jest.mocked(createAssignmentForUser).mockResolvedValue({
+      ...assignment,
+      deadline: null,
+      recurring: false,
+      recurrenceCadence: "",
+      reminderBeforeMinutes: null,
+    });
+    const service = createAssignmentService();
+    await expect(
+      service.create(actor, "family_1", {
+        title: "Buy milk",
+        assignedToPersonId: "person_ada",
+        deadline: null,
+      }),
+    ).resolves.toMatchObject({ deadline: null });
+    expect(createAssignmentForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ title: "Buy milk", deadline: null, reminderBeforeMinutes: null }),
+    );
+  });
+
+  it("creates a recurring assignment without a deadline", async () => {
+    jest.mocked(createAssignmentForUser).mockResolvedValue({
+      ...assignment,
+      deadline: null,
+      reminderBeforeMinutes: null,
+    });
+    const service = createAssignmentService();
+    await expect(
+      service.create(actor, "family_1", {
+        title: "Take out the trash",
+        assignedToPersonId: "person_ada",
+        deadline: null,
+        timeZone: "America/Denver",
+        recurring: true,
+        recurrenceCadence: "weekly",
+        recurrenceWeekday: 2,
+        recurrenceTime: "20:00",
+      }),
+    ).resolves.toMatchObject({ deadline: null, recurring: true });
+    expect(createAssignmentForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({
+        deadline: null,
+        recurring: true,
+        recurrenceCadence: "weekly",
+        recurrenceWeekday: 2,
+        recurrenceTime: "20:00",
+      }),
+    );
+  });
+
+  it("clears a deadline on update", async () => {
+    jest.mocked(getAssignmentForUser).mockResolvedValue({ ...assignment, recurring: false, reminderBeforeMinutes: null });
+    jest.mocked(updateAssignmentForUser).mockResolvedValue({
+      ...assignment,
+      deadline: null,
+      recurring: false,
+      reminderBeforeMinutes: null,
+    });
+    const service = createAssignmentService();
+    await expect(
+      service.update(actor, "family_1", "asgn_1", { deadline: null, reminderBeforeMinutes: null }),
+    ).resolves.toMatchObject({ deadline: null });
+    expect(updateAssignmentForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      "asgn_1",
+      expect.objectContaining({ deadline: null, reminderBeforeMinutes: null }),
+    );
+  });
+
+  it("rolls a recurring assignment forward after completion when it has no deadline", async () => {
+    jest
+      .mocked(getAssignmentForUser)
+      .mockResolvedValueOnce({ ...assignment, status: "acknowledged", deadline: null, reminderBeforeMinutes: null })
+      .mockResolvedValueOnce({ ...assignment, status: "unseen", deadline: "2027-01-06T03:00:00.000Z" });
+    const service = createAssignmentService();
+    await service.setStatus(actor, "family_1", "asgn_1", "completed");
+    expect(updateAssignmentForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      "asgn_1",
+      expect.objectContaining({ status: "unseen", deadline: expect.any(Date) }),
+    );
+  });
 });
