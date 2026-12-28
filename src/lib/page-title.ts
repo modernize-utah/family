@@ -19,7 +19,7 @@ export function pageTitle(pathname: string, familyName?: string | null): string 
   if (pathname === "/profile" || pathname.startsWith("/profile/")) {
     return "Profile";
   }
-  if (pathname === "/settings") {
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) {
     return "Settings";
   }
   if (pathname === "/families") {

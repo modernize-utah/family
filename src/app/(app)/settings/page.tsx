@@ -1,7 +1,7 @@
-import { SettingsPanel } from "@/components/settings-panel";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
 export default function SettingsPage() {
-  return <SettingsPanel />;
+  redirect("/settings/family");
 }

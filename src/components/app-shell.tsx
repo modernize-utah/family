@@ -61,8 +61,9 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const title = pageTitle(pathname, currentFamily?.name);
   const messagesLayout = pathname === "/messages" || pathname.startsWith("/messages/");
   const profileLayout = pathname === "/profile" || pathname.startsWith("/profile/");
+  const settingsLayout = pathname === "/settings" || pathname.startsWith("/settings/");
   const familyLayout = isFamilyWorkspacePath(pathname);
-  const splitLayout = messagesLayout || profileLayout || familyLayout;
+  const splitLayout = messagesLayout || profileLayout || settingsLayout || familyLayout;
   const initials = useMemo(() => {
     const source = displayName || user.email || "A";
     return source
