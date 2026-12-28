@@ -24,19 +24,20 @@ export function BrandLogo({
       src="/icons/fil-logo.png"
       alt="Family is Life"
       width={2000}
-      height={706}
+      height={667}
       preload={preload}
       className="h-10 w-auto max-w-[13.5rem] bg-transparent object-contain object-left"
     />
   ) : (
     <>
       <Image
-        src="/logo.png"
+        src="/icons/icon-logo.png"
         alt={withWordmark ? "" : "Family"}
-        width={size}
-        height={size}
+        width={1100}
+        height={1000}
         preload={preload}
-        className="shrink-0"
+        className="shrink-0 object-contain"
+        style={{ width: size, height: "auto" }}
       />
       {withWordmark ? <span className="font-semibold tracking-tight">Family</span> : null}
     </>
