@@ -37,6 +37,15 @@ export default async function HomePage() {
             <Link href="/home">Open workspace</Link>
           </Button>
         </div>
+        <p className="text-sm text-muted-foreground">
+          <Link href="/privacy" className="underline-offset-4 hover:underline">
+            Privacy policy
+          </Link>
+          {" · "}
+          <Link href="/terms" className="underline-offset-4 hover:underline">
+            Terms of service
+          </Link>
+        </p>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         <Card>

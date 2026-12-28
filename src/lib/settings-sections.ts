@@ -1,4 +1,4 @@
-export const SETTINGS_SECTIONS = ["family", "password", "pincode", "workspace"] as const;
+export const SETTINGS_SECTIONS = ["family", "password", "pincode", "integrations", "workspace"] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
@@ -10,11 +10,12 @@ export const SETTINGS_SECTION_TABS: Array<{
   id: SettingsSection;
   label: string;
   href: string;
-  icon: "users" | "lock" | "hash" | "key-round";
+  icon: "users" | "lock" | "hash" | "key-round" | "plug";
 }> = [
   { id: "family", label: "Family", href: "/settings/family", icon: "users" },
   { id: "password", label: "Password", href: "/settings/password", icon: "lock" },
   { id: "pincode", label: "Pincode", href: "/settings/pincode", icon: "hash" },
+  { id: "integrations", label: "Integrations", href: "/settings/integrations", icon: "plug" },
   { id: "workspace", label: "Workspace", href: "/settings/workspace", icon: "key-round" },
 ];
 

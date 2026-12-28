@@ -15,6 +15,7 @@ export type ScopeMode =
   | { type: "public-profile"; slug: string }
   | { type: "api-key"; hash: string }
   | { type: "assignment-job" }
+  | { type: "calendar-job" }
   | { type: "provision"; tenantId: string };
 
 export type ScopeArgs = {
@@ -48,6 +49,10 @@ const USER_MODELS = new Set([
   "TurnTaskChecklistItem",
   "TurnTaskChecklistCheck",
   "TurnComment",
+  "GoogleCalendarConnection",
+  "GoogleCalendarSource",
+  "FamilyCalendarSetting",
+  "CalendarEvent",
 ]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
@@ -79,6 +84,10 @@ const FAMILY_MODELS = new Set([
   "TurnTaskChecklistItem",
   "TurnTaskChecklistCheck",
   "TurnComment",
+  "GoogleCalendarConnection",
+  "GoogleCalendarSource",
+  "FamilyCalendarSetting",
+  "CalendarEvent",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "FamilyConnectionInvite", "User"]);
 const ASSIGNMENT_JOB_MODELS = new Set([
@@ -95,6 +104,15 @@ const ASSIGNMENT_JOB_MODELS = new Set([
   "TurnEvent",
   "Family",
   "Person",
+]);
+const CALENDAR_JOB_MODELS = new Set([
+  "GoogleCalendarConnection",
+  "GoogleCalendarSource",
+  "FamilyCalendarSetting",
+  "CalendarEvent",
+  "Family",
+  "Person",
+  "FamilyMembership",
 ]);
 
 const PUBLIC_TENANT_SELECT = {
@@ -337,6 +355,20 @@ export function applyScope(
       where: { AND: [args.where ?? {}, { slug: mode.slug }] },
       select: { ...PUBLIC_TENANT_SELECT },
     };
+  }
+
+  if (mode.type === "calendar-job") {
+    if (!CALENDAR_JOB_MODELS.has(model)) {
+      throw new TenantScopeError("Calendar job cannot access this model");
+    }
+    if (
+      (model === "Person" || model === "Family" || model === "FamilyMembership") &&
+      operation !== "findFirst" &&
+      operation !== "findMany"
+    ) {
+      throw new TenantScopeError("Calendar job can only read related family records");
+    }
+    return args;
   }
 
   if (mode.type === "assignment-job") {

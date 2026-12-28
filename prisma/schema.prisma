@@ -189,6 +189,8 @@ model Person {
   turnTaskChecklistChecks TurnTaskChecklistCheck[] @relation("TurnTaskChecklistCheckPerson")
   turnTaskChecklistChecksMade TurnTaskChecklistCheck[] @relation("TurnTaskChecklistCheckChecker")
   turnComments TurnComment[]
+  googleCalendarConnections GoogleCalendarConnection[]
+  calendarEventsCreated CalendarEvent[]
 
   @@map("persons")
 }
@@ -222,6 +224,10 @@ model Family {
   turnTaskChecklistItems TurnTaskChecklistItem[]
   turnTaskChecklistChecks TurnTaskChecklistCheck[]
   turnComments    TurnComment[]
+  googleCalendarConnections GoogleCalendarConnection[]
+  googleCalendarSources GoogleCalendarSource[]
+  familyCalendarSetting FamilyCalendarSetting?
+  calendarEvents  CalendarEvent[]
 
   @@map("families")
 }
@@ -749,4 +755,96 @@ model TurnComment {
   @@index([turnId, createdAt])
   @@index([familyId])
   @@map("turn_comments")
+}
+
+model GoogleCalendarConnection {
+  id                 String                 @id
+  familyId           String                 @map("family_id")
+  personId           String                 @map("person_id")
+  googleAccountId    String                 @map("google_account_id")
+  googleEmail        String                 @map("google_email")
+  accessTokenCipher  String                 @map("access_token_cipher") @db.Text
+  refreshTokenCipher String?                @map("refresh_token_cipher") @db.Text
+  expiresAt          DateTime?              @map("expires_at")
+  scopes             String                 @default("")
+  status             String                 @default("connected")
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+  family             Family                 @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person             Person                 @relation(fields: [personId], references: [id], onDelete: Cascade)
+  sources            GoogleCalendarSource[]
+
+  @@unique([familyId, personId])
+  @@index([familyId])
+  @@index([personId])
+  @@map("google_calendar_connections")
+}
+
+model GoogleCalendarSource {
+  id               String                    @id
+  familyId         String                    @map("family_id")
+  connectionId     String                    @map("connection_id")
+  googleCalendarId String                    @map("google_calendar_id")
+  summary          String                    @default("")
+  timeZone         String                    @default("UTC") @map("time_zone")
+  role             String                    @default("personal")
+  selected         Boolean                   @default(false)
+  writable         Boolean                   @default(false)
+  syncToken        String?                   @map("sync_token") @db.Text
+  watchChannelId   String?                   @map("watch_channel_id")
+  watchResourceId  String?                   @map("watch_resource_id")
+  watchExpiresAt   DateTime?                 @map("watch_expires_at")
+  watchToken       String?                   @map("watch_token")
+  createdAt        DateTime                  @default(now()) @map("created_at")
+  updatedAt        DateTime                  @updatedAt @map("updated_at")
+  family           Family                    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  connection       GoogleCalendarConnection  @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  familySetting    FamilyCalendarSetting?
+  events           CalendarEvent[]
+
+  @@unique([connectionId, googleCalendarId])
+  @@index([familyId])
+  @@index([watchChannelId])
+  @@map("google_calendar_sources")
+}
+
+model FamilyCalendarSetting {
+  familyId  String               @id @map("family_id")
+  sourceId  String               @unique @map("source_id")
+  createdAt DateTime             @default(now()) @map("created_at")
+  updatedAt DateTime             @updatedAt @map("updated_at")
+  family    Family               @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  source    GoogleCalendarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@map("family_calendar_settings")
+}
+
+model CalendarEvent {
+  id                      String               @id
+  familyId                String               @map("family_id")
+  sourceId                String               @map("source_id")
+  googleEventId           String               @map("google_event_id")
+  googleRecurringEventId  String?              @map("google_recurring_event_id")
+  etag                    String               @default("")
+  title                   String               @default("")
+  description             String               @default("")
+  location                String               @default("")
+  startsAt                DateTime             @map("starts_at")
+  endsAt                  DateTime             @map("ends_at")
+  allDay                  Boolean              @default(false) @map("all_day")
+  timeZone                String               @default("UTC") @map("time_zone")
+  visibility              String               @default("default")
+  status                  String               @default("confirmed")
+  createdByPersonId       String?              @map("created_by_person_id")
+  destination             String               @default("personal")
+  createdAt               DateTime             @default(now()) @map("created_at")
+  updatedAt               DateTime             @updatedAt @map("updated_at")
+  family                  Family               @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  source                  GoogleCalendarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  createdBy               Person?              @relation(fields: [createdByPersonId], references: [id], onDelete: SetNull)
+
+  @@unique([sourceId, googleEventId])
+  @@index([familyId, startsAt])
+  @@index([sourceId])
+  @@map("calendar_events")
 }

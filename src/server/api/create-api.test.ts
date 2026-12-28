@@ -465,3 +465,121 @@ describe("proxy API", () => {
     expect(response.status).toBe(403);
   });
 });
+
+describe("calendar API", () => {
+  function calendarApp(method: Actor["method"]) {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_acme", userId: "user_1", method }),
+      calendar: {
+        configured: () => true,
+        startConnect: async (actor: Actor) => {
+          if (actor.method !== "session") {
+            throw new Error("A browser session is required");
+          }
+          return { url: "https://accounts.google.com/o/oauth2/v2/auth", cookie: "family.gcal_oauth=abc" };
+        },
+        finishConnect: async () => {
+          throw new Error("unused");
+        },
+        status: async () => ({
+          configured: true,
+          connected: false,
+          status: null,
+          googleEmail: null,
+          calendars: [],
+          familyCalendar: null,
+          isOwner: true,
+          canConnect: method === "session",
+        }),
+        disconnect: async () => ({ disconnected: true }),
+        selectPersonalCalendars: async () => {
+          throw new Error("unused");
+        },
+        setFamilyCalendar: async () => {
+          throw new Error("unused");
+        },
+        listEvents: async () => [
+          {
+            id: "evt_1",
+            familyId: "family_1",
+            sourceId: "src_1",
+            title: "Dinner",
+            description: "",
+            location: "",
+            startsAt: "2026-12-28T18:00:00.000Z",
+            endsAt: "2026-12-28T19:00:00.000Z",
+            allDay: false,
+            timeZone: "UTC",
+            visibility: "default",
+            status: "confirmed",
+            destination: "family",
+            sourceLabel: "Family calendar",
+            ownerPersonId: "person_1",
+            busyOnly: false,
+            canEdit: true,
+          },
+        ],
+        createEvent: async () => ({
+          id: "evt_2",
+          familyId: "family_1",
+          sourceId: "src_1",
+          title: "Picnic",
+          description: "",
+          location: "",
+          startsAt: "2026-12-29T18:00:00.000Z",
+          endsAt: "2026-12-29T19:00:00.000Z",
+          allDay: false,
+          timeZone: "UTC",
+          visibility: "default",
+          status: "confirmed",
+          destination: "family",
+          sourceLabel: "Family calendar",
+          ownerPersonId: "person_1",
+          busyOnly: false,
+          canEdit: true,
+        }),
+        updateEvent: async () => null,
+        deleteEvent: async () => ({ deleted: true }),
+        syncNow: async () => ({ synced: true }),
+        syncFamilyForUser: async () => undefined,
+        syncAll: async () => ({ synced: 0, connections: 0 }),
+        handleWatch: async () => ({ synced: false }),
+      } as never,
+    });
+  }
+
+  it("lets a session actor read calendar integration status", async () => {
+    const response = await calendarApp("session").request("http://localhost/api/v1/integrations/google-calendar");
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ configured: true, connected: false });
+  });
+
+  it("lists family calendar events", async () => {
+    const response = await calendarApp("session").request("http://localhost/api/v1/families/family_1/calendar/events");
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { events: Array<{ title: string }> };
+    expect(body.events[0]?.title).toBe("Dinner");
+  });
+
+  it("creates a family calendar event", async () => {
+    const response = await calendarApp("session").request("http://localhost/api/v1/families/family_1/calendar/events", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({
+        title: "Picnic",
+        startsAt: "2026-12-29T18:00:00.000Z",
+        endsAt: "2026-12-29T19:00:00.000Z",
+        destination: "family",
+      }),
+    });
+    expect(response.status).toBe(201);
+  });
+});

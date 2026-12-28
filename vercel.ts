@@ -3,5 +3,8 @@ import type { VercelConfig } from "@vercel/config/v1";
 export const config: VercelConfig = {
   framework: "nextjs",
   buildCommand: "npm run build",
-  crons: [{ path: "/api/cron/responsibility-reminders", schedule: "*/15 * * * *" }],
+  crons: [
+    { path: "/api/cron/responsibility-reminders", schedule: "*/15 * * * *" },
+    { path: "/api/cron/google-calendar-sync", schedule: "*/15 * * * *" },
+  ],
 };

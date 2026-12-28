@@ -80,6 +80,20 @@ describe("applyScope", () => {
     });
   });
 
+  it("scopes calendar reads to the active family", () => {
+    expect(
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "CalendarEvent", "findMany", {})
+        .where,
+    ).toEqual({
+      AND: [{}, { familyId: "family_1" }],
+    });
+  });
+
+  it("lets the calendar job read selected sources", () => {
+    expect(applyScope({ type: "calendar-job" }, "GoogleCalendarSource", "findMany", {}).where).toBeUndefined();
+    expect(() => applyScope({ type: "calendar-job" }, "Note", "findMany", {})).toThrow(TenantScopeError);
+  });
+
   it("lets the assignment job read due assignments", () => {
     expect(applyScope({ type: "assignment-job" }, "Assignment", "findMany", {}).where).toBeUndefined();
     expect(() => applyScope({ type: "assignment-job" }, "AssignmentComment", "findMany", {})).toThrow(TenantScopeError);

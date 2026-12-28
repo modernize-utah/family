@@ -60,6 +60,15 @@ export default async function SignInPage({
           <Button asChild variant="ghost">
             <Link href="/">Back to home</Link>
           </Button>
+          <p className="text-center text-sm text-muted-foreground">
+            <Link href="/privacy" className="underline-offset-4 hover:underline">
+              Privacy policy
+            </Link>
+            {" · "}
+            <Link href="/terms" className="underline-offset-4 hover:underline">
+              Terms of service
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </main>

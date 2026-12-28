@@ -12,6 +12,7 @@ import type { NotesService } from "@/server/notes/notes-service";
 import type { ProfileService } from "@/server/profile/profile-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import type { TurnService } from "@/server/turns/turn-service";
+import type { CalendarService } from "@/server/calendar/calendar-service";
 import { unlockCookie } from "@/server/privacy/unlock";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -208,6 +209,7 @@ export function createApi(deps: {
   proxy?: ProxyService;
   fields?: FieldsService;
   turns?: TurnService;
+  calendar?: CalendarService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -1398,6 +1400,182 @@ export function createApi(deps: {
     }
     try {
       return c.json({ conversation: await deps.chat.familyConversation(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/integrations/google-calendar", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.calendar.status(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/integrations/google-calendar/connect", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      const started = await deps.calendar.startConnect(c.get("actor"));
+      c.header("Set-Cookie", started.cookie);
+      return c.redirect(started.url);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/integrations/google-calendar/disconnect", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.calendar.disconnect(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.put("/integrations/google-calendar/calendars", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { calendarIds?: unknown } | null;
+    if (!body || !Array.isArray(body.calendarIds) || body.calendarIds.some((id) => typeof id !== "string")) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(await deps.calendar.selectPersonalCalendars(c.get("actor"), body.calendarIds as string[]));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.put("/integrations/google-calendar/family-calendar", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as { calendarId?: string } | null;
+    if (!body?.calendarId) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(await deps.calendar.setFamilyCalendar(c.get("actor"), body.calendarId));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/calendar/events", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ events: await deps.calendar.listEvents(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/calendar/events", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      title?: string;
+      description?: string;
+      location?: string;
+      startsAt?: string;
+      endsAt?: string;
+      allDay?: boolean;
+      timeZone?: string;
+      destination?: "personal" | "family";
+    } | null;
+    if (!body?.title || !body.startsAt || !body.endsAt || !body.destination) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const event = await deps.calendar.createEvent(c.get("actor"), c.req.param("familyId"), {
+        title: body.title,
+        description: body.description,
+        location: body.location,
+        startsAt: body.startsAt,
+        endsAt: body.endsAt,
+        allDay: body.allDay,
+        timeZone: body.timeZone,
+        destination: body.destination,
+      });
+      return c.json({ event }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/calendar/events/:eventId", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = (await readJson(c)) as {
+      title?: string;
+      description?: string;
+      location?: string;
+      startsAt?: string;
+      endsAt?: string;
+      allDay?: boolean;
+      timeZone?: string;
+      destination?: "personal" | "family";
+    } | null;
+    if (!body?.title || !body.startsAt || !body.endsAt) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const event = await deps.calendar.updateEvent(c.get("actor"), c.req.param("familyId"), c.req.param("eventId"), {
+        title: body.title,
+        description: body.description,
+        location: body.location,
+        startsAt: body.startsAt,
+        endsAt: body.endsAt,
+        allDay: body.allDay,
+        timeZone: body.timeZone,
+        destination: body.destination ?? "personal",
+      });
+      return c.json({ event });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/calendar/events/:eventId", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.calendar.deleteEvent(c.get("actor"), c.req.param("familyId"), c.req.param("eventId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/calendar/sync", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json(await deps.calendar.syncNow(c.get("actor"), c.req.param("familyId")));
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

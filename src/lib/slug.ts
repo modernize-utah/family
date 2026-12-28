@@ -12,6 +12,7 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   "inherited-fields",
   "extensions",
   "settings",
+  "calendar",
   "new",
 ]);
 
