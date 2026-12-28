@@ -26,8 +26,7 @@ export function normalizeCanvasHost(input: string): string {
 }
 
 export function canvasOrigin(host: string): string {
-  const protocol = process.env.NODE_ENV === "production" ? "https" : "https";
-  return `${protocol}://${host}`;
+  return `https://${host}`;
 }
 
 function ipv4ToInt(ip: string): number {
