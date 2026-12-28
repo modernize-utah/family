@@ -167,9 +167,11 @@ export function CalendarPanel() {
           <Button type="button" onClick={startCreate}>
             Create event
           </Button>
-          <Button type="button" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
-            Sync now
-          </Button>
+          {integration.data?.connected || integration.data?.familyCalendar ? (
+            <Button type="button" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
+              Sync now
+            </Button>
+          ) : null}
         </div>
       </div>
 

@@ -2,9 +2,12 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
+import { HiOutlinePlus } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useDefaultFamily } from "@/hooks/use-families";
@@ -21,6 +24,8 @@ import {
 } from "@/hooks/use-tasks";
 import type { VisibleGoogleTask, VisibleGoogleTaskList } from "@/server/tasks/types";
 
+const NEW_LIST = "__new__";
+
 export function TasksPanel() {
   const family = useDefaultFamily();
   const familyId = family.data?.id ?? "";
@@ -34,32 +39,58 @@ export function TasksPanel() {
   const deleteTask = useDeleteTask(familyId);
   const sync = useSyncTasks(familyId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [listTitle, setListTitle] = useState("");
   const [renameTitle, setRenameTitle] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<VisibleGoogleTask | null>(null);
+  const [listChoice, setListChoice] = useState(NEW_LIST);
+  const [listTitle, setListTitle] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskNotes, setTaskNotes] = useState("");
   const [taskDue, setTaskDue] = useState("");
-  const [editing, setEditing] = useState<VisibleGoogleTask | null>(null);
 
   const selected = useMemo(() => {
     const items = lists.data ?? [];
     return items.find((list) => list.id === selectedId) ?? items[0] ?? null;
   }, [lists.data, selectedId]);
+  const ownLists = useMemo(() => (lists.data ?? []).filter((list) => list.canEdit), [lists.data]);
+  const canSync = Boolean(integration.data?.connected || (lists.data ?? []).length > 0);
+  const creatingList = !editing && listChoice === NEW_LIST;
 
-  async function onCreateList(event: FormEvent) {
-    event.preventDefault();
-    const created = await createList.mutateAsync(listTitle);
+  function resetForm() {
+    setEditing(null);
+    setListChoice(selected?.canEdit ? selected.id : ownLists[0]?.id ?? NEW_LIST);
     setListTitle("");
-    if (created.list?.id) {
-      setSelectedId(created.list.id);
-    }
+    setTaskTitle("");
+    setTaskNotes("");
+    setTaskDue("");
+    setFormOpen(false);
+    createList.reset();
+    createTask.reset();
+    updateTask.reset();
   }
 
-  async function onCreateTask(event: FormEvent) {
+  function startCreate() {
+    setEditing(null);
+    setListChoice(selected?.canEdit ? selected.id : ownLists[0]?.id ?? NEW_LIST);
+    setListTitle("");
+    setTaskTitle("");
+    setTaskNotes("");
+    setTaskDue("");
+    setFormOpen(true);
+  }
+
+  function startEdit(task: VisibleGoogleTask) {
+    setEditing(task);
+    setListChoice(task.listId);
+    setListTitle("");
+    setTaskTitle(task.title);
+    setTaskNotes(task.notes);
+    setTaskDue(task.due ?? "");
+    setFormOpen(true);
+  }
+
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!selected) {
-      return;
-    }
     if (editing) {
       await updateTask.mutateAsync({
         id: editing.id,
@@ -68,25 +99,31 @@ export function TasksPanel() {
         due: taskDue || null,
         completed: editing.completed,
       });
-    } else {
+      resetForm();
+      return;
+    }
+
+    let listId = listChoice;
+    if (creatingList) {
+      const created = await createList.mutateAsync(listTitle);
+      if (!created.list?.id) {
+        return;
+      }
+      listId = created.list.id;
+      setSelectedId(listId);
+    }
+    if (taskTitle.trim()) {
       await createTask.mutateAsync({
-        listId: selected.id,
+        listId,
         title: taskTitle,
         notes: taskNotes,
         due: taskDue || null,
       });
+      setSelectedId(listId);
+    } else if (!creatingList) {
+      return;
     }
-    setEditing(null);
-    setTaskTitle("");
-    setTaskNotes("");
-    setTaskDue("");
-  }
-
-  function startEdit(task: VisibleGoogleTask) {
-    setEditing(task);
-    setTaskTitle(task.title);
-    setTaskNotes(task.notes);
-    setTaskDue(task.due ?? "");
+    resetForm();
   }
 
   if (family.isLoading || lists.isLoading) {
@@ -100,17 +137,25 @@ export function TasksPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">Tasks</h2>
-          <p className="text-sm text-muted-foreground">
-            Each member keeps their own Google Tasks lists, including grocery lists. Everyone in the family can see them.
-          </p>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          Lists and tasks for {family.data.name}. Each member keeps their own Google Tasks lists, and the family can see
+          them.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {integration.data?.connected ? (
+            <Button type="button" size="sm" onClick={startCreate}>
+              <HiOutlinePlus aria-hidden />
+              Add task
+            </Button>
+          ) : null}
+          {canSync ? (
+            <Button type="button" size="sm" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
+              Sync now
+            </Button>
+          ) : null}
         </div>
-        <Button type="button" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
-          Sync now
-        </Button>
       </div>
 
       {!integration.data?.connected ? (
@@ -119,41 +164,49 @@ export function TasksPanel() {
           <Link href="/settings/integrations" className="text-primary underline-offset-4 hover:underline">
             Settings
           </Link>{" "}
-          to create and sync your own lists. You can still view lists other members have shared.
+          to add your own lists and tasks. You can still view lists other members have shared.
         </p>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Lists</CardTitle>
-            <CardDescription>Family-visible lists from every connected member.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {(lists.data ?? []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">No synced lists yet.</p>
-            ) : (
-              (lists.data ?? []).map((list) => (
-                <button
-                  key={list.id}
-                  type="button"
-                  className={`rounded-md border px-3 py-2 text-left text-sm ${
-                    selected?.id === list.id ? "border-primary bg-muted" : ""
-                  }`}
-                  onClick={() => {
-                    setSelectedId(list.id);
-                    setRenameTitle(list.title);
-                    setEditing(null);
-                  }}
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            resetForm();
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editing ? "Edit task" : "Add task"}</DialogTitle>
+            <DialogDescription>
+              {editing
+                ? "Update this task on your Google Tasks list."
+                : "Add a task to one of your lists, or create a new list such as Groceries."}
+            </DialogDescription>
+          </DialogHeader>
+          <form className="flex flex-col gap-3" onSubmit={onSubmit}>
+            {editing ? null : (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="task-list">List</Label>
+                <select
+                  id="task-list"
+                  className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                  value={listChoice}
+                  onChange={(event) => setListChoice(event.target.value)}
                 >
-                  <span className="block font-medium">{list.title}</span>
-                  <span className="text-xs text-muted-foreground">{list.ownerName}</span>
-                </button>
-              ))
+                  {ownLists.map((list) => (
+                    <option key={list.id} value={list.id}>
+                      {list.title}
+                    </option>
+                  ))}
+                  <option value={NEW_LIST}>New list</option>
+                </select>
+              </div>
             )}
-            {integration.data?.connected ? (
-              <form className="flex flex-col gap-2" onSubmit={onCreateList}>
-                <Label htmlFor="new-list-title">New list</Label>
+            {creatingList ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="new-list-title">List name</Label>
                 <Input
                   id="new-list-title"
                   value={listTitle}
@@ -161,12 +214,72 @@ export function TasksPanel() {
                   placeholder="Groceries"
                   required
                 />
-                <Button type="submit" disabled={createList.isPending}>
-                  Create list
-                </Button>
-                {createList.isError ? <p className="text-sm text-destructive">{createList.error.message}</p> : null}
-              </form>
+              </div>
             ) : null}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="task-title">{creatingList ? "First task" : "Task"}</Label>
+              <Input
+                id="task-title"
+                value={taskTitle}
+                onChange={(event) => setTaskTitle(event.target.value)}
+                placeholder={creatingList ? "Optional" : undefined}
+                required={!creatingList}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="task-notes">Notes</Label>
+              <Textarea id="task-notes" value={taskNotes} onChange={(event) => setTaskNotes(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="task-due">Due</Label>
+              <Input id="task-due" type="date" value={taskDue} onChange={(event) => setTaskDue(event.target.value)} />
+            </div>
+            {createList.isError ? <p className="text-sm text-destructive">{createList.error.message}</p> : null}
+            {createTask.isError ? <p className="text-sm text-destructive">{createTask.error.message}</p> : null}
+            {updateTask.isError ? <p className="text-sm text-destructive">{updateTask.error.message}</p> : null}
+            <div className="flex gap-2">
+              <Button type="submit" disabled={createList.isPending || createTask.isPending || updateTask.isPending}>
+                {editing ? "Save task" : creatingList ? "Create list" : "Add task"}
+              </Button>
+              <Button type="button" variant="outline" onClick={resetForm}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_1fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Lists</CardTitle>
+            <CardDescription>Select a list to see its tasks.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ItemGroup>
+              {(lists.data ?? []).length === 0 ? (
+                <p className="text-sm text-muted-foreground">No synced lists yet.</p>
+              ) : null}
+              {(lists.data ?? []).map((list) => {
+                const active = selected?.id === list.id;
+                return (
+                  <Item key={list.id} asChild variant={active ? "muted" : "outline"} size="sm">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedId(list.id);
+                        setRenameTitle(list.title);
+                      }}
+                    >
+                      <ItemContent>
+                        <ItemTitle>{list.title}</ItemTitle>
+                        <ItemDescription>{list.ownerName}</ItemDescription>
+                      </ItemContent>
+                    </button>
+                  </Item>
+                );
+              })}
+            </ItemGroup>
           </CardContent>
         </Card>
 
@@ -213,51 +326,7 @@ export function TasksPanel() {
             ) : null}
             {updateList.isError ? <p className="text-sm text-destructive">{updateList.error.message}</p> : null}
             {deleteList.isError ? <p className="text-sm text-destructive">{deleteList.error.message}</p> : null}
-
             {selected ? <TaskItems list={selected} onEdit={startEdit} onToggle={updateTask} onDelete={deleteTask} /> : null}
-
-            {selected?.canEdit ? (
-              <form className="flex flex-col gap-3" onSubmit={onCreateTask}>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="task-title">{editing ? "Edit task" : "Add task"}</Label>
-                  <Input
-                    id="task-title"
-                    value={taskTitle}
-                    onChange={(event) => setTaskTitle(event.target.value)}
-                    required
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="task-notes">Notes</Label>
-                  <Textarea id="task-notes" value={taskNotes} onChange={(event) => setTaskNotes(event.target.value)} />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="task-due">Due</Label>
-                  <Input id="task-due" type="date" value={taskDue} onChange={(event) => setTaskDue(event.target.value)} />
-                </div>
-                {createTask.isError ? <p className="text-sm text-destructive">{createTask.error.message}</p> : null}
-                {updateTask.isError ? <p className="text-sm text-destructive">{updateTask.error.message}</p> : null}
-                <div className="flex gap-2">
-                  <Button type="submit" disabled={createTask.isPending || updateTask.isPending}>
-                    {editing ? "Save task" : "Add task"}
-                  </Button>
-                  {editing ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        setEditing(null);
-                        setTaskTitle("");
-                        setTaskNotes("");
-                        setTaskDue("");
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  ) : null}
-                </div>
-              </form>
-            ) : null}
           </CardContent>
         </Card>
       </div>
@@ -313,7 +382,12 @@ function TaskItems({
                 <Button type="button" variant="outline" onClick={() => onEdit(task)}>
                   Edit
                 </Button>
-                <Button type="button" variant="outline" disabled={onDelete.isPending} onClick={() => onDelete.mutate(task.id)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={onDelete.isPending}
+                  onClick={() => onDelete.mutate(task.id)}
+                >
                   Delete
                 </Button>
               </div>
