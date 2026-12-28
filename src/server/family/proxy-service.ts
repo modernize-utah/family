@@ -10,7 +10,7 @@ import {
 } from "@/server/db/family-records";
 import { findPersonForUser } from "@/server/db/profile-records";
 import { findTenantIdForUser } from "@/server/db/records";
-import { canActAsChild, proxyTargetsFor, type ProxyState } from "@/server/family/proxy";
+import { canSwitchToMember, proxyTargetsFor, type ProxyState } from "@/server/family/proxy";
 import type { Person } from "@/server/profile/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -46,7 +46,7 @@ async function membershipsForUser(userId: string) {
         familyName: family.name,
         personId: member.personId,
         kinship: member.kinship,
-        displayName: member.person.displayName || member.person.givenName || "Child",
+        displayName: member.person.displayName || member.person.givenName || "Family member",
         slug: member.person.slug,
         userId: member.person.userId,
         username: member.person.username,
@@ -80,14 +80,14 @@ export async function resolveActingPerson(actor: Actor, personId: string): Promi
   }
   return runWithoutActingPerson(async () => {
     const { person, memberships } = await membershipsForUser(userId);
-    if (!person || !canActAsChild(person.id, personId, memberships)) {
-      throw new ForbiddenError("You can only switch to a child in a family you parent or guard");
+    if (!person || !canSwitchToMember(person.id, personId, memberships)) {
+      throw new ForbiddenError("You can only switch to a member of a family you belong to");
     }
-    const child = await findPersonById(userId, personId);
-    if (!child) {
-      throw new NotFoundError("Child not found");
+    const member = await findPersonById(userId, personId);
+    if (!member) {
+      throw new NotFoundError("Family member not found");
     }
-    return child;
+    return member;
   });
 }
 

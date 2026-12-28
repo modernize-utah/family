@@ -7,6 +7,8 @@ export type CheckPasswordContract = {
   method: string;
   fields: {
     password: { type: string; required: boolean; minLength?: number; maxLength?: number };
+    userId?: { type: string; required: boolean };
+    username?: { type: string; required: boolean };
   };
 };
 

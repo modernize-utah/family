@@ -1,7 +1,10 @@
 import "server-only";
 import { muAuthAccessTokenForUser } from "@/server/auth/mu-auth-child";
 import { muAuthIssuer } from "@/server/auth/mu-auth";
-import { assertMuAuthPassword } from "@/server/auth/mu-auth-password-contract";
+import {
+  assertMuAuthPassword,
+  parseCheckPasswordContract,
+} from "@/server/auth/mu-auth-password-contract";
 import { PIN_LENGTH } from "@/server/privacy/constants";
 import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 
@@ -76,6 +79,15 @@ export async function checkMuAuthPassword(
   const contractResponse = await muAuthFetch(token, "/api/auth/check-password", { method: "GET" });
   if (contractResponse.status === 401 || contractResponse.status === 403) {
     throw reauthError();
+  }
+  if (!contractResponse.ok) {
+    const contractBody = await readBody(contractResponse);
+    throw new ValidationError(contractBody.error || "Modernize Utah could not load the password-check contract");
+  }
+  const contract = parseCheckPasswordContract(await contractResponse.json());
+  assertMuAuthPassword(password, contract);
+  if (target?.username && !("username" in (contract.fields as Record<string, unknown>))) {
+    throw new ValidationError("Modernize Utah must be updated before switching with another member's password");
   }
   const response = await muAuthFetch(token, "/api/auth/check-password", {
     method: "POST",

@@ -374,14 +374,14 @@ describe("proxy API", () => {
         async resolve(_actor, personId) {
           if (personId !== child.id) {
             const { ForbiddenError } = await import("@/server/tenancy/errors");
-            throw new ForbiddenError("You can only switch to a child in a family you parent or guard");
+            throw new ForbiddenError("You can only switch to a member of a family you belong to");
           }
           return child;
         },
         async start(_actor, personId, credentials) {
           if (personId !== child.id) {
             const { ForbiddenError } = await import("@/server/tenancy/errors");
-            throw new ForbiddenError("You can only switch to a child in a family you parent or guard");
+            throw new ForbiddenError("You can only switch to a member of a family you belong to");
           }
           if (!credentials.pincode && !credentials.password) {
             const { ValidationError } = await import("@/server/tenancy/errors");

@@ -1,4 +1,4 @@
-import { canActAsChild, proxyTargetsFor } from "@/server/family/proxy";
+import { canSwitchToMember, proxyTargetsFor } from "@/server/family/proxy";
 import { actingPersonCookie, readActingPersonIdFromCookieHeader } from "@/server/auth/proxy-cookie";
 import { actingContextFromActor } from "@/server/auth/acting-context";
 
@@ -56,7 +56,7 @@ const memberships = [
 ];
 
 describe("proxy targets", () => {
-  it("lists children in families the actor parents or guards", () => {
+  it("lists every other member in families the actor belongs to", () => {
     expect(proxyTargetsFor("person_mom", memberships)).toEqual([
       {
         personId: "person_child",
@@ -66,14 +66,27 @@ describe("proxy targets", () => {
         hasAccount: true,
         familyNames: ["Lovelace", "Byron"],
       },
+      {
+        personId: "person_guest",
+        displayName: "Guest",
+        slug: "guest",
+        username: null,
+        hasAccount: false,
+        familyNames: ["Lovelace"],
+      },
     ]);
   });
 
-  it("does not treat a child or unrelated member as a proxy actor", () => {
-    expect(proxyTargetsFor("person_child", memberships)).toEqual([]);
-    expect(canActAsChild("person_child", "person_mom", memberships)).toBe(false);
-    expect(canActAsChild("person_mom", "person_guest", memberships)).toBe(false);
-    expect(canActAsChild("person_mom", "person_child", memberships)).toBe(true);
+  it("lets any family member switch to another member of the same family", () => {
+    expect(proxyTargetsFor("person_child", memberships).map((target) => target.personId)).toEqual([
+      "person_mom",
+      "person_guest",
+    ]);
+    expect(canSwitchToMember("person_child", "person_mom", memberships)).toBe(true);
+    expect(canSwitchToMember("person_mom", "person_guest", memberships)).toBe(true);
+    expect(canSwitchToMember("person_mom", "person_child", memberships)).toBe(true);
+    expect(canSwitchToMember("person_mom", "person_mom", memberships)).toBe(false);
+    expect(canSwitchToMember("person_guest", "person_other", memberships)).toBe(false);
   });
 });
 

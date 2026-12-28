@@ -1,4 +1,3 @@
-import { CHILD_KINSHIPS, PARENT_KINSHIPS } from "@/server/family/constants";
 import type { Person } from "@/server/profile/types";
 
 export type ProxyMembership = {
@@ -29,7 +28,7 @@ export function proxyTargetsFor(
 ): ProxyTarget[] {
   const actorFamilies = new Map<string, string>();
   for (const membership of memberships) {
-    if (membership.personId === actorPersonId && PARENT_KINSHIPS.has(membership.kinship)) {
+    if (membership.personId === actorPersonId) {
       actorFamilies.set(membership.familyId, membership.familyName);
     }
   }
@@ -42,7 +41,7 @@ export function proxyTargetsFor(
     if (membership.personId === actorPersonId) {
       continue;
     }
-    if (!actorFamilies.has(membership.familyId) || !CHILD_KINSHIPS.has(membership.kinship)) {
+    if (!actorFamilies.has(membership.familyId)) {
       continue;
     }
     const existing = targets.get(membership.personId);
@@ -66,23 +65,18 @@ export function proxyTargetsFor(
   return [...targets.values()].sort((left, right) => left.displayName.localeCompare(right.displayName));
 }
 
-export function canActAsChild(
+export function canSwitchToMember(
   actorPersonId: string,
-  childPersonId: string,
+  targetPersonId: string,
   memberships: ProxyMembership[],
 ): boolean {
-  if (actorPersonId === childPersonId) {
+  if (actorPersonId === targetPersonId) {
     return false;
   }
-  const parentFamilies = new Set(
-    memberships
-      .filter((membership) => membership.personId === actorPersonId && PARENT_KINSHIPS.has(membership.kinship))
-      .map((membership) => membership.familyId),
+  const actorFamilies = new Set(
+    memberships.filter((membership) => membership.personId === actorPersonId).map((membership) => membership.familyId),
   );
   return memberships.some(
-    (membership) =>
-      membership.personId === childPersonId &&
-      parentFamilies.has(membership.familyId) &&
-      CHILD_KINSHIPS.has(membership.kinship),
+    (membership) => membership.personId === targetPersonId && actorFamilies.has(membership.familyId),
   );
 }
