@@ -162,6 +162,67 @@ describe("family API", () => {
     });
     expect(response.status).toBe(409);
   });
+
+  it("starts an adult child's own family", async () => {
+    const app = createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      families: {
+        async startOwnFamily(_actor: Actor, input: { name: string }) {
+          return { ...family, id: "family_own", name: input.name, slug: "own" };
+        },
+      } as never,
+    });
+    const response = await app.request("http://localhost/api/v1/families/start-own", {
+      method: "POST",
+      headers: { origin: "http://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ name: "Own" }),
+    });
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({ family: { id: "family_own", name: "Own" } });
+  });
+
+  it("invites a family connection", async () => {
+    const app = createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      families: {
+        async inviteConnection() {
+          return {
+            id: "fcon_1",
+            familyId: "family_1",
+            otherFamilyId: "family_2",
+            otherFamilyName: "Byron",
+            otherFamilySlug: "byron",
+            relationship: "parents",
+            status: "pending",
+            incoming: false,
+          };
+        },
+      } as never,
+    });
+    const response = await app.request("http://localhost/api/v1/families/family_1/connections", {
+      method: "POST",
+      headers: { origin: "http://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ familySlug: "byron", relationship: "parents" }),
+    });
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({ connection: { id: "fcon_1", status: "pending" } });
+  });
 });
 
 describe("assignment API", () => {

@@ -94,7 +94,7 @@ function FamilySettingsForm({
       <CardHeader>
         <CardTitle>Family settings</CardTitle>
         <CardDescription>
-          {canEdit ? "Owners can update the default family name, slug, and description." : "Only an owner can change these family fields."}
+          {canEdit ? "Owners can update the immediate family name, slug, and description." : "Only an owner can change these family fields."}
         </CardDescription>
       </CardHeader>
       <CardContent>

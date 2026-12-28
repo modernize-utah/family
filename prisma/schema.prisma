@@ -197,6 +197,9 @@ model Family {
   updatedAt       DateTime           @updatedAt @map("updated_at")
   memberships     FamilyMembership[]
   invites         FamilyInvite[]
+  connectionsFrom FamilyConnection[] @relation("ConnectionFrom")
+  connectionsTo   FamilyConnection[] @relation("ConnectionTo")
+  connectionInvites FamilyConnectionInvite[]
   relationships   Relationship[]
   conversations   Conversation[]
   fieldTemplates  CustomFieldTemplate[]
@@ -226,9 +229,45 @@ model FamilyMembership {
   person          Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@unique([familyId, personId])
+  @@unique([personId])
   @@index([familyId])
-  @@index([personId])
   @@map("family_memberships")
+}
+
+model FamilyConnection {
+  id                String   @id
+  fromFamilyId      String   @map("from_family_id")
+  toFamilyId        String   @map("to_family_id")
+  relationship      String
+  status            String   @default("pending")
+  invitedByUserId   String?  @map("invited_by_user_id")
+  invitedByPersonId String?  @map("invited_by_person_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  fromFamily        Family   @relation("ConnectionFrom", fields: [fromFamilyId], references: [id], onDelete: Cascade)
+  toFamily          Family   @relation("ConnectionTo", fields: [toFamilyId], references: [id], onDelete: Cascade)
+
+  @@unique([fromFamilyId, toFamilyId])
+  @@index([fromFamilyId])
+  @@index([toFamilyId])
+  @@index([status])
+  @@map("family_connections")
+}
+
+model FamilyConnectionInvite {
+  id              String   @id
+  familyId        String   @map("family_id")
+  email           String
+  relationship    String
+  status          String   @default("pending")
+  invitedByUserId String?  @map("invited_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  family          Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([email, status])
+  @@map("family_connection_invites")
 }
 
 model FamilyInvite {

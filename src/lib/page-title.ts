@@ -23,10 +23,10 @@ export function pageTitle(pathname: string, familyName?: string | null): string 
     return "Settings";
   }
   if (pathname === "/families") {
-    return "Families";
+    return "Family";
   }
   if (pathname === "/families/new") {
-    return "Create family";
+    return "Create immediate family";
   }
   if (pathname === "/onboarding") {
     return "Profile";

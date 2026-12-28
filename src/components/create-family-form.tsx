@@ -28,8 +28,8 @@ export function CreateFamilyForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Create a family</CardTitle>
-        <CardDescription>Name the family and add a short description.</CardDescription>
+        <CardTitle>Create your immediate family</CardTitle>
+        <CardDescription>Name your household. You can attach other families later as extensions.</CardDescription>
       </CardHeader>
       <CardContent>
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
@@ -54,7 +54,7 @@ export function CreateFamilyForm() {
           </div>
           {create.isError ? <p className="text-sm text-destructive">{create.error.message}</p> : null}
           <Button type="submit" disabled={create.isPending}>
-            Create family
+            Create immediate family
           </Button>
         </form>
       </CardContent>

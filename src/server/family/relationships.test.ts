@@ -9,8 +9,8 @@ describe("family relationships", () => {
 
   it("maps parent and child identities to parent-child edges", () => {
     const edges = edgesForMemberships([
-      { personId: "person_mom", kinship: "mother" },
-      { personId: "person_dad", kinship: "father" },
+      { personId: "person_mom", kinship: "spouse" },
+      { personId: "person_dad", kinship: "partner" },
       { personId: "person_kid", kinship: "child" },
     ]);
     expect(edges).toEqual(

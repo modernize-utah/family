@@ -33,26 +33,6 @@ const memberships = [
     userId: null,
     username: null,
   },
-  {
-    familyId: "family_2",
-    familyName: "Byron",
-    personId: "person_child",
-    kinship: "son",
-    displayName: "Byron",
-    slug: "byron",
-    userId: "user_child",
-    username: "byron",
-  },
-  {
-    familyId: "family_2",
-    familyName: "Byron",
-    personId: "person_mom",
-    kinship: "guardian",
-    displayName: "Ada",
-    slug: "ada",
-    userId: "user_mom",
-    username: null,
-  },
 ];
 
 describe("proxy targets", () => {
@@ -64,7 +44,7 @@ describe("proxy targets", () => {
         slug: "byron",
         username: "byron",
         hasAccount: true,
-        familyNames: ["Lovelace", "Byron"],
+        familyNames: ["Lovelace"],
       },
       {
         personId: "person_guest",

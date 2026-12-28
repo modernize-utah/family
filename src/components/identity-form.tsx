@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { isChildMember, KINSHIPS } from "@/server/family/constants";
+import { HOUSEHOLD_KINSHIPS, isChildMember } from "@/server/family/constants";
 import { useFamilyMembers, useUpdateMember } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 
@@ -33,7 +33,7 @@ export function IdentityForm({ familyId, stayOnPage = false }: { familyId: strin
     <Card>
       <CardHeader>
         <CardTitle>Who are you in this family?</CardTitle>
-        <CardDescription>Family relationships are identities such as mother, father, or child.</CardDescription>
+        <CardDescription>Immediate family identities are partner or child.</CardDescription>
       </CardHeader>
       <CardContent>
         {locked ? (
@@ -50,7 +50,7 @@ export function IdentityForm({ familyId, stayOnPage = false }: { familyId: strin
                 value={kinship}
                 onChange={(event) => setKinship(event.target.value)}
               >
-                {KINSHIPS.map((value) => (
+                {HOUSEHOLD_KINSHIPS.map((value) => (
                   <option key={value} value={value}>
                     {value.replace("_", " ")}
                   </option>

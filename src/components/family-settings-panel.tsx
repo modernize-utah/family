@@ -12,6 +12,7 @@ import { useFamily, useFamilyMembers, useUpdateFamily } from "@/hooks/use-famili
 import { useMe } from "@/hooks/use-me";
 import { familyPath } from "@/lib/slug";
 import { isChildMember } from "@/server/family/constants";
+import { StartOwnFamilyForm } from "@/components/start-own-family-form";
 
 export function FamilySettingsPanel({ familyId }: { familyId: string }) {
   const family = useFamily(familyId);
@@ -38,6 +39,7 @@ export function FamilySettingsPanel({ familyId }: { familyId: string }) {
         canEdit={isOwner}
       />
       <IdentityForm key={`${family.data.id}-${self?.kinship ?? "none"}`} familyId={family.data.id} stayOnPage />
+      {self && isChildMember(self) ? <StartOwnFamilyForm /> : null}
     </div>
   );
 }

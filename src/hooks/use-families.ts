@@ -2,7 +2,15 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { Family, FamilyInvite, FamilyMember, FamilyTreeNode, Relationship } from "@/server/family/types";
+import type {
+  Family,
+  FamilyConnection,
+  FamilyConnectionInvite,
+  FamilyInvite,
+  FamilyMember,
+  FamilyTreeNode,
+  Relationship,
+} from "@/server/family/types";
 import type { Person } from "@/server/profile/types";
 
 export function useFamilies() {
@@ -58,6 +66,29 @@ export function useFamilyInvites(familyId: string) {
   });
 }
 
+export function useFamilyConnections(familyId: string) {
+  return useQuery({
+    queryKey: ["families", familyId, "connections"],
+    queryFn: async () => {
+      const body = await api<{ connections: FamilyConnection[]; invites: FamilyConnectionInvite[] }>(
+        `/api/v1/families/${familyId}/connections`,
+      );
+      return body;
+    },
+    enabled: Boolean(familyId),
+  });
+}
+
+export function useMessageablePeople() {
+  return useQuery({
+    queryKey: ["messages", "people"],
+    queryFn: async () => {
+      const body = await api<{ people: FamilyMember[] }>("/api/v1/messages/people");
+      return body.people;
+    },
+  });
+}
+
 export function useFamilyTree(familyId: string) {
   return useQuery({
     queryKey: ["families", familyId, "tree"],
@@ -98,11 +129,13 @@ function useInvalidateFamily(familyId?: string) {
     await queryClient.invalidateQueries({ queryKey: ["families"] });
     await queryClient.invalidateQueries({ queryKey: ["conversations"] });
     await queryClient.invalidateQueries({ queryKey: ["me"] });
+    await queryClient.invalidateQueries({ queryKey: ["messages", "people"] });
     if (familyId) {
       await queryClient.invalidateQueries({ queryKey: ["families", familyId] });
       await queryClient.invalidateQueries({ queryKey: ["families", familyId, "members"] });
       await queryClient.invalidateQueries({ queryKey: ["families", familyId, "invites"] });
       await queryClient.invalidateQueries({ queryKey: ["families", familyId, "tree"] });
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId, "connections"] });
     }
   };
 }
@@ -232,6 +265,47 @@ export function useResendInvite(familyId: string) {
   return useMutation({
     mutationFn: (personId: string) =>
       api<void>(`/api/v1/families/${familyId}/members/${personId}/invite`, { method: "POST" }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useInviteConnection(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (input: { email?: string; familySlug?: string; relationship: string }) =>
+      api<{ connection: FamilyConnection | FamilyConnectionInvite }>(`/api/v1/families/${familyId}/connections`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useAcceptConnection(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (connectionId: string) =>
+      api<{ connection: FamilyConnection }>(`/api/v1/connections/${connectionId}/accept`, { method: "POST" }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeclineConnection(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (connectionId: string) => api<void>(`/api/v1/connections/${connectionId}/decline`, { method: "POST" }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useStartOwnFamily() {
+  const invalidate = useInvalidateFamily();
+  return useMutation({
+    mutationFn: (input: { name: string; description?: string; slug?: string }) =>
+      api<{ family: Family }>("/api/v1/families/start-own", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
     onSuccess: invalidate,
   });
 }

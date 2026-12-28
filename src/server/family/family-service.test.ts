@@ -5,22 +5,36 @@ import type { Person } from "@/server/profile/types";
 import { ConflictError, ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 import {
   addMembershipRecord,
+  createFamilyRecord,
   createInviteRecord,
   createPersonRecord,
   findFamilyForUser,
   findPendingInvite,
+  getDefaultFamilyForUser,
   getMembership,
   getMembershipByIdOrSlug,
   getMembershipForUser,
   listAllParentChild,
+  listFamiliesForUser,
   listFamilyMembers,
+  setDefaultFamilyForUser,
 } from "@/server/db/family-records";
 import {
   ensurePersonForUser,
+  findCurrentPerson,
   findPersonByEmail,
   findUserByEmail,
   updateProfile,
 } from "@/server/db/profile-records";
+import {
+  createConnectionRecord,
+  findFamilyPreviewBySlug,
+  getConnectionForUser,
+  getPersonMembership,
+  leaveHouseholdRecord,
+  listConnectionsForFamily,
+  updateConnectionStatus,
+} from "@/server/db/connection-records";
 import { createChildOnMuAuth, parentEmailForUser } from "@/server/auth/mu-auth-child";
 import { updatePersonDetailsRecord } from "@/server/db/family-records";
 import { addClaimedMemberToFamilyConversation, ensureFamilyConversation } from "@/server/db/chat-records";
@@ -89,6 +103,22 @@ jest.mock("../db/chat-records", () => ({
 
 jest.mock("../email/invite-email", () => ({
   sendFamilyInviteEmail: jest.fn(),
+  sendFamilyConnectionInviteEmail: jest.fn(),
+}));
+
+jest.mock("../db/connection-records", () => ({
+  countFamilyMembers: jest.fn(async () => 1),
+  createConnectionInviteRecord: jest.fn(),
+  createConnectionRecord: jest.fn(),
+  findConnectionBetween: jest.fn(async () => null),
+  findFamilyPreviewBySlug: jest.fn(),
+  getConnectionForUser: jest.fn(),
+  getPersonMembership: jest.fn(async () => null),
+  leaveHouseholdRecord: jest.fn(async () => true),
+  listConnectionInvites: jest.fn(async () => []),
+  listConnectionsForFamily: jest.fn(async () => []),
+  updateConnectionStatus: jest.fn(),
+  attachPendingConnectionInvites: jest.fn(),
 }));
 
 const actor: Actor = { tenantId: "tenant_1", userId: "user_1", method: "session" };
@@ -146,6 +176,10 @@ describe("family service", () => {
       jest.mocked(getMembership)(_userId, _familyId, personId),
     );
     jest.mocked(listFamilyMembers).mockResolvedValue([member()]);
+    jest.mocked(listFamiliesForUser).mockResolvedValue([]);
+    jest.mocked(getPersonMembership).mockResolvedValue(null);
+    jest.mocked(leaveHouseholdRecord).mockResolvedValue(true);
+    jest.mocked(listConnectionsForFamily).mockResolvedValue([]);
     jest.mocked(listAllParentChild).mockResolvedValue([]);
     jest.mocked(addClaimedMemberToFamilyConversation).mockResolvedValue(undefined);
     jest.mocked(ensureFamilyConversation).mockResolvedValue("conv_1");
@@ -280,7 +314,7 @@ describe("family service", () => {
       .mockResolvedValueOnce(
         member({
           personId: "person_existing",
-          kinship: "father",
+          kinship: "spouse",
           accessRole: "editor",
           person: existing,
         }),
@@ -291,7 +325,7 @@ describe("family service", () => {
       givenName: "William",
       familyName: "King",
       email: "claimed@example.com",
-      kinship: "father",
+      kinship: "spouse",
     });
 
     expect(createPersonRecord).not.toHaveBeenCalled();
@@ -299,9 +333,20 @@ describe("family service", () => {
     expect(createInviteRecord).not.toHaveBeenCalled();
     expect(addMembershipRecord).toHaveBeenCalledWith("user_1", "family_1", {
       personId: "person_existing",
-      kinship: "father",
+      kinship: "spouse",
       accessRole: "editor",
     });
+  });
+
+  it("rejects adding a parent as an immediate family member", async () => {
+    const families = createFamilyService();
+    await expect(
+      families.addMember(actor, "family_1", {
+        givenName: "William",
+        familyName: "King",
+        kinship: "father",
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 
   it("rejects adding the same person to a family twice", async () => {
@@ -313,7 +358,7 @@ describe("family service", () => {
         givenName: "Ada",
         familyName: "Lovelace",
         email: "ada@example.com",
-        kinship: "mother",
+        kinship: "spouse",
       }),
     ).rejects.toBeInstanceOf(ConflictError);
   });
@@ -753,5 +798,268 @@ describe("family service", () => {
       }),
     ).rejects.toBeInstanceOf(ValidationError);
     expect(createChildOnMuAuth).not.toHaveBeenCalled();
+  });
+
+  it("rejects creating a second immediate family", async () => {
+    jest.mocked(findCurrentPerson).mockResolvedValue(person());
+    jest.mocked(listFamiliesForUser).mockResolvedValue([
+      {
+        id: "family_1",
+        name: "Lovelace",
+        slug: "lovelace",
+        description: "",
+        createdByUserId: "user_1",
+        createdAt: "",
+        updatedAt: "",
+        default: true,
+      },
+    ]);
+    const families = createFamilyService();
+    await expect(families.create(actor, { name: "Second" })).rejects.toBeInstanceOf(ConflictError);
+    expect(createFamilyRecord).not.toHaveBeenCalled();
+  });
+
+  it("lets a partner leave a childhood household and join this family", async () => {
+    const partner = person({ id: "person_partner", userId: "user_2", email: "partner@example.com" });
+    jest.mocked(findPersonByEmail).mockResolvedValue(partner);
+    jest.mocked(getPersonMembership).mockResolvedValue({
+      familyId: "family_parents",
+      kinship: "child",
+      accessRole: "viewer",
+    });
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) => {
+      if (personId === "person_1") {
+        return member();
+      }
+      if (personId === "person_partner" && jest.mocked(addMembershipRecord).mock.calls.length > 0) {
+        return member({
+          id: "fmem_partner",
+          personId: "person_partner",
+          kinship: "spouse",
+          accessRole: "editor",
+          person: partner,
+        });
+      }
+      return null;
+    });
+
+    const families = createFamilyService();
+    await families.addMember(actor, "family_1", {
+      givenName: "Partner",
+      familyName: "Lovelace",
+      email: "partner@example.com",
+      kinship: "spouse",
+    });
+
+    expect(leaveHouseholdRecord).toHaveBeenCalledWith("user_1", "person_partner", "family_parents");
+    expect(createConnectionRecord).toHaveBeenCalledWith(
+      "user_1",
+      expect.objectContaining({
+        fromFamilyId: "family_1",
+        toFamilyId: "family_parents",
+        relationship: "in_laws",
+        status: "accepted",
+      }),
+    );
+    expect(addMembershipRecord).toHaveBeenCalledWith("user_1", "family_1", {
+      personId: "person_partner",
+      kinship: "spouse",
+      accessRole: "editor",
+    });
+  });
+
+  it("lets a child start their own family and attach the previous household as parents", async () => {
+    const child = person({
+      id: "person_child",
+      userId: "user_child",
+      email: "child@example.com",
+      givenName: "Byron",
+      displayName: "Byron",
+    });
+    const childActor: Actor = { tenantId: "tenant_1", userId: "user_child", method: "session" };
+    jest.mocked(getDefaultFamilyForUser).mockResolvedValue({
+      id: "family_1",
+      name: "Lovelace",
+      slug: "lovelace",
+      description: "",
+      createdByUserId: "user_1",
+      createdAt: "",
+      updatedAt: "",
+      default: true,
+    });
+    jest.mocked(getMembershipForUser).mockResolvedValue(
+      member({
+        personId: "person_child",
+        kinship: "son",
+        accessRole: "editor",
+        person: child,
+      }),
+    );
+    jest.mocked(findCurrentPerson).mockResolvedValue(child);
+    jest.mocked(listFamiliesForUser).mockResolvedValue([]);
+    jest.mocked(createFamilyRecord).mockResolvedValue({
+      id: "family_own",
+      name: "Byron",
+      slug: "byron",
+      description: "",
+      createdByUserId: "user_child",
+      createdAt: "",
+      updatedAt: "",
+      default: true,
+    });
+    jest.mocked(setDefaultFamilyForUser).mockResolvedValue({
+      id: "family_own",
+      name: "Byron",
+      slug: "byron",
+      description: "",
+      createdByUserId: "user_child",
+      createdAt: "",
+      updatedAt: "",
+      default: true,
+    });
+    jest.mocked(findFamilyForUser).mockResolvedValue({
+      id: "family_own",
+      name: "Byron",
+      slug: "byron",
+      description: "",
+      createdByUserId: "user_child",
+      createdAt: "",
+      updatedAt: "",
+      default: true,
+    });
+
+    const families = createFamilyService();
+    await families.startOwnFamily(childActor, { name: "Byron" });
+
+    expect(leaveHouseholdRecord).toHaveBeenCalledWith("user_child", "person_child", "family_1");
+    expect(createConnectionRecord).toHaveBeenCalledWith(
+      "user_child",
+      expect.objectContaining({
+        fromFamilyId: "family_own",
+        toFamilyId: "family_1",
+        relationship: "parents",
+        status: "accepted",
+      }),
+    );
+  });
+
+  it("invites another family by slug", async () => {
+    jest.mocked(findCurrentPerson).mockResolvedValue(person());
+    jest.mocked(findFamilyPreviewBySlug).mockResolvedValue({
+      id: "family_2",
+      name: "Byron",
+      slug: "byron",
+    });
+    jest.mocked(createConnectionRecord).mockResolvedValue({
+      id: "fcon_1",
+      familyId: "family_1",
+      otherFamilyId: "family_2",
+      otherFamilyName: "Byron",
+      otherFamilySlug: "byron",
+      relationship: "parents",
+      status: "pending",
+      incoming: false,
+    });
+
+    const families = createFamilyService();
+    await families.inviteConnection(actor, "family_1", { familySlug: "byron", relationship: "parents" });
+    expect(createConnectionRecord).toHaveBeenCalledWith(
+      "user_1",
+      expect.objectContaining({
+        fromFamilyId: "family_1",
+        toFamilyId: "family_2",
+        relationship: "parents",
+        status: "pending",
+      }),
+    );
+  });
+
+  it("accepts an incoming family connection", async () => {
+    jest.mocked(getDefaultFamilyForUser).mockResolvedValue({
+      id: "family_1",
+      name: "Lovelace",
+      slug: "lovelace",
+      description: "",
+      createdByUserId: "user_1",
+      createdAt: "",
+      updatedAt: "",
+      default: true,
+    });
+    jest.mocked(getConnectionForUser)
+      .mockResolvedValueOnce({
+        id: "fcon_1",
+        familyId: "family_1",
+        otherFamilyId: "family_2",
+        otherFamilyName: "Byron",
+        otherFamilySlug: "byron",
+        relationship: "parents",
+        status: "pending",
+        incoming: true,
+        fromFamilyId: "family_2",
+        toFamilyId: "family_1",
+      })
+      .mockResolvedValueOnce({
+        id: "fcon_1",
+        familyId: "family_1",
+        otherFamilyId: "family_2",
+        otherFamilyName: "Byron",
+        otherFamilySlug: "byron",
+        relationship: "parents",
+        status: "accepted",
+        incoming: true,
+        fromFamilyId: "family_2",
+        toFamilyId: "family_1",
+      });
+
+    const families = createFamilyService();
+    await expect(families.acceptConnection(actor, "fcon_1")).resolves.toMatchObject({ status: "accepted" });
+    expect(updateConnectionStatus).toHaveBeenCalledWith("user_1", "fcon_1", "accepted");
+  });
+
+  it("lists household and accepted extended people for messaging", async () => {
+    jest.mocked(getDefaultFamilyForUser).mockResolvedValue({
+      id: "family_1",
+      name: "Lovelace",
+      slug: "lovelace",
+      description: "",
+      createdByUserId: "user_1",
+      createdAt: "",
+      updatedAt: "",
+      default: true,
+    });
+    jest.mocked(listFamilyMembers).mockImplementation(async (_userId, familyId) => {
+      if (familyId === "family_1") {
+        return [member()];
+      }
+      return [
+        member({
+          id: "fmem_ext",
+          familyId: "family_2",
+          personId: "person_ext",
+          kinship: "spouse",
+          person: person({ id: "person_ext", givenName: "Annabella", displayName: "Annabella" }),
+        }),
+      ];
+    });
+    jest.mocked(listConnectionsForFamily).mockResolvedValue([
+      {
+        id: "fcon_1",
+        familyId: "family_1",
+        otherFamilyId: "family_2",
+        otherFamilyName: "Byron",
+        otherFamilySlug: "byron",
+        relationship: "parents",
+        status: "accepted",
+        incoming: false,
+      },
+    ]);
+
+    const families = createFamilyService();
+    await expect(families.listMessageablePeople(actor)).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ personId: "person_1" }),
+        expect.objectContaining({ personId: "person_ext" }),
+      ]),
+    );
   });
 });

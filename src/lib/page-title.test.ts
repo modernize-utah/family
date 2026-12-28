@@ -20,8 +20,8 @@ describe("pageTitle", () => {
   });
 
   it("keeps list and create titles", () => {
-    expect(pageTitle("/families")).toBe("Families");
-    expect(pageTitle("/families/new")).toBe("Create family");
+    expect(pageTitle("/families")).toBe("Family");
+    expect(pageTitle("/families/new")).toBe("Create immediate family");
     expect(pageTitle("/assignments")).toBe("Assignments");
     expect(pageTitle("/assignments/asgn_1")).toBe("Assignments");
     expect(pageTitle("/turns")).toBe("Turns");

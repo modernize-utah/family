@@ -1,7 +1,7 @@
-import { FamiliesPanel } from "@/components/families-panel";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
 export default function FamiliesPage() {
-  return <FamiliesPanel />;
+  redirect("/home");
 }

@@ -44,3 +44,22 @@ export type FamilyTreeNode = {
   members: FamilyMember[];
   linkedFamilies: Family[];
 };
+
+export type FamilyConnection = {
+  id: string;
+  familyId: string;
+  otherFamilyId: string;
+  otherFamilyName: string;
+  otherFamilySlug: string;
+  relationship: string;
+  status: string;
+  incoming: boolean;
+};
+
+export type FamilyConnectionInvite = {
+  id: string;
+  familyId: string;
+  email: string;
+  relationship: string;
+  status: string;
+};

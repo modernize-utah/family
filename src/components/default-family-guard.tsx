@@ -37,7 +37,7 @@ export function DefaultFamilyGuard({
     return <p className="text-sm text-muted-foreground">Loading family…</p>;
   }
   if (!defaultFamily || !matchesDefault) {
-    return <p className="text-sm text-muted-foreground">Opening your default family…</p>;
+    return <p className="text-sm text-muted-foreground">Opening your immediate family…</p>;
   }
   return children;
 }

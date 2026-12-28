@@ -16,7 +16,13 @@ import {
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
-import { ACCESS_ROLES, canManageFamilyMembers, CHILD_KINSHIPS, isChildMember, KINSHIPS } from "@/server/family/constants";
+import {
+  ACCESS_ROLES,
+  canManageFamilyMembers,
+  CHILD_KINSHIPS,
+  HOUSEHOLD_KINSHIPS,
+  isChildMember,
+} from "@/server/family/constants";
 import {
   useAddMember,
   useCreateChildAccount,
@@ -163,7 +169,7 @@ function AddMemberForm({
           value={kinship}
           onChange={(event) => setKinship(event.target.value)}
         >
-          {KINSHIPS.map((value) => (
+          {HOUSEHOLD_KINSHIPS.filter((value) => value !== "other").map((value) => (
             <option key={value} value={value}>
               {value.replace("_", " ")}
             </option>
@@ -409,7 +415,7 @@ function MemberEditor({
               value={kinship}
               onChange={(event) => setKinship(event.target.value)}
             >
-              {KINSHIPS.map((value) => (
+              {HOUSEHOLD_KINSHIPS.map((value) => (
                 <option key={value} value={value}>
                   {value.replace("_", " ")}
                 </option>
@@ -567,7 +573,7 @@ export function MembersPanel({
                 <Link href={`${familyPath(family.data)}/members`}>
                   <ItemContent>
                     <ItemTitle>Add a member</ItemTitle>
-                    <ItemDescription>Create or invite someone new.</ItemDescription>
+                    <ItemDescription>Add a partner or child to this household.</ItemDescription>
                   </ItemContent>
                 </Link>
               </Item>
@@ -596,7 +602,7 @@ export function MembersPanel({
           <CardTitle>{adding ? "Add a member" : "Update member"}</CardTitle>
           <CardDescription>
             {adding
-              ? "Email attaches someone already in the system, or creates a pending invite and sends an email. For a child, you can create a Modernize Utah account."
+              ? "Add a partner or child. If they already have an immediate family, attach that family from Extended Family. For a child, you can create a Modernize Utah account."
               : "Change details, identity, access, or the URL slug for this family member."}
           </CardDescription>
         </CardHeader>

@@ -103,6 +103,18 @@ const threadInput = z.object({
   personIds: z.array(z.string()).min(1),
 });
 
+const connectionInviteInput = z.object({
+  email: z.string().optional(),
+  familySlug: z.string().optional(),
+  relationship: z.string(),
+});
+
+const startOwnFamilyInput = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+  slug: z.string().optional(),
+});
+
 const assignmentInput = z.object({
   title: z.string(),
   description: z.string().optional(),
@@ -376,6 +388,22 @@ export function createApi(deps: {
     }
   });
 
+  app.post("/families/start-own", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = startOwnFamilyInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ family: await deps.families.startOwnFamily(c.get("actor"), parsed.data) }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
   app.post("/families/:familyId/default", async (c) => {
     if (!deps.families) {
       return c.json({ error: "not found" }, 404);
@@ -569,6 +597,77 @@ export function createApi(deps: {
     }
     try {
       await deps.families.revokeInvite(c.get("actor"), c.req.param("familyId"), c.req.param("inviteId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/messages/people", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ people: await deps.families.listMessageablePeople(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/connections", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        connections: await deps.families.listConnections(c.get("actor"), c.req.param("familyId")),
+        invites: await deps.families.listConnectionInvites(c.get("actor"), c.req.param("familyId")).catch(() => []),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/connections", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = connectionInviteInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json(
+        { connection: await deps.families.inviteConnection(c.get("actor"), c.req.param("familyId"), parsed.data) },
+        201,
+      );
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/connections/:connectionId/accept", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ connection: await deps.families.acceptConnection(c.get("actor"), c.req.param("connectionId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/connections/:connectionId/decline", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.families.declineConnection(c.get("actor"), c.req.param("connectionId"));
       return c.body(null, 204);
     } catch (error) {
       const mapped = handleError(error);

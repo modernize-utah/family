@@ -116,8 +116,8 @@ export function PersonCard({ personId }: { personId: string }) {
       {families.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Families</CardTitle>
-            <CardDescription>This person can be a child in one family and a parent in another.</CardDescription>
+            <CardTitle>Immediate family</CardTitle>
+            <CardDescription>Each person belongs to one immediate family.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {families.map((family) => (

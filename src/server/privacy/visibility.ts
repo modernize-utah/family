@@ -1,4 +1,4 @@
-import { CHILD_KINSHIPS, COUPLE_KINSHIPS, PARENT_KINSHIPS, canEditFamily } from "@/server/family/constants";
+import { CHILD_KINSHIPS, PARENT_KINSHIPS, canEditFamily } from "@/server/family/constants";
 import type { Visibility } from "@/server/privacy/constants";
 
 export type GraphMembership = {
@@ -7,6 +7,11 @@ export type GraphMembership = {
   kinship: string;
   accessRole: string;
   userId: string | null;
+};
+
+export type GraphConnection = {
+  fromFamilyId: string;
+  toFamilyId: string;
 };
 
 export type RelationshipIndex = {
@@ -43,9 +48,18 @@ function familiesByPerson(memberships: GraphMembership[]): Map<string, string[]>
   return map;
 }
 
-export function walkLinkedPersonIds(startPersonId: string, memberships: GraphMembership[]): Set<string> {
+export function walkLinkedPersonIds(
+  startPersonId: string,
+  memberships: GraphMembership[],
+  connections: GraphConnection[] = [],
+): Set<string> {
   const byFamily = membersByFamily(memberships);
   const byPerson = familiesByPerson(memberships);
+  const neighbors = new Map<string, string[]>();
+  for (const connection of connections) {
+    neighbors.set(connection.fromFamilyId, [...(neighbors.get(connection.fromFamilyId) ?? []), connection.toFamilyId]);
+    neighbors.set(connection.toFamilyId, [...(neighbors.get(connection.toFamilyId) ?? []), connection.fromFamilyId]);
+  }
   const seenPeople = new Set<string>([startPersonId]);
   const seenFamilies = new Set<string>();
   const queue = [...(byPerson.get(startPersonId) ?? [])];
@@ -56,14 +70,11 @@ export function walkLinkedPersonIds(startPersonId: string, memberships: GraphMem
     }
     seenFamilies.add(familyId);
     for (const member of byFamily.get(familyId) ?? []) {
-      if (seenPeople.has(member.personId)) {
-        continue;
-      }
       seenPeople.add(member.personId);
-      for (const nextFamily of byPerson.get(member.personId) ?? []) {
-        if (!seenFamilies.has(nextFamily)) {
-          queue.push(nextFamily);
-        }
+    }
+    for (const nextFamily of neighbors.get(familyId) ?? []) {
+      if (!seenFamilies.has(nextFamily)) {
+        queue.push(nextFamily);
       }
     }
   }
@@ -74,28 +85,13 @@ function isChildLike(kinship: string): boolean {
   return CHILD_KINSHIPS.has(kinship);
 }
 
-function isSiblingLike(kinship: string): boolean {
-  return kinship === "sibling" || CHILD_KINSHIPS.has(kinship);
-}
-
 export function immediatePersonIds(viewerPersonId: string, memberships: GraphMembership[]): Set<string> {
   const immediate = new Set<string>([viewerPersonId]);
   const byFamily = membersByFamily(memberships);
   const viewerFamilies = memberships.filter((membership) => membership.personId === viewerPersonId);
   for (const viewerMembership of viewerFamilies) {
-    const members = byFamily.get(viewerMembership.familyId) ?? [];
-    for (const other of members) {
-      if (other.personId === viewerPersonId) {
-        continue;
-      }
-      const parentChild =
-        (PARENT_KINSHIPS.has(viewerMembership.kinship) && isChildLike(other.kinship)) ||
-        (isChildLike(viewerMembership.kinship) && PARENT_KINSHIPS.has(other.kinship));
-      const couple = COUPLE_KINSHIPS.has(viewerMembership.kinship) && COUPLE_KINSHIPS.has(other.kinship);
-      const siblings = isSiblingLike(viewerMembership.kinship) && isSiblingLike(other.kinship);
-      if (parentChild || couple || siblings) {
-        immediate.add(other.personId);
-      }
+    for (const other of byFamily.get(viewerMembership.familyId) ?? []) {
+      immediate.add(other.personId);
     }
   }
   return immediate;
@@ -128,6 +124,7 @@ export function parentedChildIds(
 export function buildRelationshipIndex(
   viewerPersonId: string | null,
   memberships: GraphMembership[],
+  connections: GraphConnection[] = [],
 ): RelationshipIndex {
   if (!viewerPersonId) {
     return {
@@ -139,7 +136,7 @@ export function buildRelationshipIndex(
     };
   }
   const immediate = immediatePersonIds(viewerPersonId, memberships);
-  const extended = walkLinkedPersonIds(viewerPersonId, memberships);
+  const extended = walkLinkedPersonIds(viewerPersonId, memberships, connections);
   addAll(extended, immediate);
   const viewerMemberships = memberships.filter((membership) => membership.personId === viewerPersonId);
   const parented = parentedChildIds(viewerMemberships, memberships);

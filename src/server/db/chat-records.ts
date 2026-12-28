@@ -2,6 +2,7 @@ import { findPersonRowInScope } from "@/server/db/current-person";
 import { createId, withScope } from "@/server/db/scoped";
 import { asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
+import { listAcceptedExtendedPersonIds } from "@/server/db/connection-records";
 import type { ChatMessage, ConversationDetail, ConversationKind, ConversationSummary } from "@/server/chat/types";
 
 function memberKeyFor(personIds: string[]): string {
@@ -49,18 +50,24 @@ async function defaultFamilyScope(
   };
 }
 
-function conversationInDefaultFamily(
+async function messageablePersonIds(userId: string, familyId: string, householdIds: Set<string>): Promise<Set<string>> {
+  const extended = await listAcceptedExtendedPersonIds(userId, familyId);
+  return new Set([...householdIds, ...extended]);
+}
+
+function conversationVisible(
   conversation: Record<string, unknown>,
   members: Record<string, unknown>[],
   selfPersonId: string,
   scope: { familyId: string; memberIds: Set<string> },
+  messageableIds: Set<string>,
 ): boolean {
   const kind = asKind(conversation.kind);
   if (kind === "family_group") {
     return asStringOrNull(conversation.familyId) === scope.familyId;
   }
   const others = members.filter((member) => asString(member.personId) !== selfPersonId);
-  return others.length > 0 && others.every((member) => scope.memberIds.has(asString(member.personId)));
+  return others.length > 0 && others.every((member) => messageableIds.has(asString(member.personId)));
 }
 
 async function mapMessage(
@@ -223,6 +230,7 @@ export async function listConversationsForUser(userId: string): Promise<Conversa
     if (!scope) {
       return [];
     }
+    const messageableIds = await messageablePersonIds(userId, scope.familyId, scope.memberIds);
     const memberships = await db.conversationMember.findMany({ where: { personId: person.id } });
     const summaries: ConversationSummary[] = [];
     for (const membership of memberships) {
@@ -231,7 +239,7 @@ export async function listConversationsForUser(userId: string): Promise<Conversa
         continue;
       }
       const members = await db.conversationMember.findMany({ where: { conversationId: asString(conversation.id) } });
-      if (conversationInDefaultFamily(conversation, members, person.id, scope)) {
+      if (conversationVisible(conversation, members, person.id, scope, messageableIds)) {
         summaries.push(await summarizeConversation(db, conversation, person.id));
       }
     }
@@ -257,7 +265,8 @@ export async function getConversationForUser(userId: string, conversationId: str
     }
     const members = await db.conversationMember.findMany({ where: { conversationId } });
     const scope = await defaultFamilyScope(db, person.id);
-    if (!scope || !conversationInDefaultFamily(conversation, members, person.id, scope)) {
+    const messageableIds = scope ? await messageablePersonIds(userId, scope.familyId, scope.memberIds) : new Set<string>();
+    if (!scope || !conversationVisible(conversation, members, person.id, scope, messageableIds)) {
       return null;
     }
     const summary = await summarizeConversation(db, conversation, person.id);
@@ -283,7 +292,8 @@ export async function listMessagesForUser(userId: string, conversationId: string
     const conversation = await db.conversation.findFirst({ where: { id: conversationId } });
     const members = await db.conversationMember.findMany({ where: { conversationId } });
     const scope = await defaultFamilyScope(db, person.id);
-    if (!conversation || !scope || !conversationInDefaultFamily(conversation, members, person.id, scope)) {
+    const messageableIds = scope ? await messageablePersonIds(userId, scope.familyId, scope.memberIds) : new Set<string>();
+    if (!conversation || !scope || !conversationVisible(conversation, members, person.id, scope, messageableIds)) {
       return [];
     }
     const rows = await db.message.findMany({
@@ -317,7 +327,8 @@ export async function createMessageForUser(
     const conversation = await db.conversation.findFirst({ where: { id: conversationId } });
     const members = await db.conversationMember.findMany({ where: { conversationId } });
     const scope = await defaultFamilyScope(db, person.id);
-    if (!conversation || !scope || !conversationInDefaultFamily(conversation, members, person.id, scope)) {
+    const messageableIds = scope ? await messageablePersonIds(userId, scope.familyId, scope.memberIds) : new Set<string>();
+    if (!conversation || !scope || !conversationVisible(conversation, members, person.id, scope, messageableIds)) {
       return null;
     }
     const created = await db.message.create({
@@ -350,7 +361,8 @@ export async function markConversationRead(userId: string, conversationId: strin
     const conversation = await db.conversation.findFirst({ where: { id: conversationId } });
     const members = await db.conversationMember.findMany({ where: { conversationId } });
     const scope = await defaultFamilyScope(db, person.id);
-    if (!conversation || !scope || !conversationInDefaultFamily(conversation, members, person.id, scope)) {
+    const messageableIds = scope ? await messageablePersonIds(userId, scope.familyId, scope.memberIds) : new Set<string>();
+    if (!conversation || !scope || !conversationVisible(conversation, members, person.id, scope, messageableIds)) {
       return;
     }
     await db.conversationMember.updateMany({
@@ -376,9 +388,10 @@ export async function findOrCreateThread(userId: string, personIds: string[]): P
     if (!scope) {
       return null;
     }
+    const messageableIds = await messageablePersonIds(userId, scope.familyId, scope.memberIds);
     for (const personId of others) {
       const person = await db.person.findFirst({ where: { id: personId } });
-      if (!person || !person.userId || !scope.memberIds.has(personId)) {
+      if (!person || !person.userId || !messageableIds.has(personId)) {
         return null;
       }
     }

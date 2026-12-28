@@ -1,7 +1,13 @@
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { withScope } from "@/server/db/scoped";
 import { asString, asStringOrNull } from "@/server/db/map";
-import { buildRelationshipIndex, type GraphMembership, type RelationshipIndex } from "@/server/privacy/visibility";
+import { listAcceptedConnectionsForUser } from "@/server/db/connection-records";
+import {
+  buildRelationshipIndex,
+  type GraphConnection,
+  type GraphMembership,
+  type RelationshipIndex,
+} from "@/server/privacy/visibility";
 
 export async function loadGraphMemberships(userId: string): Promise<GraphMembership[]> {
   return withScope({ type: "user", userId }, async (db) => {
@@ -32,6 +38,10 @@ export async function loadRelationshipIndex(userId: string | null): Promise<Rela
   if (!userId) {
     return buildRelationshipIndex(null, []);
   }
-  const [viewerPersonId, memberships] = await Promise.all([loadViewerPersonId(userId), loadGraphMemberships(userId)]);
-  return buildRelationshipIndex(viewerPersonId, memberships);
+  const [viewerPersonId, memberships, connections] = await Promise.all([
+    loadViewerPersonId(userId),
+    loadGraphMemberships(userId),
+    listAcceptedConnectionsForUser(userId) as Promise<GraphConnection[]>,
+  ]);
+  return buildRelationshipIndex(viewerPersonId, memberships, connections);
 }

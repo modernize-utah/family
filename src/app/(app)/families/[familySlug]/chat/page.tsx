@@ -1,8 +1,7 @@
-import { FamilyChat } from "@/components/family-chat";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
-export default async function FamilyChatPage({ params }: { params: Promise<{ familySlug: string }> }) {
-  const { familySlug } = await params;
-  return <FamilyChat familyId={familySlug} />;
+export default function FamilyChatPage() {
+  redirect("/messages");
 }

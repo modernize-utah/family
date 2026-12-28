@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpenThread } from "@/hooks/use-chat";
-import { useDefaultFamily, useFamilyMembers } from "@/hooks/use-families";
+import { useMessageablePeople } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { personFullName } from "@/lib/slug";
@@ -22,8 +22,7 @@ function memberName(member: FamilyMember) {
 export function NewMessagePane() {
   const router = useRouter();
   const me = useMe();
-  const family = useDefaultFamily();
-  const members = useFamilyMembers(family.data?.id ?? "");
+  const members = useMessageablePeople();
   const openThread = useOpenThread();
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -92,10 +91,10 @@ export function NewMessagePane() {
     }
   }
 
-  if (me.isLoading || family.isLoading || (family.data && members.isLoading)) {
+  if (me.isLoading || members.isLoading) {
     return <p className="p-6 text-sm text-muted-foreground">Loading people…</p>;
   }
-  if (me.isError || family.isError || members.isError) {
+  if (me.isError || members.isError) {
     return <p className="p-6 text-sm text-destructive">People could not be loaded.</p>;
   }
 
@@ -104,7 +103,7 @@ export function NewMessagePane() {
       <header className="flex h-12 items-center justify-between gap-3 border-b border-border px-4">
         <div>
           <h2 className="text-sm font-semibold">New message</h2>
-          <p className="text-xs text-muted-foreground">Choose any members of this family.</p>
+          <p className="text-xs text-muted-foreground">Choose people from your immediate or extended family.</p>
         </div>
         <Button asChild variant="ghost" size="sm" className="md:hidden">
           <Link href="/messages">Back</Link>
@@ -141,7 +140,7 @@ export function NewMessagePane() {
           <ul className="mt-2 max-h-48 overflow-y-auto rounded-md border border-border">
             {matches.length === 0 ? (
               <li className="px-3 py-2 text-sm text-muted-foreground">
-                {people.length === 0 ? "No one else in this family has an account yet." : "No matching people."}
+                {people.length === 0 ? "No one else in your immediate or extended family has an account yet." : "No matching people."}
               </li>
             ) : (
               matches.map((member) => (

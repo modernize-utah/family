@@ -26,6 +26,8 @@ export type ScopedClient = {
   family: Delegate;
   familyMembership: Delegate;
   familyInvite: Delegate;
+  familyConnection: Delegate;
+  familyConnectionInvite: Delegate;
   relationship: Delegate;
   conversation: Delegate;
   conversationMember: Delegate;
@@ -44,6 +46,7 @@ export type ScopedClient = {
   turnSlot: Delegate;
   turnCompletion: Delegate;
   turnEvent: Delegate;
+  $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 
 async function applyActingPerson(tx: ScopedClient, mode: Extract<ScopeMode, { type: "user" | "family" }>) {

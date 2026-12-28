@@ -6,6 +6,8 @@ export const FAMILY_TABLES = [
   "families",
   "family_memberships",
   "family_invites",
+  "family_connections",
+  "family_connection_invites",
   "relationships",
   "conversations",
   "conversation_members",

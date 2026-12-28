@@ -14,7 +14,6 @@ import {
   getMembershipByIdOrSlug,
   getMembershipForUser,
   listAllParentChild,
-  listFamiliesForPerson,
   listFamiliesForUser,
   listFamilyMembers,
   listInvites,
@@ -42,8 +41,24 @@ import {
   CHILD_KINSHIPS,
   isAccessRole,
   isChildMember,
-  isKinship,
+  isConnectionRelationship,
+  isHouseholdKinship,
+  PARTNER_KINSHIPS,
 } from "@/server/family/constants";
+import {
+  countFamilyMembers,
+  createConnectionInviteRecord,
+  createConnectionRecord,
+  findConnectionBetween,
+  findFamilyPreviewBySlug,
+  getConnectionForUser,
+  getPersonMembership,
+  leaveHouseholdRecord,
+  listConnectionInvites,
+  listConnectionsForFamily,
+  updateConnectionStatus,
+} from "@/server/db/connection-records";
+import { sendFamilyConnectionInviteEmail } from "@/server/email/invite-email";
 import { sendFamilyInviteEmail } from "@/server/email/invite-email";
 import { normalizeEmail } from "@/server/family/email";
 import { displayNameFrom, normalizePersonDetails } from "@/server/family/person-fields";
@@ -55,7 +70,15 @@ import {
   slugFromName,
 } from "@/lib/slug";
 import { assertNoCycle, edgesForMemberships } from "@/server/family/relationships";
-import type { Family, FamilyInvite, FamilyMember, FamilyTreeNode, Relationship } from "@/server/family/types";
+import type {
+  Family,
+  FamilyConnection,
+  FamilyConnectionInvite,
+  FamilyInvite,
+  FamilyMember,
+  FamilyTreeNode,
+  Relationship,
+} from "@/server/family/types";
 import type { Person, PersonDetailsPatch } from "@/server/profile/types";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 import { isUniqueConflict } from "@/server/db/map";
@@ -191,9 +214,17 @@ export function createFamilyService() {
       }
       const slug = input.slug ? normalizeFamilySlug(input.slug, name) : undefined;
       const person = (await findCurrentPerson(userId)) ?? (await ensurePersonForUser({ id: userId }));
+      const existing = await listFamiliesForUser(userId);
+      if (existing.length > 0) {
+        throw new ConflictError("You already have an immediate family");
+      }
       try {
         const family = await createFamilyRecord(userId, person.id, { name, description, slug });
         await ensureFamilyConversation(userId, family.id, person.id);
+        if (person.email) {
+          const { attachPendingConnectionInvites } = await import("@/server/db/connection-records");
+          await attachPendingConnectionInvites(userId, person.email, family.id);
+        }
         return this.setDefault(actor, family.id);
       } catch (error) {
         if (isUniqueConflict(error)) {
@@ -201,6 +232,31 @@ export function createFamilyService() {
         }
         throw error;
       }
+    },
+
+    async startOwnFamily(actor: Actor, input: { name: string; description?: string; slug?: string }): Promise<Family> {
+      const userId = requireUser(actor);
+      const current = await getDefaultFamilyForUser(userId);
+      if (!current) {
+        return this.create(actor, input);
+      }
+      const membership = await requireMember(userId, current.id);
+      if (!isChildMember(membership)) {
+        throw new ForbiddenError("Only a child can start their own family from this household");
+      }
+      const left = await leaveHouseholdRecord(userId, membership.personId, current.id);
+      if (!left) {
+        throw new ConflictError("You could not leave this household");
+      }
+      const family = await this.create(actor, input);
+      await createConnectionRecord(userId, {
+        fromFamilyId: family.id,
+        toFamilyId: current.id,
+        relationship: "parents",
+        status: "accepted",
+        invitedByPersonId: membership.personId,
+      });
+      return family;
     },
 
     async get(actor: Actor, familyId: string): Promise<Family> {
@@ -297,8 +353,8 @@ export function createFamilyService() {
       const givenName = details.givenName ?? "";
       const middleName = details.middleName ?? "";
       const familyName = details.familyName ?? "";
-      if (!isKinship(input.kinship)) {
-        throw new ValidationError("Unknown kinship");
+      if (!isHouseholdKinship(input.kinship) || input.kinship === "other") {
+        throw new ValidationError("Immediate family members must be a partner or child");
       }
       if ((input.username || input.password) && !CHILD_KINSHIPS.has(input.kinship)) {
         throw new ValidationError("Accounts can be created for children in this family");
@@ -367,6 +423,34 @@ export function createFamilyService() {
         throw new ConflictError("That person is already in this family");
       }
 
+      const otherMembership = await getPersonMembership(userId, person.id);
+      if (otherMembership && otherMembership.familyId !== familyId) {
+        if (PARTNER_KINSHIPS.has(input.kinship) && CHILD_KINSHIPS.has(otherMembership.kinship)) {
+          const left = await leaveHouseholdRecord(userId, person.id, otherMembership.familyId);
+          if (!left) {
+            throw new ConflictError("That person already has an immediate family. Attach their family instead.");
+          }
+          await createConnectionRecord(userId, {
+            fromFamilyId: familyId,
+            toFamilyId: otherMembership.familyId,
+            relationship: "in_laws",
+            status: "accepted",
+            invitedByPersonId: person.id,
+          });
+        } else if (
+          PARTNER_KINSHIPS.has(input.kinship) &&
+          otherMembership.accessRole === "owner" &&
+          (await countFamilyMembers(userId, otherMembership.familyId)) === 1
+        ) {
+          const left = await leaveHouseholdRecord(userId, person.id, otherMembership.familyId);
+          if (!left) {
+            throw new ConflictError("That person already has an immediate family. Attach their family instead.");
+          }
+        } else {
+          throw new ConflictError("That person already has an immediate family. Attach their family instead.");
+        }
+      }
+
       await addMembershipRecord(userId, familyId, {
         personId: person.id,
         kinship: input.kinship,
@@ -423,8 +507,8 @@ export function createFamilyService() {
       if (isChildMember(actorMembership) && (input.kinship !== undefined || input.accessRole !== undefined)) {
         throw new ForbiddenError("Children cannot change family identity or access");
       }
-      if (input.kinship !== undefined && !isKinship(input.kinship)) {
-        throw new ValidationError("Unknown kinship");
+      if (input.kinship !== undefined && !isHouseholdKinship(input.kinship)) {
+        throw new ValidationError("Immediate family members must be a partner or child");
       }
       const details = normalizePersonDetails(
         { ...input, email: target.person.email },
@@ -654,26 +738,21 @@ export function createFamilyService() {
       familyId = family.id;
       await requireMember(userId, familyId);
       const members = await listFamilyMembers(userId, familyId);
-      const linked = new Map<string, Family>();
-      const hops = Math.min(Math.max(depth, 1), 3);
-      let frontier = members.map((member) => member.personId);
-      for (let hop = 0; hop < hops; hop += 1) {
-        const next: string[] = [];
-        for (const personId of frontier) {
-          const families = await listFamiliesForPerson(userId, personId);
-          for (const linkedFamily of families) {
-            if (linkedFamily.id !== familyId && !linked.has(linkedFamily.id)) {
-              linked.set(linkedFamily.id, linkedFamily);
-              const linkedMembers = await listFamilyMembers(userId, linkedFamily.id).catch(() => []);
-              for (const member of linkedMembers) {
-                next.push(member.personId);
-              }
-            }
-          }
-        }
-        frontier = next;
-      }
-      return { family, members, linkedFamilies: [...linked.values()] };
+      const connections = await listConnectionsForFamily(userId, familyId);
+      const linkedFamilies = connections
+        .filter((connection) => connection.status === "accepted")
+        .map((connection) => ({
+          id: connection.otherFamilyId,
+          name: connection.otherFamilyName,
+          slug: connection.otherFamilySlug,
+          description: "",
+          createdByUserId: "",
+          createdAt: "",
+          updatedAt: "",
+          default: false,
+        }));
+      void depth;
+      return { family, members, linkedFamilies };
     },
 
     async getPerson(actor: Actor, personId: string, cookieHeader: string | null = null) {
@@ -695,6 +774,155 @@ export function createFamilyService() {
       const family = await resolveFamily(userId, familyId);
       await requireMember(userId, family.id);
       return listRelationshipsForFamily(userId, family.id);
+    },
+
+    async listMessageablePeople(actor: Actor): Promise<FamilyMember[]> {
+      const userId = requireUser(actor);
+      const family = await getDefaultFamilyForUser(userId);
+      if (!family) {
+        return [];
+      }
+      const household = await this.listMembers(actor, family.id);
+      const connections = (await listConnectionsForFamily(userId, family.id)).filter(
+        (connection) => connection.status === "accepted",
+      );
+      const people = [...household];
+      const seen = new Set(household.map((member) => member.personId));
+      for (const connection of connections) {
+        const members = await listFamilyMembers(userId, connection.otherFamilyId).catch(() => []);
+        for (const member of members) {
+          if (!seen.has(member.personId)) {
+            seen.add(member.personId);
+            people.push(await redactMemberPerson(actor, member));
+          }
+        }
+      }
+      return people;
+    },
+
+    async listConnections(actor: Actor, familyId: string): Promise<FamilyConnection[]> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      await requireMember(userId, family.id);
+      return listConnectionsForFamily(userId, family.id);
+    },
+
+    async listConnectionInvites(actor: Actor, familyId: string): Promise<FamilyConnectionInvite[]> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      await requireEditor(userId, family.id);
+      return listConnectionInvites(userId, family.id);
+    },
+
+    async inviteConnection(
+      actor: Actor,
+      familyId: string,
+      input: { email?: string; familySlug?: string; relationship: string },
+    ): Promise<FamilyConnection | FamilyConnectionInvite> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      familyId = family.id;
+      await requireEditor(userId, familyId);
+      if (!isConnectionRelationship(input.relationship)) {
+        throw new ValidationError("Unknown relationship");
+      }
+      const person = await findCurrentPerson(userId);
+      if (input.familySlug) {
+        const preview = await findFamilyPreviewBySlug(userId, input.familySlug.trim());
+        if (!preview) {
+          throw new NotFoundError("Family not found");
+        }
+        if (preview.id === familyId) {
+          throw new ValidationError("A family cannot attach to itself");
+        }
+        const existing = await findConnectionBetween(userId, familyId, preview.id);
+        if (existing) {
+          throw new ConflictError("Those families are already connected or invited");
+        }
+        return createConnectionRecord(userId, {
+          fromFamilyId: familyId,
+          toFamilyId: preview.id,
+          relationship: input.relationship,
+          status: "pending",
+          invitedByPersonId: person?.id,
+        });
+      }
+      const email = normalizeEmail(input.email);
+      if (!email) {
+        throw new ValidationError("Email or family slug is required");
+      }
+      const targetPerson = (await findPersonByEmail(email)) ?? null;
+      if (targetPerson) {
+        const membership = await getPersonMembership(userId, targetPerson.id);
+        if (membership) {
+          if (membership.familyId === familyId) {
+            throw new ConflictError("That person is already in this family");
+          }
+          const existing = await findConnectionBetween(userId, familyId, membership.familyId);
+          if (existing) {
+            throw new ConflictError("Those families are already connected or invited");
+          }
+          return createConnectionRecord(userId, {
+            fromFamilyId: familyId,
+            toFamilyId: membership.familyId,
+            relationship: input.relationship,
+            status: "pending",
+            invitedByPersonId: person?.id,
+          });
+        }
+      }
+      const invite = await createConnectionInviteRecord(userId, familyId, {
+        email,
+        relationship: input.relationship,
+      });
+      try {
+        await sendFamilyConnectionInviteEmail({
+          to: email,
+          familyName: family.name,
+          inviterName: person?.displayName || "A family member",
+          relationship: input.relationship,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "The email could not be sent";
+        throw new ValidationError(message);
+      }
+      return invite;
+    },
+
+    async acceptConnection(actor: Actor, connectionId: string): Promise<FamilyConnection> {
+      const userId = requireUser(actor);
+      const family = await getDefaultFamilyForUser(userId);
+      if (!family) {
+        throw new NotFoundError("Family not found");
+      }
+      await requireEditor(userId, family.id);
+      const connection = await getConnectionForUser(userId, connectionId);
+      if (!connection || connection.toFamilyId !== family.id) {
+        throw new NotFoundError("Connection not found");
+      }
+      if (connection.status !== "pending") {
+        throw new ConflictError("That connection is no longer pending");
+      }
+      await updateConnectionStatus(userId, connectionId, "accepted");
+      const updated = await getConnectionForUser(userId, connectionId);
+      if (!updated) {
+        throw new NotFoundError("Connection not found");
+      }
+      return updated;
+    },
+
+    async declineConnection(actor: Actor, connectionId: string): Promise<void> {
+      const userId = requireUser(actor);
+      const family = await getDefaultFamilyForUser(userId);
+      if (!family) {
+        throw new NotFoundError("Family not found");
+      }
+      await requireEditor(userId, family.id);
+      const connection = await getConnectionForUser(userId, connectionId);
+      if (!connection || (connection.toFamilyId !== family.id && connection.fromFamilyId !== family.id)) {
+        throw new NotFoundError("Connection not found");
+      }
+      await updateConnectionStatus(userId, connectionId, "declined");
     },
   };
 }

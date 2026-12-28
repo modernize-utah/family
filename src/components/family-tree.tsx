@@ -27,14 +27,14 @@ export function FamilyTree({ familyId }: { familyId: string }) {
       <div>
         <h1 className="text-2xl font-semibold">{tree.data.family.name} tree</h1>
         <p className="text-sm text-muted-foreground">
-          A child in this family can be a parent in another family.
+          Immediate family members and attached extended families.
         </p>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle>Parents</CardTitle>
-            <CardDescription>Open a parent to see the family where they are a child.</CardDescription>
+            <CardDescription>Partners in this household.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {parents.map((member) => (
@@ -47,7 +47,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
         <Card>
           <CardHeader>
             <CardTitle>Children</CardTitle>
-            <CardDescription>Open a child to see a family they parent.</CardDescription>
+            <CardDescription>Children in this household.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {children.map((member) => (
@@ -72,12 +72,12 @@ export function FamilyTree({ familyId }: { familyId: string }) {
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Linked families</CardTitle>
-          <CardDescription>Families that share a person with this household.</CardDescription>
+          <CardTitle>Extended families</CardTitle>
+          <CardDescription>Households attached to this immediate family.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {tree.data.linkedFamilies.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No linked families yet.</p>
+            <p className="text-sm text-muted-foreground">No extended families yet.</p>
           ) : null}
           {tree.data.linkedFamilies.map((family) => (
             <OpenFamilyLink key={family.id} family={family} />

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { startTransition, useMemo, useState } from "react";
 import { HiOutlineLogout } from "react-icons/hi";
 import {
@@ -9,7 +9,6 @@ import {
   HiOutlineClipboardDocumentList,
   HiOutlineArrowPath,
   HiOutlineCheckCircle,
-  HiOutlineChevronDown,
   HiOutlineBars3,
   HiOutlineChevronLeft,
   HiOutlineChevronRight,
@@ -30,7 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useConversations } from "@/hooks/use-chat";
-import { useFamilies, useSetDefaultFamily } from "@/hooks/use-families";
+import { useFamilies } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { isFamilyWorkspacePath } from "@/lib/family-sections";
 import { pageTitle } from "@/lib/page-title";
@@ -46,11 +45,9 @@ type AppShellUser = {
 
 export function AppShell({ user, children }: { user: AppShellUser; children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const families = useFamilies();
   const conversations = useConversations();
   const me = useMe();
-  const setDefault = useSetDefaultFamily();
   const acting = me.data?.proxy?.active ? me.data.proxy.actingPerson : null;
   const displayName = acting?.displayName || acting?.givenName || user.name;
   const displayImage = acting ? null : user.image;
@@ -66,7 +63,6 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const profileLayout = pathname === "/profile" || pathname.startsWith("/profile/");
   const familyLayout = isFamilyWorkspacePath(pathname);
   const splitLayout = messagesLayout || profileLayout || familyLayout;
-  const showPicker = (families.data?.length ?? 0) > 1;
   const initials = useMemo(() => {
     const source = displayName || user.email || "A";
     return source
@@ -77,24 +73,6 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
       .join("");
   }, [displayName, user.email]);
 
-  async function chooseFamily(familyId: string) {
-    const result = await setDefault.mutateAsync(familyId);
-    setMobileOpen(false);
-    if (pathname === "/assignments" || pathname.startsWith("/assignments/")) {
-      router.push("/assignments");
-      return;
-    }
-    if (pathname === "/turns" || pathname.startsWith("/turns/")) {
-      router.push("/turns");
-      return;
-    }
-    if (pathname === "/responsibilities" || pathname.startsWith("/responsibilities/")) {
-      router.push("/responsibilities");
-      return;
-    }
-    router.push(familyPath(result.family));
-  }
-
   function sidebar(compact: boolean) {
     return (
       <aside
@@ -104,31 +82,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
         )}
       >
         <div className={cn("flex items-center gap-2 px-3 py-3", compact ? "justify-center" : "justify-between")}>
-          {showPicker ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 rounded-md p-1 hover:bg-sidebar-accent"
-                  aria-label="Choose family"
-                >
-                  <BrandLogo href="" size={32} withWordmark={false} />
-                  {compact ? null : <HiOutlineChevronDown className="size-4" aria-hidden />}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuLabel>Families</DropdownMenuLabel>
-                {families.data?.map((family) => (
-                  <DropdownMenuItem key={family.id} onSelect={() => void chooseFamily(family.id)}>
-                    <span className="flex-1 truncate">{family.name}</span>
-                    {family.default ? <span className="text-xs text-muted-foreground">Default</span> : null}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            <BrandLogo href={defaultFamily ? familyPath(defaultFamily) : "/families/new"} size={32} withWordmark={false} />
-          )}
+          <BrandLogo href={defaultFamily ? familyPath(defaultFamily) : "/families/new"} size={32} withWordmark={false} />
           {compact ? null : (
             <Button
               type="button"
@@ -275,9 +229,9 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link href="/families">
+                <Link href={defaultFamily ? `${familyPath(defaultFamily)}/extensions` : "/families/new"}>
                   <HiOutlineHome aria-hidden />
-                  Families
+                  Extended family
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>

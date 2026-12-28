@@ -49,6 +49,8 @@ const FAMILY_MODELS = new Set([
   "Family",
   "FamilyMembership",
   "FamilyInvite",
+  "FamilyConnection",
+  "FamilyConnectionInvite",
   "Person",
   "Relationship",
   "Conversation",
@@ -68,7 +70,7 @@ const FAMILY_MODELS = new Set([
   "TurnCompletion",
   "TurnEvent",
 ]);
-const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "User"]);
+const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "FamilyConnectionInvite", "User"]);
 const ASSIGNMENT_JOB_MODELS = new Set(["Assignment", "Person"]);
 
 const PUBLIC_TENANT_SELECT = {
@@ -169,6 +171,8 @@ export function applyScope(
       !CHAT_MODELS.has(model) &&
       model !== "Family" &&
       model !== "FamilyMembership" &&
+      model !== "FamilyConnection" &&
+      model !== "FamilyConnectionInvite" &&
       model !== "Relationship"
     ) {
       throw new TenantScopeError("User lookup cannot access this model");
@@ -246,7 +250,9 @@ export function applyScope(
       model === "CustomField" ||
       model === "PersonFieldVisibility" ||
       model === "PersonSecretPin" ||
-      model === "SecretAccessEvent"
+      model === "SecretAccessEvent" ||
+      model === "FamilyConnection" ||
+      model === "FamilyConnectionInvite"
     ) {
       return args;
     }
@@ -275,7 +281,7 @@ export function applyScope(
     if (!LOOKUP_MODELS.has(model) || (operation !== "findFirst" && operation !== "findMany" && operation !== "updateMany")) {
       throw new TenantScopeError("Email lookup can only read or claim matching records");
     }
-    if (model === "User" || model === "Person" || model === "FamilyInvite") {
+    if (model === "User" || model === "Person" || model === "FamilyInvite" || model === "FamilyConnectionInvite") {
       return {
         ...args,
         where: mergeFieldWhere("email", mode.email, args.where, "Query email does not match the lookup"),
