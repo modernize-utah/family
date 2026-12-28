@@ -46,8 +46,11 @@ const slottedTurn: Turn = {
   interval: "weekly",
   intervalLabel: "",
   weekday: null,
-  nextDate: null,
+  whenValue: 1,
+  nextDate: "2026-12-28",
   trackCompletion: true,
+  trackIfDone: true,
+  requiresCheck: false,
   kind: "responsibility",
   rotate: true,
   createdByPersonId: "person_ada",
@@ -69,10 +72,11 @@ const slottedTurn: Turn = {
   ],
   completions: [],
   tasks: [
-    { id: "task_toilet", title: "Toilet", position: 0 },
-    { id: "task_tub", title: "Tub", position: 1 },
+    { id: "task_toilet", title: "Toilet", instructions: "", position: 0, checklist: [] },
+    { id: "task_tub", title: "Tub", instructions: "", position: 1, checklist: [] },
   ],
   taskChecks: [],
+  checklistChecks: [],
   comments: [],
   deadline: null,
   timeZone: "UTC",
@@ -95,6 +99,8 @@ const simpleTurn: Turn = {
   title: "Family prayer",
   description: "Evening prayer",
   trackCompletion: false,
+  trackIfDone: false,
+  requiresCheck: false,
   kind: "turn",
   rotate: true,
   slots: [],
@@ -116,6 +122,7 @@ jest.mock("../hooks/use-turns", () => ({
   useGotoTurn: () => ({ mutateAsync, isPending: false, isError: false }),
   useCompleteTurn: () => ({ mutateAsync, isPending: false, isError: false }),
   useCheckTurnTask: () => ({ mutateAsync, isPending: false, isError: false, error: null }),
+  useCheckTurnChecklistItem: () => ({ mutateAsync, isPending: false, isError: false, error: null }),
   useAddTurnComment: () => ({ mutateAsync, isPending: false, isError: false }),
   useDismissResponsibilityReminder: () => ({ mutateAsync, isPending: false }),
 }));
@@ -131,8 +138,9 @@ describe("turns panel", () => {
     render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
     expect(screen.getByText("Kid's Weekly Bathroom Chores")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Mark Toilet done for Cambry Elizabeth Baddley")).toBeEnabled();
-    expect(screen.getByLabelText("Mark Tub done for Cambry Elizabeth Baddley")).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Done" }).length).toBeGreaterThan(0);
+    expect(screen.getByText("Toilet")).toBeInTheDocument();
+    expect(screen.getByText("Tub")).toBeInTheDocument();
   });
 
   it("records a non-rotating responsibility without Skip or Go To", () => {

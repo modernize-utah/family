@@ -3,7 +3,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { TurnKind } from "@/server/turns/constants";
-import type { Turn, TurnComment, TurnCompletionInput, TurnInput, TurnPatch, TurnTaskCheckInput } from "@/server/turns/types";
+import type {
+  Turn,
+  TurnComment,
+  TurnCompletionInput,
+  TurnInput,
+  TurnPatch,
+  TurnTaskCheckInput,
+  TurnTaskChecklistCheckInput,
+} from "@/server/turns/types";
 
 function invalidateTurns(queryClient: ReturnType<typeof useQueryClient>, familyId: string) {
   void queryClient.invalidateQueries({ queryKey: ["families", familyId, "turns"] });
@@ -120,6 +128,18 @@ export function useCheckTurnTask(familyId: string, turnSlug: string) {
   return useMutation({
     mutationFn: (input: TurnTaskCheckInput) =>
       api<{ turn: Turn }>(`/api/v1/families/${familyId}/turns/${turnSlug}/tasks`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateTurns(queryClient, familyId),
+  });
+}
+
+export function useCheckTurnChecklistItem(familyId: string, turnSlug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TurnTaskChecklistCheckInput) =>
+      api<{ turn: Turn }>(`/api/v1/families/${familyId}/turns/${turnSlug}/checklist`, {
         method: "POST",
         body: JSON.stringify(input),
       }),

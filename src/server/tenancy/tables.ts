@@ -27,5 +27,7 @@ export const FAMILY_TABLES = [
   "turn_events",
   "turn_tasks",
   "turn_task_checks",
+  "turn_task_checklist_items",
+  "turn_task_checklist_checks",
   "turn_comments",
 ] as const;

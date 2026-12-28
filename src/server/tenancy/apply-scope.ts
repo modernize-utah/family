@@ -45,6 +45,8 @@ const USER_MODELS = new Set([
   "TurnEvent",
   "TurnTask",
   "TurnTaskCheck",
+  "TurnTaskChecklistItem",
+  "TurnTaskChecklistCheck",
   "TurnComment",
 ]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
@@ -74,6 +76,8 @@ const FAMILY_MODELS = new Set([
   "TurnEvent",
   "TurnTask",
   "TurnTaskCheck",
+  "TurnTaskChecklistItem",
+  "TurnTaskChecklistCheck",
   "TurnComment",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "FamilyConnectionInvite", "User"]);
@@ -84,6 +88,8 @@ const ASSIGNMENT_JOB_MODELS = new Set([
   "TurnSlot",
   "TurnTask",
   "TurnTaskCheck",
+  "TurnTaskChecklistItem",
+  "TurnTaskChecklistCheck",
   "TurnCompletion",
   "TurnComment",
   "TurnEvent",
@@ -344,6 +350,8 @@ export function applyScope(
         model === "TurnSlot" ||
         model === "TurnTask" ||
         model === "TurnTaskCheck" ||
+        model === "TurnTaskChecklistItem" ||
+        model === "TurnTaskChecklistCheck" ||
         model === "TurnCompletion" ||
         model === "TurnComment" ||
         model === "TurnEvent") &&

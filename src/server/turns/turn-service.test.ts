@@ -11,6 +11,7 @@ import {
   listTurnsForUser,
   updateTurnForUser,
   upsertTurnTaskCheck,
+  upsertTurnTaskChecklistCheck,
 } from "@/server/db/turn-records";
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 
@@ -24,6 +25,7 @@ jest.mock("../db/turn-records", () => ({
   updateTurnForUser: jest.fn(),
   upsertTurnCompletion: jest.fn(),
   upsertTurnTaskCheck: jest.fn(),
+  upsertTurnTaskChecklistCheck: jest.fn(),
   addTurnCommentForUser: jest.fn(),
   getTurnByIdForUser: jest.fn(),
   listDueReminderTurns: jest.fn(),
@@ -90,8 +92,11 @@ const turn = {
   interval: "daily" as const,
   intervalLabel: "",
   weekday: null,
+  whenValue: null,
   nextDate: null,
   trackCompletion: false,
+  trackIfDone: false,
+  requiresCheck: false,
   kind: "turn" as const,
   rotate: true,
   createdByPersonId: "person_ada",
@@ -107,6 +112,7 @@ const turn = {
   completions: [],
   tasks: [],
   taskChecks: [],
+  checklistChecks: [],
   comments: [],
   deadline: null,
   timeZone: "UTC",
@@ -157,6 +163,7 @@ describe("turn service", () => {
     jest.mocked(addTurnEvent).mockResolvedValue(undefined);
     jest.mocked(listDueReminderTurns).mockResolvedValue([]);
     jest.mocked(upsertTurnTaskCheck).mockResolvedValue(undefined);
+    jest.mocked(upsertTurnTaskChecklistCheck).mockResolvedValue(undefined);
   });
 
   it("lets a family member list turns", async () => {
@@ -214,8 +221,12 @@ describe("turn service", () => {
         kind: "responsibility",
         rotate: false,
         trackCompletion: true,
+        trackIfDone: true,
         slotNames: [],
-        taskTitles: ["Wash", "Dry"],
+        tasks: [
+          { title: "Wash", instructions: "", checklist: [] },
+          { title: "Dry", instructions: "", checklist: [] },
+        ],
       }),
     );
   });
@@ -275,6 +286,7 @@ describe("turn service", () => {
       kind: "responsibility",
       rotate: false,
       trackCompletion: true,
+      trackIfDone: true,
       slots: [{ id: "slot_1", name: "Toilet", position: 0 }],
       currentAssignments: [{ slotId: "slot_1", slotName: "Toilet", personId: "person_ada", personName: "Ada" }],
     });
@@ -306,7 +318,10 @@ describe("turn service", () => {
       ...turn,
       kind: "responsibility",
       trackCompletion: true,
-      tasks: [{ id: "task_1", title: "Toilet", position: 0 }],
+      trackIfDone: true,
+      requiresCheck: false,
+      tasks: [{ id: "task_1", title: "Toilet", instructions: "", position: 0, checklist: [] }],
+      checklistChecks: [],
       currentAssignments: [{ slotId: null, slotName: null, personId: "person_ada", personName: "Ada" }],
     });
     const service = createTurnService();
@@ -319,13 +334,45 @@ describe("turn service", () => {
     ).resolves.toMatchObject({ id: "turn_1" });
   });
 
+  it("rejects marking a checklist task done before every item is checked", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      trackCompletion: true,
+      trackIfDone: true,
+      requiresCheck: false,
+      tasks: [
+        {
+          id: "task_1",
+          title: "Bathroom",
+          instructions: "",
+          position: 0,
+          checklist: [{ id: "item_1", title: "Tub", position: 0 }],
+        },
+      ],
+      checklistChecks: [],
+      currentAssignments: [{ slotId: null, slotName: null, personId: "person_ada", personName: "Ada" }],
+    });
+    const service = createTurnService();
+    await expect(
+      service.checkTask(actor, "family_1", "family-prayer", {
+        taskId: "task_1",
+        personId: "person_ada",
+        done: true,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
   it("rejects a viewer checking someone else's task", async () => {
     jest.mocked(getMembershipForUser).mockResolvedValue(membership("viewer"));
     jest.mocked(getTurnForUser).mockResolvedValue({
       ...turn,
       kind: "responsibility",
       trackCompletion: true,
-      tasks: [{ id: "task_1", title: "Toilet", position: 0 }],
+      trackIfDone: true,
+      requiresCheck: false,
+      tasks: [{ id: "task_1", title: "Toilet", instructions: "", position: 0, checklist: [] }],
+      checklistChecks: [],
       currentAssignments: [{ slotId: null, slotName: null, personId: "person_ben", personName: "Ben" }],
     });
     const service = createTurnService();

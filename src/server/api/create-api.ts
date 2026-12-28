@@ -114,19 +114,29 @@ const startOwnFamilyInput = z.object({
   slug: z.string().optional(),
 });
 
+const turnTaskInput = z.object({
+  title: z.string(),
+  instructions: z.string().optional(),
+  checklist: z.array(z.string()).optional(),
+});
+
 const turnInput = z.object({
   title: z.string(),
   description: z.string().optional(),
   interval: z.string().optional(),
   intervalLabel: z.string().optional(),
   weekday: z.number().int().nullable().optional(),
+  whenValue: z.number().int().nullable().optional(),
   nextDate: z.string().nullable().optional(),
   trackCompletion: z.boolean().optional(),
+  trackIfDone: z.boolean().optional(),
+  requiresCheck: z.boolean().optional(),
   kind: z.enum(["turn", "responsibility"]).optional(),
   rotate: z.boolean().optional(),
   participantPersonIds: z.array(z.string()),
   slotNames: z.array(z.string()).optional(),
   taskTitles: z.array(z.string()).optional(),
+  tasks: z.array(turnTaskInput).optional(),
   deadline: z.string().nullable().optional(),
   timeZone: z.string().optional(),
   priority: z.string().optional(),
@@ -150,10 +160,18 @@ const turnCompletionInput = z.object({
   done: z.boolean(),
   completedOn: z.string().nullable().optional(),
   checkedByPersonId: z.string().nullable().optional(),
+  verified: z.boolean().optional(),
 });
 
 const turnTaskCheckInput = z.object({
   taskId: z.string(),
+  personId: z.string(),
+  done: z.boolean(),
+  verified: z.boolean().optional(),
+});
+
+const turnTaskChecklistCheckInput = z.object({
+  itemId: z.string(),
   personId: z.string(),
   done: z.boolean(),
 });
@@ -1303,6 +1321,29 @@ export function createApi(deps: {
     try {
       return c.json({
         turn: await deps.turns.checkTask(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("turnSlug"),
+          parsed.data,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/turns/:turnSlug/checklist", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = turnTaskChecklistCheckInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        turn: await deps.turns.checkChecklistItem(
           c.get("actor"),
           c.req.param("familyId"),
           c.req.param("turnSlug"),

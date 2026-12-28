@@ -11,10 +11,18 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
+import { PillInput } from "@/components/ui/pill-input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  draftsFromTasks,
+  ResponsibilityTaskFields,
+  tasksFromDrafts,
+  type DraftTask,
+} from "@/components/responsibility-task-fields";
 import {
   useAddTurnComment,
   useAdvanceTurn,
+  useCheckTurnChecklistItem,
   useCheckTurnTask,
   useCompleteTurn,
   useCreateTurn,
@@ -28,9 +36,21 @@ import {
 } from "@/hooks/use-turns";
 import { useFamilies, useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
+import { participantPillLabel } from "@/lib/participant-label";
+import { nextMatchingDate, reminderOptionsFor } from "@/lib/responsibility-schedule";
 import { personFullName } from "@/lib/slug";
 import { canManageFamilyMembers } from "@/server/family/constants";
-import { RESPONSIBILITY_PRIORITIES, TURN_INTERVALS, WEEKDAY_LABELS, type TurnKind } from "@/server/turns/constants";
+import {
+  DAILY_WHEN_LABELS,
+  INTERVAL_LABELS,
+  MONTH_LABELS,
+  RESPONSIBILITY_INTERVALS,
+  RESPONSIBILITY_PRIORITIES,
+  TURN_INTERVALS,
+  WEEKDAY_LABELS,
+  intervalDisplay,
+  type TurnKind,
+} from "@/server/turns/constants";
 import type { Turn, TurnInput } from "@/server/turns/types";
 import type { FamilyMember } from "@/server/family/types";
 
@@ -43,10 +63,26 @@ function memberName(member: FamilyMember) {
 }
 
 function intervalLabel(turn: Turn) {
-  if (turn.interval === "other") {
-    return turn.intervalLabel || "Other";
+  return intervalDisplay(turn.interval, turn.intervalLabel);
+}
+
+function whenLabel(turn: Turn): string {
+  if (turn.whenValue == null) {
+    return "";
   }
-  return turn.interval;
+  if (turn.interval === "daily") {
+    return DAILY_WHEN_LABELS[turn.whenValue] ?? "";
+  }
+  if (turn.interval === "weekly") {
+    return WEEKDAY_LABELS[turn.whenValue] ?? "";
+  }
+  if (turn.interval === "monthly") {
+    return `Day ${turn.whenValue}`;
+  }
+  if (turn.interval === "yearly") {
+    return MONTH_LABELS[turn.whenValue - 1] ?? "";
+  }
+  return "";
 }
 
 function viewKind(view: TurnsView): TurnKind {
@@ -126,64 +162,105 @@ function TurnForm({
   const responsibility = view === "responsibilities";
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
-  const [interval, setInterval] = useState(initial?.interval ?? "weekly");
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const startingInterval = initial?.interval ?? "weekly";
+  const startingWhen =
+    initial?.whenValue != null
+      ? String(initial.whenValue)
+      : initial?.weekday != null
+        ? String(initial.weekday)
+        : initial
+          ? ""
+          : String(new Date().getDay());
+  const [interval, setInterval] = useState(startingInterval);
   const [customInterval, setCustomInterval] = useState(initial?.intervalLabel ?? "");
-  const [weekday, setWeekday] = useState(initial?.weekday != null ? String(initial.weekday) : "");
-  const [nextDate, setNextDate] = useState(initial?.nextDate ?? "");
-  const [trackCompletion, setTrackCompletion] = useState(initial?.trackCompletion ?? responsibility);
+  const [whenValue, setWhenValue] = useState(startingWhen);
+  const [nextDate, setNextDate] = useState(
+    initial?.nextDate ??
+      nextMatchingDate({
+        interval: startingInterval,
+        whenValue: startingWhen === "" ? null : Number(startingWhen),
+        timeZone,
+      }) ??
+      "",
+  );
+  const [trackIfDone, setTrackIfDone] = useState(initial?.trackIfDone ?? responsibility);
+  const [requiresCheck, setRequiresCheck] = useState(initial?.requiresCheck ?? false);
+  const [trackCompletion, setTrackCompletion] = useState(initial?.trackCompletion ?? false);
   const [rotate, setRotate] = useState(initial?.rotate ?? true);
   const [participantPersonIds, setParticipantPersonIds] = useState(
     initial?.participants.map((participant) => participant.personId) ?? [],
   );
-  const [taskTitles, setTaskTitles] = useState(initial?.tasks.map((task) => task.title).join("\n") ?? "");
+  const [tasks, setTasks] = useState<DraftTask[]>(initial?.tasks ? draftsFromTasks(initial.tasks) : []);
   const [deadline, setDeadline] = useState(toLocalInput(initial?.deadline ?? null));
   const [priority, setPriority] = useState(initial?.priority ?? "Normal");
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
   const [reminderBeforeMinutes, setReminderBeforeMinutes] = useState(
     initial?.reminderBeforeMinutes != null ? String(initial.reminderBeforeMinutes) : "",
   );
+  const reminderOptions = reminderOptionsFor({
+    interval,
+    whenValue: whenValue === "" ? null : Number(whenValue),
+    nextDate: nextDate || null,
+    deadline: deadline || null,
+  });
 
-  function toggleParticipant(personId: string) {
-    setParticipantPersonIds((current) =>
-      current.includes(personId) ? current.filter((id) => id !== personId) : [...current, personId],
-    );
+  function defaultWhenValue(nextInterval: string): string {
+    const now = new Date();
+    if (nextInterval === "daily") {
+      return "0";
+    }
+    if (nextInterval === "weekly" || nextInterval === "other") {
+      return String(now.getDay());
+    }
+    if (nextInterval === "monthly") {
+      return String(now.getDate());
+    }
+    if (nextInterval === "yearly") {
+      return String(now.getMonth() + 1);
+    }
+    return "";
   }
 
-  function moveParticipant(personId: string, direction: -1 | 1) {
-    setParticipantPersonIds((current) => {
-      const index = current.indexOf(personId);
-      const nextIndex = index + direction;
-      if (index < 0 || nextIndex < 0 || nextIndex >= current.length) {
-        return current;
-      }
-      const next = [...current];
-      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
-      return next;
+  function applySchedule(nextInterval: string, nextWhen: string) {
+    const resolvedWhen = nextWhen || (nextInterval === "once" ? "" : defaultWhenValue(nextInterval));
+    setInterval(nextInterval as Turn["interval"]);
+    setWhenValue(resolvedWhen);
+    setReminderBeforeMinutes("");
+    if (nextInterval === "once") {
+      setNextDate("");
+      return;
+    }
+    const filled = nextMatchingDate({
+      interval: nextInterval,
+      whenValue: resolvedWhen === "" ? null : Number(resolvedWhen),
+      timeZone,
     });
+    setNextDate(filled ?? "");
+    setDeadline("");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const when = whenValue === "" ? null : Number(whenValue);
     await onSubmit({
       title,
       description,
       interval,
       intervalLabel: customInterval,
-      weekday: weekday === "" ? null : Number(weekday),
-      nextDate: nextDate || null,
-      trackCompletion,
+      weekday: interval === "weekly" ? when : null,
+      whenValue: responsibility ? when : interval === "weekly" ? when : null,
+      nextDate: interval === "once" ? null : nextDate || null,
+      trackCompletion: responsibility ? trackIfDone || requiresCheck : trackCompletion,
+      trackIfDone: responsibility ? trackIfDone : trackCompletion,
+      requiresCheck: responsibility ? requiresCheck : false,
       kind: viewKind(view),
       rotate: responsibility ? rotate : true,
       participantPersonIds,
       slotNames: [],
-      taskTitles: responsibility
-        ? taskTitles
-            .split("\n")
-            .map((name) => name.trim())
-            .filter(Boolean)
-        : [],
-      deadline: responsibility ? fromLocalInput(deadline) : null,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      tasks: responsibility ? tasksFromDrafts(tasks) : [],
+      deadline: responsibility && interval === "once" ? fromLocalInput(deadline) : null,
+      timeZone,
       priority: responsibility ? priority : "Normal",
       tags: responsibility
         ? tags
@@ -191,128 +268,24 @@ function TurnForm({
             .map((tag) => tag.trim())
             .filter(Boolean)
         : [],
-      reminderBeforeMinutes: responsibility && deadline && reminderBeforeMinutes ? Number(reminderBeforeMinutes) : null,
+      reminderBeforeMinutes: responsibility && reminderBeforeMinutes ? Number(reminderBeforeMinutes) : null,
     });
   }
 
+  const intervalOptions = responsibility ? RESPONSIBILITY_INTERVALS : TURN_INTERVALS.filter((value) => value !== "once");
+  const participantOptions = members.map((member) => ({
+    value: member.personId,
+    label: responsibility ? participantPillLabel(member) : memberName(member),
+  }));
+
   return (
     <form className="flex flex-col gap-3" onSubmit={(event) => void handleSubmit(event)}>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="turn-title">Title</Label>
-        <Input id="turn-title" value={title} onChange={(event) => setTitle(event.target.value)} required />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="turn-description">Description</Label>
-        <Textarea
-          id="turn-description"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className={`grid gap-3 ${responsibility ? "sm:grid-cols-[1fr_10rem]" : ""}`}>
         <div className="flex flex-col gap-1">
-          <Label htmlFor="turn-interval">Interval</Label>
-          <select
-            id="turn-interval"
-            className={selectClass}
-            value={interval}
-            onChange={(event) => setInterval(event.target.value as Turn["interval"])}
-          >
-            {TURN_INTERVALS.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
+          <Label htmlFor="turn-title">Title</Label>
+          <Input id="turn-title" value={title} onChange={(event) => setTitle(event.target.value)} required />
         </div>
-        {interval === "other" ? (
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="turn-interval-label">Custom interval</Label>
-            <Input
-              id="turn-interval-label"
-              value={customInterval}
-              onChange={(event) => setCustomInterval(event.target.value)}
-              required
-            />
-          </div>
-        ) : null}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="turn-weekday">Weekday</Label>
-          <select
-            id="turn-weekday"
-            className={selectClass}
-            value={weekday}
-            onChange={(event) => setWeekday(event.target.value)}
-          >
-            <option value="">None</option>
-            {WEEKDAY_LABELS.map((label, index) => (
-              <option key={label} value={index}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="turn-next-date">Next date</Label>
-          <Input id="turn-next-date" type="date" value={nextDate} onChange={(event) => setNextDate(event.target.value)} />
-        </div>
-      </div>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-medium">Participants and order</legend>
-        {members.map((member) => {
-          const selected = participantPersonIds.includes(member.personId);
-          const order = participantPersonIds.indexOf(member.personId);
-          return (
-            <div key={member.personId} className="flex items-center gap-2">
-              <label className="flex flex-1 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={selected}
-                  onChange={() => toggleParticipant(member.personId)}
-                />
-                {memberName(member)}
-              </label>
-              {selected ? (
-                <div className="flex items-center gap-1">
-                  <span className="text-xs text-muted-foreground">{order + 1}</span>
-                  <Button type="button" size="sm" variant="outline" onClick={() => moveParticipant(member.personId, -1)}>
-                    Up
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => moveParticipant(member.personId, 1)}>
-                    Down
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-      </fieldset>
-      {responsibility ? (
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="turn-tasks">Tasks, one per line</Label>
-          <Textarea
-            id="turn-tasks"
-            value={taskTitles}
-            onChange={(event) => setTaskTitles(event.target.value)}
-            placeholder="Wipe the sink&#10;Take out the trash"
-          />
-        </div>
-      ) : null}
-      {responsibility ? (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={rotate} onChange={(event) => setRotate(event.target.checked)} />
-          Rotate who is responsible each interval
-        </label>
-      ) : null}
-      {responsibility && !rotate ? (
-        <p className="text-sm text-muted-foreground">
-          Keep the same people responsible and record whether the tasks were done for this interval.
-        </p>
-      ) : null}
-      {responsibility ? (
-        <>
+        {responsibility ? (
           <div className="flex flex-col gap-1">
             <Label htmlFor="turn-priority">Priority</Label>
             <select
@@ -328,35 +301,149 @@ function TurnForm({
               ))}
             </select>
           </div>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="turn-description">Description</Label>
+        <Textarea
+          id="turn-description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+      </div>
+      {responsibility ? <ResponsibilityTaskFields tasks={tasks} onChange={setTasks} /> : null}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="turn-interval">Interval</Label>
+          <select
+            id="turn-interval"
+            className={selectClass}
+            value={interval}
+            onChange={(event) => applySchedule(event.target.value, "")}
+          >
+            {intervalOptions.map((value) => (
+              <option key={value} value={value}>
+                {INTERVAL_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {interval === "other" ? (
           <div className="flex flex-col gap-1">
-            <Label htmlFor="turn-deadline">Deadline (optional)</Label>
-            <div className="flex gap-2">
-              <Input
-                id="turn-deadline"
-                type="datetime-local"
-                value={deadline}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setDeadline(next);
-                  if (!next) {
-                    setReminderBeforeMinutes("");
-                  }
-                }}
-              />
-              {deadline ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setDeadline("");
-                    setReminderBeforeMinutes("");
-                  }}
-                >
-                  Clear
-                </Button>
-              ) : null}
-            </div>
+            <Label htmlFor="turn-interval-label">Custom interval</Label>
+            <Input
+              id="turn-interval-label"
+              value={customInterval}
+              onChange={(event) => setCustomInterval(event.target.value)}
+              required
+            />
           </div>
+        ) : null}
+        {interval === "once" ? (
+          <div className="flex flex-col gap-1 sm:col-span-2">
+            <Label htmlFor="turn-deadline">Deadline</Label>
+            <Input
+              id="turn-deadline"
+              type="datetime-local"
+              value={deadline}
+              onChange={(event) => {
+                setDeadline(event.target.value);
+                if (!event.target.value) {
+                  setReminderBeforeMinutes("");
+                }
+              }}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="turn-when">When</Label>
+              {interval === "monthly" ? (
+                <Input
+                  id="turn-when"
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={whenValue}
+                  onChange={(event) => applySchedule(interval, event.target.value)}
+                  required={responsibility}
+                />
+              ) : (
+                <select
+                  id="turn-when"
+                  className={selectClass}
+                  value={whenValue}
+                  onChange={(event) => applySchedule(interval, event.target.value)}
+                  required={responsibility}
+                >
+                  <option value="">Choose</option>
+                  {interval === "daily"
+                    ? DAILY_WHEN_LABELS.map((label, index) => (
+                        <option key={label} value={index}>
+                          {label}
+                        </option>
+                      ))
+                    : null}
+                  {interval === "weekly" || interval === "other"
+                    ? WEEKDAY_LABELS.map((label, index) => (
+                        <option key={label} value={index}>
+                          {label}
+                        </option>
+                      ))
+                    : null}
+                  {interval === "yearly"
+                    ? MONTH_LABELS.map((label, index) => (
+                        <option key={label} value={index + 1}>
+                          {label}
+                        </option>
+                      ))
+                    : null}
+                </select>
+              )}
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="turn-next-date">Next date</Label>
+              <Input
+                id="turn-next-date"
+                type="date"
+                value={nextDate}
+                onChange={(event) => setNextDate(event.target.value)}
+              />
+            </div>
+          </>
+        )}
+      </div>
+      {responsibility ? (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="turn-reminder">Reminder</Label>
+          <select
+            id="turn-reminder"
+            className={selectClass}
+            value={reminderOptions.some((option) => String(option.minutes) === reminderBeforeMinutes) ? reminderBeforeMinutes : ""}
+            disabled={reminderOptions.length === 0}
+            onChange={(event) => setReminderBeforeMinutes(event.target.value)}
+          >
+            <option value="">None</option>
+            {reminderOptions.map((option) => (
+              <option key={option.minutes} value={option.minutes}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="turn-participants">Participants</Label>
+        <PillInput
+          id="turn-participants"
+          options={participantOptions}
+          value={participantPersonIds}
+          onChange={setParticipantPersonIds}
+          placeholder="Add person"
+        />
+      </div>
+      {responsibility ? (
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor="turn-tags">Tags</Label>
             <Input
@@ -366,33 +453,42 @@ function TurnForm({
               placeholder="chores, kitchen"
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="turn-reminder">Reminder</Label>
-            <select
-              id="turn-reminder"
-              className={selectClass}
-              value={reminderBeforeMinutes}
-              disabled={!deadline}
-              onChange={(event) => setReminderBeforeMinutes(event.target.value)}
-            >
-              <option value="">None</option>
-              <option value="15">15 minutes before</option>
-              <option value="60">1 hour before</option>
-              <option value="1440">1 day before</option>
-              <option value="10080">1 week before</option>
-            </select>
-            {!deadline ? <p className="text-xs text-muted-foreground">Add a deadline to set a reminder.</p> : null}
-          </div>
-        </>
+          <label className="flex items-center gap-2 self-end text-sm">
+            <input type="checkbox" checked={rotate} onChange={(event) => setRotate(event.target.checked)} />
+            Rotate who is responsible each interval
+          </label>
+        </div>
       ) : null}
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={trackCompletion}
-          onChange={(event) => setTrackCompletion(event.target.checked)}
-        />
-        Track whether the current {responsibility ? "responsibility" : "turn"} was done, the date, and who checked it
-      </label>
+      {responsibility && !rotate ? (
+        <p className="text-sm text-muted-foreground">
+          Keep the same people responsible and record whether the tasks were done for this interval.
+        </p>
+      ) : null}
+      {responsibility ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={trackIfDone} onChange={(event) => setTrackIfDone(event.target.checked)} />
+            Track if Done
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={requiresCheck}
+              onChange={(event) => setRequiresCheck(event.target.checked)}
+            />
+            Requires Check
+          </label>
+        </div>
+      ) : (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={trackCompletion}
+            onChange={(event) => setTrackCompletion(event.target.checked)}
+          />
+          Track whether the current turn was done, the date, and who checked it
+        </label>
+      )}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <Button type="submit" disabled={pending}>
         {submitLabel}
@@ -554,6 +650,16 @@ function TurnGotoForm({
   );
 }
 
+function checklistItemChecked(turn: Turn, itemId: string, personId: string) {
+  return turn.checklistChecks.find(
+    (item) => item.itemId === itemId && item.roundNumber === turn.roundNumber && item.personId === personId && item.done,
+  );
+}
+
+function taskChecklistComplete(turn: Turn, task: Turn["tasks"][number], personId: string) {
+  return task.checklist.every((item) => Boolean(checklistItemChecked(turn, item.id, personId)));
+}
+
 function ResponsibilityTasks({
   turn,
   currentPersonId,
@@ -564,6 +670,7 @@ function ResponsibilityTasks({
   canHelp: boolean;
 }) {
   const check = useCheckTurnTask(turn.familyId, turn.slug);
+  const checklist = useCheckTurnChecklistItem(turn.familyId, turn.slug);
   if (turn.tasks.length === 0) {
     return null;
   }
@@ -576,36 +683,100 @@ function ResponsibilityTasks({
           <p className="text-xs text-muted-foreground">
             {turn.rotate ? "Responsible this interval" : "Responsible"}
           </p>
-          <ul className="mt-3 flex flex-col gap-2">
+          <ul className="mt-3 flex flex-col gap-3">
             {turn.tasks.map((task) => {
               const recorded = recordedTaskCheck(turn, task.id, assignment.personId);
-              const canCheck = currentPersonId === assignment.personId || canHelp;
+              const assignee = currentPersonId === assignment.personId;
+              const checker = currentPersonId !== assignment.personId;
+              const canMarkDone = turn.trackIfDone && (assignee || canHelp);
+              const canVerify = turn.requiresCheck && checker;
+              const canCheckItems =
+                (turn.requiresCheck && !turn.trackIfDone && checker) ||
+                (turn.trackIfDone && (assignee || canHelp)) ||
+                (turn.requiresCheck && turn.trackIfDone && (assignee || checker || canHelp));
+              const checklistReady = taskChecklistComplete(turn, task, assignment.personId);
               return (
-                <li key={`${assignment.personId}-${task.id}`} className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={Boolean(recorded?.done)}
-                    disabled={!canCheck || check.isPending}
-                    aria-label={`Mark ${task.title} done for ${assignment.personName}`}
-                    onChange={(event) => {
-                      void check.mutateAsync({
-                        taskId: task.id,
-                        personId: assignment.personId,
-                        done: event.target.checked,
-                      });
-                    }}
-                  />
-                  <div>
-                    <p className="text-sm">{task.title}</p>
-                    {recorded?.done ? (
-                      <p className="text-xs text-muted-foreground">
-                        Checked
-                        {recorded.checkedByName ? ` by ${recorded.checkedByName}` : ""}
-                        {formatCheckedAt(recorded.checkedAt) ? ` · ${formatCheckedAt(recorded.checkedAt)}` : ""}
-                      </p>
+                <li key={`${assignment.personId}-${task.id}`} className="rounded-md border p-3">
+                  <p className="text-sm font-medium">{task.title}</p>
+                  {task.instructions ? <p className="mt-1 text-sm whitespace-pre-wrap">{task.instructions}</p> : null}
+                  {task.checklist.length > 0 ? (
+                    <ul className="mt-2 flex flex-col gap-1">
+                      {task.checklist.map((item) => {
+                        const itemCheck = checklistItemChecked(turn, item.id, assignment.personId);
+                        return (
+                          <li key={item.id} className="flex items-start gap-2">
+                            <input
+                              type="checkbox"
+                              className="mt-1"
+                              checked={Boolean(itemCheck)}
+                              disabled={!canCheckItems || checklist.isPending}
+                              aria-label={`Check ${item.title} for ${task.title}`}
+                              onChange={(event) => {
+                                void checklist.mutateAsync({
+                                  itemId: item.id,
+                                  personId: assignment.personId,
+                                  done: event.target.checked,
+                                });
+                              }}
+                            />
+                            <span className="text-sm">{item.title}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {turn.trackIfDone ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={recorded?.done ? "outline" : "default"}
+                        disabled={!canMarkDone || check.isPending || (!recorded?.done && !checklistReady)}
+                        onClick={() => {
+                          void check.mutateAsync({
+                            taskId: task.id,
+                            personId: assignment.personId,
+                            done: !recorded?.done,
+                          });
+                        }}
+                      >
+                        {recorded?.done ? "Undo done" : "Done"}
+                      </Button>
+                    ) : null}
+                    {turn.requiresCheck ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={recorded?.verified ? "outline" : "default"}
+                        disabled={!canVerify || check.isPending || (!recorded?.verified && !checklistReady)}
+                        onClick={() => {
+                          void check.mutateAsync({
+                            taskId: task.id,
+                            personId: assignment.personId,
+                            done: !recorded?.verified,
+                            verified: true,
+                          });
+                        }}
+                      >
+                        {recorded?.verified ? "Undo check" : "Check"}
+                      </Button>
                     ) : null}
                   </div>
+                  {recorded?.done ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Done
+                      {formatCheckedAt(recorded.doneAt ?? recorded.checkedAt)
+                        ? ` · ${formatCheckedAt(recorded.doneAt ?? recorded.checkedAt)}`
+                        : ""}
+                    </p>
+                  ) : null}
+                  {recorded?.verified ? (
+                    <p className="text-xs text-muted-foreground">
+                      Checked
+                      {recorded.verifiedByName ? ` by ${recorded.verifiedByName}` : ""}
+                      {formatCheckedAt(recorded.verifiedAt) ? ` · ${formatCheckedAt(recorded.verifiedAt)}` : ""}
+                    </p>
+                  ) : null}
                 </li>
               );
             })}
@@ -613,6 +784,7 @@ function ResponsibilityTasks({
         </div>
       ))}
       {check.error ? <p className="text-sm text-destructive">{check.error.message}</p> : null}
+      {checklist.error ? <p className="text-sm text-destructive">{checklist.error.message}</p> : null}
     </div>
   );
 }
@@ -740,7 +912,9 @@ function TurnDetail({
         {turn.reminderActive ? (
           <div className="rounded-lg border border-border bg-muted px-3 py-2 text-sm">
             <p className="font-medium">Reminder: {turn.title}</p>
-            <p className="text-muted-foreground">Due {formatDeadline(turn.deadline)}</p>
+            <p className="text-muted-foreground">
+              Due {turn.interval === "once" ? formatDeadline(turn.deadline) : turn.nextDate || "soon"}
+            </p>
             <Button
               type="button"
               size="sm"
@@ -777,7 +951,17 @@ function TurnDetail({
             ))}
           </div>
         ) : null}
-        {responsibility ? <p className="text-sm">Deadline: {formatDeadline(turn.deadline)}</p> : null}
+        {responsibility ? (
+          <p className="text-sm">
+            {intervalLabel(turn)}
+            {whenLabel(turn) ? ` · ${whenLabel(turn)}` : ""}
+            {turn.interval === "once"
+              ? ` · Deadline: ${formatDeadline(turn.deadline)}`
+              : turn.nextDate
+                ? ` · Next date: ${turn.nextDate}`
+                : ""}
+          </p>
+        ) : null}
         {responsibility ? <p className="text-sm">Reminder: {reminderLabel(turn.reminderBeforeMinutes)}</p> : null}
 
         {showHeaderNext ? (
@@ -877,19 +1061,49 @@ function TurnDetail({
         {responsibility && turn.tasks.length === 0
           ? turn.currentAssignments.map((assignment) => {
               const recorded = recordedCompletion(turn, assignment);
+              const assignee = currentPersonId === assignment.personId;
               return (
                 <div key={assignment.personId} className="rounded-lg border p-3">
                   <p className="text-sm font-medium">{assignment.personName}</p>
-                  {turn.trackCompletion ? (
-                    <SimpleCompletionForm
-                      assignment={assignment}
-                      recorded={recorded}
-                      members={members}
-                      pending={complete.isPending}
-                      onSave={(input) => {
-                        void complete.mutateAsync(input);
-                      }}
-                    />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {turn.trackIfDone ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={complete.isPending || (!assignee && !canHelp)}
+                        onClick={() => {
+                          void complete.mutateAsync({
+                            personId: assignment.personId,
+                            done: !recorded?.done,
+                          });
+                        }}
+                      >
+                        {recorded?.done ? "Undo done" : "Done"}
+                      </Button>
+                    ) : null}
+                    {turn.requiresCheck ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={complete.isPending || assignee}
+                        onClick={() => {
+                          void complete.mutateAsync({
+                            personId: assignment.personId,
+                            done: true,
+                            verified: true,
+                          });
+                        }}
+                      >
+                        Check
+                      </Button>
+                    ) : null}
+                  </div>
+                  {recorded?.done ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Done
+                      {formatCheckedAt(recorded.checkedAt) ? ` · ${formatCheckedAt(recorded.checkedAt)}` : ""}
+                    </p>
                   ) : null}
                 </div>
               );
@@ -1004,12 +1218,12 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
           }
         }}
       >
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{responsibility ? "Add responsibility" : "Add turn"}</DialogTitle>
             <DialogDescription>
               {responsibility
-                ? "Give someone a responsibility, add the tasks to finish, and let them check each task off."
+                ? "Give someone a responsibility, add tasks with instructions or a checklist, and track when they are done."
                 : "Build a rotation for prayer, Family Home Evening, or any other family turn."}
             </DialogDescription>
           </DialogHeader>
@@ -1056,7 +1270,8 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
                         <ItemDescription>
                           {intervalLabel(turn)}
                           {turn.rotate ? (holder ? ` · ${holder}` : "") : holder ? ` · ${holder}` : ""}
-                          {turn.deadline ? ` · ${formatDeadline(turn.deadline)}` : ""}
+                          {turn.interval === "once" && turn.deadline ? ` · ${formatDeadline(turn.deadline)}` : ""}
+                          {turn.interval !== "once" && turn.nextDate ? ` · ${turn.nextDate}` : ""}
                         </ItemDescription>
                       </ItemContent>
                     </Link>

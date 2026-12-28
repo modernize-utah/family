@@ -15,6 +15,7 @@ import {
   updateTurnForUser,
   upsertTurnCompletion,
   upsertTurnTaskCheck,
+  upsertTurnTaskChecklistCheck,
 } from "@/server/db/turn-records";
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 import { sendAssignmentCommentEmail } from "@/server/email/assignment-comment-email";
@@ -22,11 +23,15 @@ import { sendAssignmentReminderEmail } from "@/server/email/assignment-reminder-
 import { emailConfigured } from "@/server/email/send-email";
 import { canManageFamilyMembers } from "@/server/family/constants";
 import { isIanaTimeZone } from "@/lib/assignment-schedule";
+import { followingOccurrenceDate, nextMatchingDate, responsibilityDueAt } from "@/lib/responsibility-schedule";
 import {
+  isDailyWhen,
+  isMonthDay,
   isResponsibilityPriority,
   isTurnInterval,
   isTurnKind,
   isWeekday,
+  isYearMonth,
   type ResponsibilityPriority,
   type TurnInterval,
   type TurnKind,
@@ -39,6 +44,8 @@ import type {
   TurnInput,
   TurnPatch,
   TurnTaskCheckInput,
+  TurnTaskChecklistCheckInput,
+  TurnTaskInput,
 } from "@/server/turns/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -111,10 +118,16 @@ function normalizeDescription(value: string | undefined): string {
   return description;
 }
 
-function normalizeInterval(value: string | undefined): TurnInterval {
-  const interval = (value ?? "weekly").trim() || "weekly";
+function normalizeInterval(value: string | undefined, kind?: TurnKind): TurnInterval {
+  const interval = (value ?? (kind === "responsibility" ? "weekly" : "weekly")).trim() || "weekly";
   if (!isTurnInterval(interval)) {
-    throw new ValidationError("Interval must be daily, weekly, monthly, yearly, or other");
+    throw new ValidationError("Interval must be one time, daily, weekly, monthly, yearly, or other");
+  }
+  if (kind === "responsibility" && interval === "other") {
+    throw new ValidationError("Responsibilities use one time, daily, weekly, monthly, or yearly");
+  }
+  if (kind === "turn" && interval === "once") {
+    throw new ValidationError("Turns need a repeating interval");
   }
   return interval;
 }
@@ -136,6 +149,53 @@ function normalizeWeekday(value: number | null | undefined): number | null {
   }
   if (!isWeekday(value)) {
     throw new ValidationError("Weekday must be Sunday through Saturday");
+  }
+  return value;
+}
+
+function defaultWhen(interval: TurnInterval, timeZone: string): number | null {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(now);
+  const read = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  if (interval === "daily") {
+    return 0;
+  }
+  if (interval === "weekly") {
+    const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(read("weekday"));
+    return weekday >= 0 ? weekday : 0;
+  }
+  if (interval === "monthly") {
+    return Number(read("day")) || 1;
+  }
+  if (interval === "yearly") {
+    return Number(read("month")) || 1;
+  }
+  return null;
+}
+
+function normalizeWhen(interval: TurnInterval, value: number | null | undefined, timeZone = "UTC"): number | null {
+  if (interval === "once" || interval === "other") {
+    return null;
+  }
+  if (value == null) {
+    return defaultWhen(interval, timeZone);
+  }
+  if (interval === "daily" && !isDailyWhen(value)) {
+    throw new ValidationError("Daily responsibilities happen in the morning, afternoon, or evening");
+  }
+  if (interval === "weekly" && !isWeekday(value)) {
+    throw new ValidationError("Weekly responsibilities need a day of the week");
+  }
+  if (interval === "monthly" && !isMonthDay(value)) {
+    throw new ValidationError("Monthly responsibilities need a day of the month from 1 to 31");
+  }
+  if (interval === "yearly" && !isYearMonth(value)) {
+    throw new ValidationError("Yearly responsibilities need a month of the year");
   }
   return value;
 }
@@ -217,15 +277,70 @@ function normalizeSlots(slotNames: string[] | undefined): string[] {
   return names;
 }
 
-function normalizeTasks(taskTitles: string[] | undefined): string[] {
-  const titles = (taskTitles ?? []).map((title) => title.trim()).filter(Boolean);
-  if (titles.length > 40) {
+function normalizeTasks(tasks: TurnTaskInput[] | undefined, taskTitles?: string[]): TurnTaskInput[] {
+  const source =
+    tasks ??
+    (taskTitles ?? []).map((title) => ({
+      title,
+      instructions: "",
+      checklist: [],
+    }));
+  const normalized = source
+    .map((task) => {
+      const checklist = (task.checklist ?? []).map((item) => item.trim()).filter(Boolean);
+      const instructions = (task.instructions ?? "").trim();
+      return {
+        title: task.title.trim(),
+        instructions: checklist.length > 0 ? "" : instructions,
+        checklist,
+      };
+    })
+    .filter((task) => task.title);
+  if (normalized.length > 40) {
     throw new ValidationError("A responsibility can have at most 40 tasks");
   }
-  if (titles.some((title) => title.length > 160)) {
+  if (normalized.some((task) => task.title.length > 160)) {
     throw new ValidationError("Task titles must be 160 characters or fewer");
   }
-  return titles;
+  if (normalized.some((task) => task.instructions.length > 4000)) {
+    throw new ValidationError("Task instructions must be 4000 characters or fewer");
+  }
+  if (normalized.some((task) => task.checklist.length > 40)) {
+    throw new ValidationError("A task checklist can have at most 40 items");
+  }
+  if (normalized.some((task) => task.checklist.some((item) => item.length > 160))) {
+    throw new ValidationError("Checklist items must be 160 characters or fewer");
+  }
+  return normalized;
+}
+
+function tasksFromTurn(turn: Turn): TurnTaskInput[] {
+  return turn.tasks.map((task) => ({
+    title: task.title,
+    instructions: task.instructions,
+    checklist: task.checklist.map((item) => item.title),
+  }));
+}
+
+function sameTasks(left: TurnTaskInput[], right: TurnTaskInput[]): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function checklistComplete(turn: Turn, taskId: string, personId: string): boolean {
+  const task = turn.tasks.find((item) => item.id === taskId);
+  if (!task || task.checklist.length === 0) {
+    return true;
+  }
+  return task.checklist.every((item) =>
+    turn.checklistChecks.some(
+      (check) =>
+        check.itemId === item.id && check.roundNumber === turn.roundNumber && check.personId === personId && check.done,
+    ),
+  );
+}
+
+function parseDateOnlyValue(value: string | null): Date | null {
+  return parseDateOnly(value);
 }
 
 function normalizeKind(value: string | undefined, slotNames: string[], taskTitles: string[]): TurnKind {
@@ -351,42 +466,71 @@ export function createTurnService() {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyIdOrSlug);
       const member = await requireMemberPerson(userId, family.id);
-      const interval = normalizeInterval(input.interval);
       const memberIds = new Set(member.members.map((item) => item.personId));
-      const taskTitles = normalizeTasks(input.taskTitles ?? input.slotNames);
+      const tasks = normalizeTasks(input.tasks, input.taskTitles ?? input.slotNames);
       const slotNames = input.kind === "responsibility" ? [] : normalizeSlots(input.slotNames);
-      const kind = normalizeKind(input.kind, slotNames, taskTitles);
+      const kind = normalizeKind(
+        input.kind,
+        slotNames,
+        tasks.map((task) => task.title),
+      );
+      const interval = normalizeInterval(input.interval, kind);
       if (kind === "turn") {
         await requireEditor(userId, family.id);
       }
-      if (kind === "turn" && (slotNames.length > 0 || taskTitles.length > 0)) {
+      if (kind === "turn" && (slotNames.length > 0 || tasks.length > 0)) {
         throw new ValidationError("Turns do not use slots");
       }
-      const deadline = kind === "responsibility" ? parseDeadline(input.deadline) : null;
+      const timeZone = normalizeTimeZone(input.timeZone);
+      const whenValue =
+        kind === "responsibility"
+          ? normalizeWhen(interval, input.whenValue ?? input.weekday, timeZone)
+          : normalizeWeekday(input.weekday);
+      const nextDate =
+        kind === "responsibility"
+          ? interval === "once"
+            ? null
+            : parseDateOnly(input.nextDate) ??
+              parseDateOnlyValue(nextMatchingDate({ interval, whenValue, timeZone }))
+          : parseDateOnly(input.nextDate);
+      const deadline = kind === "responsibility" && interval === "once" ? parseDeadline(input.deadline) : null;
       const reminderBeforeMinutes = kind === "responsibility" ? normalizeReminder(input.reminderBeforeMinutes) : null;
-      if (reminderBeforeMinutes != null && !deadline) {
-        throw new ValidationError("A reminder needs a deadline");
+      const dueAt = responsibilityDueAt({
+        interval,
+        whenValue,
+        nextDate: nextDate ? nextDate.toISOString().slice(0, 10) : null,
+        deadline,
+        timeZone,
+      });
+      if (reminderBeforeMinutes != null && !dueAt) {
+        throw new ValidationError("A reminder needs a deadline or a scheduled When");
       }
+      const trackIfDone =
+        kind === "responsibility" ? input.trackIfDone !== false && input.trackCompletion !== false : Boolean(input.trackCompletion);
+      const requiresCheck = kind === "responsibility" ? Boolean(input.requiresCheck) : Boolean(input.trackCompletion);
       const rotate = normalizeRotate(kind, input.rotate);
       return createTurnForUser(userId, family.id, {
         title: normalizeTitle(input.title),
         description: normalizeDescription(input.description),
         interval,
         intervalLabel: normalizeIntervalLabel(interval, input.intervalLabel),
-        weekday: normalizeWeekday(input.weekday),
-        nextDate: parseDateOnly(input.nextDate),
-        trackCompletion: kind === "responsibility" ? input.trackCompletion !== false : Boolean(input.trackCompletion),
+        weekday: interval === "weekly" ? whenValue : normalizeWeekday(input.weekday),
+        whenValue,
+        nextDate,
+        trackCompletion: trackIfDone || requiresCheck,
+        trackIfDone,
+        requiresCheck,
         kind,
         rotate,
         deadline,
-        timeZone: normalizeTimeZone(input.timeZone),
+        timeZone,
         priority: kind === "responsibility" ? normalizePriority(input.priority) : "Normal",
         tags: kind === "responsibility" ? normalizeTags(input.tags) : [],
         reminderBeforeMinutes,
         createdByPersonId: member.person.id,
         participantPersonIds: normalizeParticipants(input.participantPersonIds, memberIds),
         slotNames: kind === "responsibility" ? [] : slotNames,
-        taskTitles: kind === "responsibility" ? taskTitles : [],
+        tasks: kind === "responsibility" ? tasks : [],
       });
     },
 
@@ -402,7 +546,7 @@ export function createTurnService() {
             : "Only a family editor can change turns",
         );
       }
-      const interval = input.interval !== undefined ? normalizeInterval(input.interval) : turn.interval;
+      const interval = input.interval !== undefined ? normalizeInterval(input.interval, turn.kind) : turn.interval;
       const memberIds = new Set(member.members.map((item) => item.personId));
       const nextParticipants =
         input.participantPersonIds !== undefined
@@ -411,11 +555,13 @@ export function createTurnService() {
       const nextSlots = input.slotNames !== undefined && turn.kind === "turn" ? normalizeSlots(input.slotNames) : turn.slots.map((slot) => slot.name);
       const nextTasks =
         turn.kind === "responsibility"
-          ? input.taskTitles !== undefined
-            ? normalizeTasks(input.taskTitles)
-            : input.slotNames !== undefined
-              ? normalizeTasks(input.slotNames)
-              : turn.tasks.map((task) => task.title)
+          ? input.tasks !== undefined
+            ? normalizeTasks(input.tasks)
+            : input.taskTitles !== undefined
+              ? normalizeTasks(undefined, input.taskTitles)
+              : input.slotNames !== undefined
+                ? normalizeTasks(undefined, input.slotNames)
+                : tasksFromTurn(turn)
           : [];
       if (turn.kind === "turn" && nextSlots.length > 0) {
         throw new ValidationError("Turns do not use slots");
@@ -429,19 +575,55 @@ export function createTurnService() {
         nextSlots,
         turn.slots.map((slot) => slot.name),
       );
-      const tasksChanged = !sameIdList(
-        nextTasks,
-        turn.tasks.map((task) => task.title),
-      );
+      const tasksChanged = !sameTasks(nextTasks, tasksFromTurn(turn));
       const resetRound = participantsChanged || slotsChanged || tasksChanged;
-      const deadline = input.deadline !== undefined ? parseDeadline(input.deadline) : parseDeadline(turn.deadline);
+      const timeZone = input.timeZone !== undefined ? normalizeTimeZone(input.timeZone) : turn.timeZone;
+      const whenValue =
+        turn.kind === "responsibility"
+          ? input.whenValue !== undefined || input.weekday !== undefined || input.interval !== undefined
+            ? normalizeWhen(interval, input.whenValue ?? input.weekday ?? turn.whenValue, timeZone)
+            : turn.whenValue
+          : input.weekday !== undefined
+            ? normalizeWeekday(input.weekday)
+            : turn.weekday;
+      const nextDate =
+        turn.kind === "responsibility"
+          ? interval === "once"
+            ? null
+            : input.nextDate !== undefined
+              ? parseDateOnly(input.nextDate)
+              : parseDateOnly(turn.nextDate) ??
+                parseDateOnlyValue(nextMatchingDate({ interval, whenValue, timeZone }))
+          : input.nextDate !== undefined
+            ? parseDateOnly(input.nextDate)
+            : parseDateOnly(turn.nextDate);
+      const deadline =
+        turn.kind === "responsibility" && interval === "once"
+          ? input.deadline !== undefined
+            ? parseDeadline(input.deadline)
+            : parseDeadline(turn.deadline)
+          : null;
       const reminderBeforeMinutes =
         input.reminderBeforeMinutes !== undefined
           ? normalizeReminder(input.reminderBeforeMinutes)
           : turn.reminderBeforeMinutes;
-      if (reminderBeforeMinutes != null && !deadline) {
-        throw new ValidationError("A reminder needs a deadline");
+      const dueAt = responsibilityDueAt({
+        interval,
+        whenValue,
+        nextDate: nextDate ? nextDate.toISOString().slice(0, 10) : turn.nextDate,
+        deadline,
+        timeZone,
+      });
+      if (reminderBeforeMinutes != null && !dueAt) {
+        throw new ValidationError("A reminder needs a deadline or a scheduled When");
       }
+      const trackIfDone =
+        input.trackIfDone !== undefined
+          ? Boolean(input.trackIfDone)
+          : input.trackCompletion !== undefined
+            ? Boolean(input.trackCompletion)
+            : turn.trackIfDone;
+      const requiresCheck = input.requiresCheck !== undefined ? Boolean(input.requiresCheck) : turn.requiresCheck;
       const updated = await updateTurnForUser(
         userId,
         family.id,
@@ -454,12 +636,15 @@ export function createTurnService() {
             input.interval !== undefined || input.intervalLabel !== undefined
               ? normalizeIntervalLabel(interval, input.intervalLabel ?? turn.intervalLabel)
               : turn.intervalLabel,
-          weekday: input.weekday !== undefined ? normalizeWeekday(input.weekday) : turn.weekday,
-          nextDate: input.nextDate !== undefined ? parseDateOnly(input.nextDate) : parseDateOnly(turn.nextDate),
-          trackCompletion: input.trackCompletion !== undefined ? Boolean(input.trackCompletion) : turn.trackCompletion,
+          weekday: interval === "weekly" ? whenValue : turn.kind === "turn" ? whenValue : null,
+          whenValue,
+          nextDate,
+          trackCompletion: trackIfDone || requiresCheck,
+          trackIfDone,
+          requiresCheck,
           rotate: nextRotate,
           deadline: turn.kind === "responsibility" ? deadline : null,
-          timeZone: input.timeZone !== undefined ? normalizeTimeZone(input.timeZone) : turn.timeZone,
+          timeZone,
           priority: input.priority !== undefined ? normalizePriority(input.priority) : turn.priority,
           tags: input.tags !== undefined ? normalizeTags(input.tags) : turn.tags,
           reminderBeforeMinutes: turn.kind === "responsibility" ? reminderBeforeMinutes : null,
@@ -472,7 +657,7 @@ export function createTurnService() {
         {
           participantPersonIds: participantsChanged ? nextParticipants : undefined,
           slotNames: slotsChanged ? nextSlots : undefined,
-          taskTitles: tasksChanged ? nextTasks : undefined,
+          tasks: tasksChanged ? nextTasks : undefined,
         },
       );
       if (!updated) {
@@ -514,9 +699,21 @@ export function createTurnService() {
       const family = await resolveFamily(userId, familyIdOrSlug);
       const { person } = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
+      const nextDate =
+        turn.kind === "responsibility"
+          ? parseDateOnly(
+              followingOccurrenceDate({
+                interval: turn.interval,
+                whenValue: turn.whenValue,
+                nextDate: turn.nextDate,
+                timeZone: turn.timeZone,
+              }),
+            )
+          : parseDateOnly(turn.nextDate);
       if (!turn.rotate) {
         const updated = await updateTurnForUser(userId, family.id, turn.id, {
           roundNumber: turn.roundNumber + 1,
+          nextDate,
           reminderFiredAt: null,
           reminderDismissedAt: null,
           reminderEmailedAt: null,
@@ -538,6 +735,7 @@ export function createTurnService() {
       const updated = await updateTurnForUser(userId, family.id, turn.id, {
         queuePersonIds: advanced.queuePersonIds,
         roundNumber: advanced.roundReset ? turn.roundNumber + 1 : turn.roundNumber,
+        nextDate,
         reminderFiredAt: null,
         reminderDismissedAt: null,
         reminderEmailedAt: null,
@@ -628,9 +826,9 @@ export function createTurnService() {
     ): Promise<Turn> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyIdOrSlug);
-      const { person, members } = await requireMemberPerson(userId, family.id);
+      const { person, members, membership } = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
-      if (!turn.trackCompletion) {
+      if (!turn.trackCompletion && !turn.trackIfDone && !turn.requiresCheck) {
         throw new ValidationError("This turn does not track completion");
       }
       const assignment = turn.currentAssignments.find((item) =>
@@ -646,27 +844,42 @@ export function createTurnService() {
         }
       }
       const slotted = turn.slots.length > 0;
+      const responsibility = turn.kind === "responsibility";
+      if (responsibility && turn.requiresCheck && person.id === assignment.personId && input.verified !== false) {
+        throw new ForbiddenError("Someone else must check this responsibility");
+      }
+      if (
+        responsibility &&
+        turn.trackIfDone &&
+        !turn.requiresCheck &&
+        person.id !== assignment.personId &&
+        !canManageFamilyMembers(membership)
+      ) {
+        throw new ForbiddenError("Only the person responsible can mark this done");
+      }
       if (slotted && person.id === assignment.personId) {
         throw new ForbiddenError("Someone else must check this responsibility");
       }
       const memberIds = new Set(members.map((member) => member.personId));
-      const checkedByPersonId = slotted ? person.id : input.checkedByPersonId?.trim() || null;
+      const checkedByPersonId = responsibility || slotted ? person.id : input.checkedByPersonId?.trim() || null;
       if (checkedByPersonId && !memberIds.has(checkedByPersonId)) {
         throw new ValidationError("The checker must be a member of this family");
       }
       const done = Boolean(input.done);
-      const checkedAt = slotted && done ? new Date() : null;
+      const now = new Date();
+      const checkedAt = (responsibility || slotted) && done ? now : null;
       await upsertTurnCompletion(userId, family.id, {
         turnId: turn.id,
         slotId: slotted ? (input.slotId ?? null) : null,
         roundNumber: turn.roundNumber,
         personId: input.personId,
         done,
-        completedOn: slotted
-          ? checkedAt
-            ? new Date(`${checkedAt.toISOString().slice(0, 10)}T00:00:00.000Z`)
-            : null
-          : parseDateOnly(input.completedOn),
+        completedOn:
+          responsibility || slotted
+            ? checkedAt
+              ? new Date(`${checkedAt.toISOString().slice(0, 10)}T00:00:00.000Z`)
+              : null
+            : parseDateOnly(input.completedOn),
         checkedAt,
         checkedByPersonId: done ? checkedByPersonId : null,
         recordedByPersonId: person.id,
@@ -704,12 +917,85 @@ export function createTurnService() {
         throw new ValidationError("Only the person accomplishing this responsibility can check its tasks");
       }
       const editor = canManageFamilyMembers(membership);
-      if (person.id !== input.personId && !editor) {
-        throw new ForbiddenError("Only the person accomplishing this responsibility can check its tasks");
+      const verifying = Boolean(input.verified);
+      if (verifying) {
+        if (!turn.requiresCheck) {
+          throw new ValidationError("This responsibility does not require a check");
+        }
+        if (person.id === input.personId) {
+          throw new ForbiddenError("Someone else must check this task");
+        }
+      } else {
+        if (!turn.trackIfDone && turn.requiresCheck) {
+          throw new ValidationError("This task is completed when someone else checks it");
+        }
+        if (person.id !== input.personId && !editor) {
+          throw new ForbiddenError("Only the person accomplishing this responsibility can check its tasks");
+        }
+      }
+      if ((input.done || verifying) && !checklistComplete(turn, task.id, input.personId)) {
+        throw new ValidationError("Check off every checklist item before this task can be done");
       }
       await upsertTurnTaskCheck(userId, family.id, {
         turnId: turn.id,
         taskId: task.id,
+        roundNumber: turn.roundNumber,
+        personId: input.personId,
+        done: verifying ? undefined : Boolean(input.done),
+        verified: verifying ? Boolean(input.done) : undefined,
+        checkedByPersonId: person.id,
+      });
+      await addTurnEvent(userId, family.id, {
+        turnId: turn.id,
+        kind: "completion",
+        actorPersonId: person.id,
+        personId: input.personId,
+        roundNumber: turn.roundNumber,
+        detail: verifying
+          ? input.done
+            ? `Checked ${task.title}`
+            : `Unchecked ${task.title}`
+          : input.done
+            ? `Done ${task.title}`
+            : `Not done ${task.title}`,
+      });
+      return loadTurn(userId, family.id, turn.id);
+    },
+
+    async checkChecklistItem(
+      actor: Actor,
+      familyIdOrSlug: string,
+      slugOrId: string,
+      input: TurnTaskChecklistCheckInput,
+    ): Promise<Turn> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const { person, membership } = await requireMemberPerson(userId, family.id);
+      const turn = await loadTurn(userId, family.id, slugOrId);
+      if (turn.kind !== "responsibility") {
+        throw new ValidationError("Tasks belong to responsibilities");
+      }
+      const task = turn.tasks.find((item) => item.checklist.some((checklistItem) => checklistItem.id === input.itemId));
+      const checklistItem = task?.checklist.find((item) => item.id === input.itemId);
+      if (!task || !checklistItem) {
+        throw new ValidationError("Checklist item not found");
+      }
+      const holders = currentHolderIdsFor(turn);
+      if (!holders.includes(input.personId)) {
+        throw new ValidationError("Only the person accomplishing this responsibility can check its tasks");
+      }
+      const editor = canManageFamilyMembers(membership);
+      if (turn.requiresCheck && !turn.trackIfDone) {
+        if (person.id === input.personId) {
+          throw new ForbiddenError("Someone else must check this checklist");
+        }
+      } else if (person.id !== input.personId && !editor && !(turn.requiresCheck && person.id !== input.personId)) {
+        throw new ForbiddenError("Only the person accomplishing this responsibility can check its tasks");
+      }
+      await upsertTurnTaskChecklistCheck(userId, family.id, {
+        turnId: turn.id,
+        taskId: task.id,
+        itemId: checklistItem.id,
         roundNumber: turn.roundNumber,
         personId: input.personId,
         done: Boolean(input.done),
@@ -721,7 +1007,7 @@ export function createTurnService() {
         actorPersonId: person.id,
         personId: input.personId,
         roundNumber: turn.roundNumber,
-        detail: input.done ? `Checked ${task.title}` : `Unchecked ${task.title}`,
+        detail: input.done ? `Checked ${checklistItem.title}` : `Unchecked ${checklistItem.title}`,
       });
       return loadTurn(userId, family.id, turn.id);
     },

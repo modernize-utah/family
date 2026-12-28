@@ -185,6 +185,9 @@ model Person {
   turnEvents TurnEvent[]
   turnTaskChecks TurnTaskCheck[] @relation("TurnTaskCheckPerson")
   turnTaskChecksMade TurnTaskCheck[] @relation("TurnTaskCheckChecker")
+  turnTaskChecksVerified TurnTaskCheck[] @relation("TurnTaskCheckVerifier")
+  turnTaskChecklistChecks TurnTaskChecklistCheck[] @relation("TurnTaskChecklistCheckPerson")
+  turnTaskChecklistChecksMade TurnTaskChecklistCheck[] @relation("TurnTaskChecklistCheckChecker")
   turnComments TurnComment[]
 
   @@map("persons")
@@ -216,6 +219,8 @@ model Family {
   turnEvents      TurnEvent[]
   turnTasks       TurnTask[]
   turnTaskChecks  TurnTaskCheck[]
+  turnTaskChecklistItems TurnTaskChecklistItem[]
+  turnTaskChecklistChecks TurnTaskChecklistCheck[]
   turnComments    TurnComment[]
 
   @@map("families")
@@ -520,8 +525,11 @@ model Turn {
   interval           String            @default("weekly")
   intervalLabel      String            @default("") @map("interval_label")
   weekday            Int?
+  whenValue          Int?              @map("when_value")
   nextDate           DateTime?         @map("next_date") @db.Date
   trackCompletion    Boolean           @default(false) @map("track_completion")
+  trackIfDone        Boolean           @default(false) @map("track_if_done")
+  requiresCheck      Boolean           @default(false) @map("requires_check")
   kind               String            @default("turn")
   rotate             Boolean           @default(true)
   deadline           DateTime?
@@ -545,6 +553,8 @@ model Turn {
   events             TurnEvent[]
   tasks              TurnTask[]
   taskChecks         TurnTaskCheck[]
+  checklistItems     TurnTaskChecklistItem[]
+  checklistChecks    TurnTaskChecklistCheck[]
   comments           TurnComment[]
 
   @@unique([familyId, slug])
@@ -634,19 +644,65 @@ model TurnEvent {
 }
 
 model TurnTask {
-  id        String          @id
-  turnId    String          @map("turn_id")
-  familyId  String          @map("family_id")
-  title     String
-  position  Int
-  createdAt DateTime        @default(now()) @map("created_at")
-  turn      Turn            @relation(fields: [turnId], references: [id], onDelete: Cascade)
-  family    Family          @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  checks    TurnTaskCheck[]
+  id           String                   @id
+  turnId       String                   @map("turn_id")
+  familyId     String                   @map("family_id")
+  title        String
+  instructions String                   @default("")
+  position     Int
+  createdAt    DateTime                 @default(now()) @map("created_at")
+  turn         Turn                     @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family       Family                   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  checks       TurnTaskCheck[]
+  checklistItems TurnTaskChecklistItem[]
 
   @@unique([turnId, position])
   @@index([familyId])
   @@map("turn_tasks")
+}
+
+model TurnTaskChecklistItem {
+  id        String                    @id
+  taskId    String                    @map("task_id")
+  turnId    String                    @map("turn_id")
+  familyId  String                    @map("family_id")
+  title     String
+  position  Int
+  createdAt DateTime                  @default(now()) @map("created_at")
+  task      TurnTask                  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  turn      Turn                      @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family    Family                    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  checks    TurnTaskChecklistCheck[]
+
+  @@unique([taskId, position])
+  @@index([turnId])
+  @@index([familyId])
+  @@map("turn_task_checklist_items")
+}
+
+model TurnTaskChecklistCheck {
+  id                 String                 @id
+  turnId             String                 @map("turn_id")
+  familyId           String                 @map("family_id")
+  taskId             String                 @map("task_id")
+  itemId             String                 @map("item_id")
+  roundNumber        Int                    @map("round_number")
+  personId           String                 @map("person_id")
+  done               Boolean                @default(false)
+  checkedAt          DateTime?              @map("checked_at")
+  checkedByPersonId  String?                @map("checked_by_person_id")
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+  turn               Turn                   @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family             Family                 @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  item               TurnTaskChecklistItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  person             Person                 @relation("TurnTaskChecklistCheckPerson", fields: [personId], references: [id], onDelete: Cascade)
+  checkedBy          Person?                @relation("TurnTaskChecklistCheckChecker", fields: [checkedByPersonId], references: [id], onDelete: SetNull)
+
+  @@unique([itemId, roundNumber, personId])
+  @@index([turnId, roundNumber])
+  @@index([familyId])
+  @@map("turn_task_checklist_checks")
 }
 
 model TurnTaskCheck {
@@ -657,8 +713,12 @@ model TurnTaskCheck {
   roundNumber        Int       @map("round_number")
   personId           String    @map("person_id")
   done               Boolean   @default(false)
+  doneAt             DateTime? @map("done_at")
   checkedAt          DateTime? @map("checked_at")
   checkedByPersonId  String?   @map("checked_by_person_id")
+  verified           Boolean   @default(false)
+  verifiedAt         DateTime? @map("verified_at")
+  verifiedByPersonId String?   @map("verified_by_person_id")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
   turn               Turn      @relation(fields: [turnId], references: [id], onDelete: Cascade)
@@ -666,6 +726,7 @@ model TurnTaskCheck {
   task               TurnTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
   person             Person    @relation("TurnTaskCheckPerson", fields: [personId], references: [id], onDelete: Cascade)
   checkedBy          Person?   @relation("TurnTaskCheckChecker", fields: [checkedByPersonId], references: [id], onDelete: SetNull)
+  verifiedBy         Person?   @relation("TurnTaskCheckVerifier", fields: [verifiedByPersonId], references: [id], onDelete: SetNull)
 
   @@unique([taskId, roundNumber, personId])
   @@index([turnId, roundNumber])

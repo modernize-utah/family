@@ -1,5 +1,6 @@
 import { slugCandidate, slugFromName } from "@/lib/slug";
 import { isReminderActive } from "@/lib/assignment-schedule";
+import { responsibilityDueAt } from "@/lib/responsibility-schedule";
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { asBoolean, asDateOnly, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
@@ -24,6 +25,8 @@ import type {
   TurnSlot,
   TurnTask,
   TurnTaskCheck,
+  TurnTaskChecklistCheck,
+  TurnTaskInput,
 } from "@/server/turns/types";
 
 function asNumberOrNull(value: unknown): number | null {
@@ -83,25 +86,58 @@ function mapSlot(row: Record<string, unknown>): TurnSlot {
   };
 }
 
-function mapTask(row: Record<string, unknown>): TurnTask {
+function mapTask(row: Record<string, unknown>, checklist: TurnTask["checklist"]): TurnTask {
   return {
     id: asString(row.id),
     title: asString(row.title),
+    instructions: asString(row.instructions),
     position: asNumberOrNull(row.position) ?? 0,
+    checklist,
   };
 }
 
-function responsibilityClosed(tasks: TurnTask[], checks: TurnTaskCheck[], roundNumber: number, holderIds: string[]): boolean {
-  if (tasks.length === 0 || holderIds.length === 0) {
+function taskSatisfied(
+  task: TurnTask,
+  checks: TurnTaskCheck[],
+  roundNumber: number,
+  personId: string,
+  trackIfDone: boolean,
+  requiresCheck: boolean,
+): boolean {
+  const recorded = checks.find(
+    (check) => check.taskId === task.id && check.roundNumber === roundNumber && check.personId === personId,
+  );
+  if (trackIfDone && !recorded?.done) {
     return false;
   }
+  if (requiresCheck && !recorded?.verified) {
+    return false;
+  }
+  if (!trackIfDone && !requiresCheck) {
+    return Boolean(recorded?.done);
+  }
+  return true;
+}
+
+function responsibilityClosed(
+  tasks: TurnTask[],
+  checks: TurnTaskCheck[],
+  completions: TurnCompletion[],
+  roundNumber: number,
+  holderIds: string[],
+  trackIfDone: boolean,
+  requiresCheck: boolean,
+): boolean {
+  if (holderIds.length === 0 || (!trackIfDone && !requiresCheck)) {
+    return false;
+  }
+  if (tasks.length === 0) {
+    return holderIds.every((personId) =>
+      completions.some((item) => item.roundNumber === roundNumber && item.personId === personId && item.done),
+    );
+  }
   return holderIds.every((personId) =>
-    tasks.every((task) =>
-      checks.some(
-        (check) =>
-          check.taskId === task.id && check.roundNumber === roundNumber && check.personId === personId && check.done,
-      ),
-    ),
+    tasks.every((task) => taskSatisfied(task, checks, roundNumber, personId, trackIfDone, requiresCheck)),
   );
 }
 
@@ -120,16 +156,22 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     where: { turnId },
     orderBy: { position: "asc" },
   });
+  const checklistItemRows = await db.turnTaskChecklistItem.findMany({
+    where: { turnId },
+    orderBy: { position: "asc" },
+  });
   const checkRows = await db.turnTaskCheck.findMany({
     where: { turnId },
     orderBy: { createdAt: "desc" },
   });
-  const completionRows = detail
-    ? await db.turnCompletion.findMany({
-        where: { turnId },
-        orderBy: { createdAt: "desc" },
-      })
-    : [];
+  const checklistCheckRows = await db.turnTaskChecklistCheck.findMany({
+    where: { turnId },
+    orderBy: { createdAt: "desc" },
+  });
+  const completionRows = await db.turnCompletion.findMany({
+    where: { turnId },
+    orderBy: { createdAt: "desc" },
+  });
   const commentRows = detail
     ? await db.turnComment.findMany({
         where: { turnId },
@@ -152,7 +194,12 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
       asString(item.checkedByPersonId),
       asString(item.recordedByPersonId),
     ]),
-    ...checkRows.flatMap((item) => [asString(item.personId), asString(item.checkedByPersonId)]),
+    ...checkRows.flatMap((item) => [
+      asString(item.personId),
+      asString(item.checkedByPersonId),
+      asString(item.verifiedByPersonId),
+    ]),
+    ...checklistCheckRows.flatMap((item) => [asString(item.personId), asString(item.checkedByPersonId)]),
     ...commentRows.map((item) => asString(item.authorPersonId)),
     ...eventRows.flatMap((item) => [asString(item.actorPersonId), asString(item.personId)]),
   ];
@@ -161,7 +208,18 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     mapParticipant(item, names.get(asString(item.personId)) ?? "Family member"),
   );
   const slots = slotRows.map(mapSlot);
-  const tasks = taskRows.map(mapTask);
+  const tasks = taskRows.map((item) =>
+    mapTask(
+      item,
+      checklistItemRows
+        .filter((checklistItem) => asString(checklistItem.taskId) === asString(item.id))
+        .map((checklistItem) => ({
+          id: asString(checklistItem.id),
+          title: asString(checklistItem.title),
+          position: asNumberOrNull(checklistItem.position) ?? 0,
+        })),
+    ),
+  );
   const queuePersonIds = asStringArray(row.queuePersonIds);
   const rotate = row.rotate !== false;
   const currentAssignments =
@@ -209,6 +267,27 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
       personId: asString(item.personId),
       personName: names.get(asString(item.personId)) ?? "Family member",
       done: asBoolean(item.done),
+      doneAt: asIso(item.doneAt) ?? asIso(item.checkedAt),
+      checkedAt: asIso(item.checkedAt),
+      checkedByPersonId,
+      checkedByName: checkedByPersonId ? (names.get(checkedByPersonId) ?? "Family member") : null,
+      verified: asBoolean(item.verified),
+      verifiedAt: asIso(item.verifiedAt),
+      verifiedByPersonId: asStringOrNull(item.verifiedByPersonId),
+      verifiedByName: asStringOrNull(item.verifiedByPersonId)
+        ? (names.get(asString(item.verifiedByPersonId)) ?? "Family member")
+        : null,
+    };
+  });
+  const checklistChecks: TurnTaskChecklistCheck[] = checklistCheckRows.map((item) => {
+    const checkedByPersonId = asStringOrNull(item.checkedByPersonId);
+    return {
+      id: asString(item.id),
+      taskId: asString(item.taskId),
+      itemId: asString(item.itemId),
+      roundNumber: asNumberOrNull(item.roundNumber) ?? 1,
+      personId: asString(item.personId),
+      done: asBoolean(item.done),
       checkedAt: asIso(item.checkedAt),
       checkedByPersonId,
       checkedByName: checkedByPersonId ? (names.get(checkedByPersonId) ?? "Family member") : null,
@@ -238,13 +317,29 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
       createdAt: asIso(item.createdAt) ?? "",
     };
   });
-  const interval = asString(row.interval);
-  const kind = asString(row.kind);
   const priority = asString(row.priority, "Normal");
   const deadline = asDate(row.deadline);
   const reminderBeforeMinutes = asNumberOrNull(row.reminderBeforeMinutes);
   const roundNumber = asNumberOrNull(row.roundNumber) ?? 1;
   const holderIds = currentAssignments.map((assignment) => assignment.personId);
+  const interval = asString(row.interval);
+  const kind = asString(row.kind);
+  const mappedInterval = isTurnInterval(interval) ? interval : "weekly";
+  const mappedKind = isTurnKind(kind) ? kind : "turn";
+  const whenValue = asNumberOrNull(row.whenValue) ?? asNumberOrNull(row.weekday);
+  const nextDate = asDateOnly(row.nextDate);
+  const trackIfDone = row.trackIfDone == null ? asBoolean(row.trackCompletion) : asBoolean(row.trackIfDone);
+  const requiresCheck = row.requiresCheck == null ? asBoolean(row.trackCompletion) : asBoolean(row.requiresCheck);
+  const dueAt =
+    mappedKind === "responsibility"
+      ? responsibilityDueAt({
+          interval: mappedInterval,
+          whenValue,
+          nextDate,
+          deadline,
+          timeZone: asString(row.timeZone, "UTC"),
+        })
+      : deadline;
   return {
     id: turnId,
     familyId,
@@ -252,12 +347,15 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     slug: asString(row.slug),
     title: asString(row.title),
     description: asString(row.description),
-    interval: isTurnInterval(interval) ? interval : "weekly",
+    interval: mappedInterval,
     intervalLabel: asString(row.intervalLabel),
     weekday: asNumberOrNull(row.weekday),
-    nextDate: asDateOnly(row.nextDate),
-    trackCompletion: asBoolean(row.trackCompletion),
-    kind: isTurnKind(kind) ? kind : "turn",
+    whenValue,
+    nextDate,
+    trackCompletion: trackIfDone || requiresCheck || asBoolean(row.trackCompletion),
+    trackIfDone,
+    requiresCheck,
+    kind: mappedKind,
     rotate,
     deadline: asIso(row.deadline),
     timeZone: asString(row.timeZone, "UTC"),
@@ -268,10 +366,20 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     reminderDismissedAt: asIso(row.reminderDismissedAt),
     reminderEmailedAt: asIso(row.reminderEmailedAt),
     reminderActive: isReminderActive({
-      deadline,
+      deadline: dueAt,
       reminderBeforeMinutes,
       reminderDismissedAt: asIso(row.reminderDismissedAt),
-      status: responsibilityClosed(tasks, taskChecks, roundNumber, holderIds) ? "closed" : "open",
+      status: responsibilityClosed(
+        tasks,
+        taskChecks,
+        completions,
+        roundNumber,
+        holderIds,
+        trackIfDone,
+        requiresCheck,
+      )
+        ? "closed"
+        : "open",
     }),
     createdByPersonId: asString(row.createdByPersonId),
     createdByName: names.get(asString(row.createdByPersonId)) ?? "Family member",
@@ -283,6 +391,7 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     completions,
     tasks,
     taskChecks,
+    checklistChecks,
     comments,
     events,
     createdAt: asIso(row.createdAt) ?? "",
@@ -379,20 +488,37 @@ async function replaceSlots(db: ScopedClient, turnId: string, familyId: string, 
   }
 }
 
-async function replaceTasks(db: ScopedClient, turnId: string, familyId: string, taskTitles: string[]): Promise<void> {
+async function replaceTasks(db: ScopedClient, turnId: string, familyId: string, tasks: TurnTaskInput[]): Promise<void> {
+  await db.turnTaskChecklistCheck.deleteMany({ where: { turnId, familyId } });
+  await db.turnTaskChecklistItem.deleteMany({ where: { turnId, familyId } });
   await db.turnTask.deleteMany({ where: { turnId, familyId } });
   const now = new Date();
-  for (const [position, title] of taskTitles.entries()) {
+  for (const [position, task] of tasks.entries()) {
+    const taskId = createId("ttask");
     await db.turnTask.create({
       data: {
-        id: createId("ttask"),
+        id: taskId,
         turnId,
         familyId,
-        title,
+        title: task.title,
+        instructions: task.instructions ?? "",
         position,
         createdAt: now,
       },
     });
+    for (const [itemPosition, title] of (task.checklist ?? []).entries()) {
+      await db.turnTaskChecklistItem.create({
+        data: {
+          id: createId("titem"),
+          taskId,
+          turnId,
+          familyId,
+          title,
+          position: itemPosition,
+          createdAt: now,
+        },
+      });
+    }
   }
 }
 
@@ -405,8 +531,11 @@ export async function createTurnForUser(
     interval: TurnInterval;
     intervalLabel: string;
     weekday: number | null;
+    whenValue: number | null;
     nextDate: Date | null;
     trackCompletion: boolean;
+    trackIfDone: boolean;
+    requiresCheck: boolean;
     kind: TurnKind;
     rotate: boolean;
     deadline: Date | null;
@@ -417,7 +546,7 @@ export async function createTurnForUser(
     createdByPersonId: string;
     participantPersonIds: string[];
     slotNames: string[];
-    taskTitles: string[];
+    tasks: TurnTaskInput[];
   },
 ): Promise<Turn> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
@@ -434,8 +563,11 @@ export async function createTurnForUser(
         interval: input.interval,
         intervalLabel: input.intervalLabel,
         weekday: input.weekday,
+        whenValue: input.whenValue,
         nextDate: input.nextDate,
         trackCompletion: input.trackCompletion,
+        trackIfDone: input.trackIfDone,
+        requiresCheck: input.requiresCheck,
         kind: input.kind,
         rotate: input.rotate,
         deadline: input.deadline,
@@ -452,7 +584,7 @@ export async function createTurnForUser(
     });
     await replaceParticipants(db, id, familyId, input.participantPersonIds);
     await replaceSlots(db, id, familyId, input.slotNames);
-    await replaceTasks(db, id, familyId, input.taskTitles);
+    await replaceTasks(db, id, familyId, input.tasks);
     const row = await db.turn.findFirst({ where: { id } });
     if (!row) {
       throw new Error("Turn could not be created");
@@ -466,7 +598,7 @@ export async function updateTurnForUser(
   familyId: string,
   turnId: string,
   data: Record<string, unknown>,
-  lists?: { participantPersonIds?: string[]; slotNames?: string[]; taskTitles?: string[] },
+  lists?: { participantPersonIds?: string[]; slotNames?: string[]; tasks?: TurnTaskInput[] },
 ): Promise<Turn | null> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
     await db.turn.updateMany({
@@ -479,8 +611,8 @@ export async function updateTurnForUser(
     if (lists?.slotNames) {
       await replaceSlots(db, turnId, familyId, lists.slotNames);
     }
-    if (lists?.taskTitles) {
-      await replaceTasks(db, turnId, familyId, lists.taskTitles);
+    if (lists?.tasks) {
+      await replaceTasks(db, turnId, familyId, lists.tasks);
     }
     const row = await db.turn.findFirst({ where: { id: turnId, familyId } });
     return row ? hydrate(db, row, true) : null;
@@ -595,7 +727,8 @@ export async function upsertTurnTaskCheck(
     taskId: string;
     roundNumber: number;
     personId: string;
-    done: boolean;
+    done?: boolean;
+    verified?: boolean;
     checkedByPersonId: string | null;
   },
 ): Promise<void> {
@@ -610,13 +743,20 @@ export async function upsertTurnTaskCheck(
       },
     });
     const now = new Date();
+    const nextDone = input.done ?? (existing ? asBoolean(existing.done) : false);
+    const nextVerified = input.verified ?? (existing ? asBoolean(existing.verified) : false);
     if (existing) {
       await db.turnTaskCheck.updateMany({
         where: { id: asString(existing.id), familyId },
         data: {
-          done: input.done,
-          checkedAt: input.done ? now : null,
-          checkedByPersonId: input.done ? input.checkedByPersonId : null,
+          done: nextDone,
+          doneAt: input.done === undefined ? existing.doneAt : nextDone ? now : null,
+          checkedAt: input.done === undefined ? existing.checkedAt : nextDone ? now : null,
+          checkedByPersonId: input.done === undefined ? existing.checkedByPersonId : nextDone ? input.checkedByPersonId : null,
+          verified: nextVerified,
+          verifiedAt: input.verified === undefined ? existing.verifiedAt : nextVerified ? now : null,
+          verifiedByPersonId:
+            input.verified === undefined ? existing.verifiedByPersonId : nextVerified ? input.checkedByPersonId : null,
           updatedAt: now,
         },
       });
@@ -628,6 +768,65 @@ export async function upsertTurnTaskCheck(
         turnId: input.turnId,
         familyId,
         taskId: input.taskId,
+        roundNumber: input.roundNumber,
+        personId: input.personId,
+        done: nextDone,
+        doneAt: nextDone ? now : null,
+        checkedAt: nextDone ? now : null,
+        checkedByPersonId: nextDone ? input.checkedByPersonId : null,
+        verified: nextVerified,
+        verifiedAt: nextVerified ? now : null,
+        verifiedByPersonId: nextVerified ? input.checkedByPersonId : null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+  });
+}
+
+export async function upsertTurnTaskChecklistCheck(
+  userId: string,
+  familyId: string,
+  input: {
+    turnId: string;
+    taskId: string;
+    itemId: string;
+    roundNumber: number;
+    personId: string;
+    done: boolean;
+    checkedByPersonId: string | null;
+  },
+): Promise<void> {
+  await withScope({ type: "family", familyId, userId }, async (db) => {
+    const existing = await db.turnTaskChecklistCheck.findFirst({
+      where: {
+        turnId: input.turnId,
+        familyId,
+        itemId: input.itemId,
+        roundNumber: input.roundNumber,
+        personId: input.personId,
+      },
+    });
+    const now = new Date();
+    if (existing) {
+      await db.turnTaskChecklistCheck.updateMany({
+        where: { id: asString(existing.id), familyId },
+        data: {
+          done: input.done,
+          checkedAt: input.done ? now : null,
+          checkedByPersonId: input.done ? input.checkedByPersonId : null,
+          updatedAt: now,
+        },
+      });
+      return;
+    }
+    await db.turnTaskChecklistCheck.create({
+      data: {
+        id: createId("tichk"),
+        turnId: input.turnId,
+        familyId,
+        taskId: input.taskId,
+        itemId: input.itemId,
         roundNumber: input.roundNumber,
         personId: input.personId,
         done: input.done,

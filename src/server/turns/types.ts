@@ -37,10 +37,18 @@ export type TurnCompletion = {
   updatedAt: string;
 };
 
-export type TurnTask = {
+export type TurnTaskChecklistItem = {
   id: string;
   title: string;
   position: number;
+};
+
+export type TurnTask = {
+  id: string;
+  title: string;
+  instructions: string;
+  position: number;
+  checklist: TurnTaskChecklistItem[];
 };
 
 export type TurnTaskCheck = {
@@ -49,6 +57,23 @@ export type TurnTaskCheck = {
   roundNumber: number;
   personId: string;
   personName: string;
+  done: boolean;
+  doneAt: string | null;
+  checkedAt: string | null;
+  checkedByPersonId: string | null;
+  checkedByName: string | null;
+  verified: boolean;
+  verifiedAt: string | null;
+  verifiedByPersonId: string | null;
+  verifiedByName: string | null;
+};
+
+export type TurnTaskChecklistCheck = {
+  id: string;
+  taskId: string;
+  itemId: string;
+  roundNumber: number;
+  personId: string;
   done: boolean;
   checkedAt: string | null;
   checkedByPersonId: string | null;
@@ -87,8 +112,11 @@ export type Turn = {
   interval: TurnInterval;
   intervalLabel: string;
   weekday: number | null;
+  whenValue: number | null;
   nextDate: string | null;
   trackCompletion: boolean;
+  trackIfDone: boolean;
+  requiresCheck: boolean;
   kind: TurnKind;
   rotate: boolean;
   deadline: string | null;
@@ -110,10 +138,17 @@ export type Turn = {
   completions: TurnCompletion[];
   tasks: TurnTask[];
   taskChecks: TurnTaskCheck[];
+  checklistChecks: TurnTaskChecklistCheck[];
   comments: TurnComment[];
   events: TurnEvent[];
   createdAt: string;
   updatedAt: string;
+};
+
+export type TurnTaskInput = {
+  title: string;
+  instructions?: string;
+  checklist?: string[];
 };
 
 export type TurnInput = {
@@ -122,13 +157,17 @@ export type TurnInput = {
   interval?: string;
   intervalLabel?: string;
   weekday?: number | null;
+  whenValue?: number | null;
   nextDate?: string | null;
   trackCompletion?: boolean;
+  trackIfDone?: boolean;
+  requiresCheck?: boolean;
   kind?: TurnKind;
   rotate?: boolean;
   participantPersonIds: string[];
   slotNames?: string[];
   taskTitles?: string[];
+  tasks?: TurnTaskInput[];
   deadline?: string | null;
   timeZone?: string;
   priority?: string;
@@ -142,12 +181,16 @@ export type TurnPatch = {
   interval?: string;
   intervalLabel?: string;
   weekday?: number | null;
+  whenValue?: number | null;
   nextDate?: string | null;
   trackCompletion?: boolean;
+  trackIfDone?: boolean;
+  requiresCheck?: boolean;
   rotate?: boolean;
   participantPersonIds?: string[];
   slotNames?: string[];
   taskTitles?: string[];
+  tasks?: TurnTaskInput[];
   deadline?: string | null;
   timeZone?: string;
   priority?: string;
@@ -161,10 +204,18 @@ export type TurnCompletionInput = {
   done: boolean;
   completedOn?: string | null;
   checkedByPersonId?: string | null;
+  verified?: boolean;
 };
 
 export type TurnTaskCheckInput = {
   taskId: string;
+  personId: string;
+  done: boolean;
+  verified?: boolean;
+};
+
+export type TurnTaskChecklistCheckInput = {
+  itemId: string;
   personId: string;
   done: boolean;
 };
