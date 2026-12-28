@@ -84,7 +84,7 @@ describe("calendar panel", () => {
 
   it("selects a month day and keeps the month view in the route", () => {
     render(<CalendarPanel view="month" date="2026-12-28" />);
-    fireEvent.click(screen.getByRole("button", { name: "Select January 1, 2027" }));
+    fireEvent.click(screen.getByLabelText("Select January 1, 2027"));
     expect(push).toHaveBeenCalledWith("/calendar/month/2027-01-01");
   });
 

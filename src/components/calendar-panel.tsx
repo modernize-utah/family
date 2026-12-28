@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
+import { HiOutlineCalendarDays, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlinePlus } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -75,7 +76,10 @@ function EventChip({
     <button
       type="button"
       className="mt-1 block w-full truncate rounded bg-muted px-1 text-left text-[11px]"
-      onClick={() => (event.canEdit ? onSelect(event) : undefined)}
+      onClick={(clickEvent) => {
+        clickEvent.stopPropagation();
+        onSelect(event);
+      }}
     >
       {event.allDay ? event.title : `${formatEventTime(event).split(" – ")[0]} ${event.title}`}
     </button>
@@ -84,6 +88,13 @@ function EventChip({
 
 function daySelectLabel(day: Date) {
   return `Select ${day.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}`;
+}
+
+function onDayKeyDown(event: KeyboardEvent<HTMLElement>, day: Date, selectDay: (day: Date) => void) {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    selectDay(day);
+  }
 }
 
 function DaySchedule({
@@ -287,22 +298,34 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
               ))}
             </div>
             <div className="flex flex-wrap gap-1 sm:ml-auto">
-              <Button type="button" variant="outline" onClick={() => go(view, shiftCursor(cursor, view, -1))}>
-                Previous
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Previous"
+                onClick={() => go(view, shiftCursor(cursor, view, -1))}
+              >
+                <HiOutlineChevronLeft aria-hidden />
               </Button>
-              <Button type="button" variant="outline" onClick={() => go(view, new Date())}>
-                Today
+              <Button type="button" variant="outline" size="icon" aria-label="Today" onClick={() => go(view, new Date())}>
+                <HiOutlineCalendarDays aria-hidden />
               </Button>
-              <Button type="button" variant="outline" onClick={() => go(view, shiftCursor(cursor, view, 1))}>
-                Next
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Next"
+                onClick={() => go(view, shiftCursor(cursor, view, 1))}
+              >
+                <HiOutlineChevronRight aria-hidden />
               </Button>
               {integration.data?.connected || integration.data?.familyCalendar ? (
                 <Button type="button" variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
                   Sync now
                 </Button>
               ) : null}
-              <Button type="button" onClick={startCreate}>
-                Create event
+              <Button type="button" size="icon" aria-label="Create event" onClick={startCreate}>
+                <HiOutlinePlus aria-hidden />
               </Button>
             </div>
           </div>
@@ -323,19 +346,25 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
                   return (
                     <div
                       key={localDateKey(day)}
-                      className={`min-h-20 rounded-md border p-1 text-left ${inMonth ? "" : "opacity-40"} ${isSelected ? "border-foreground bg-muted" : isToday ? "border-foreground" : ""}`}
+                      aria-label={daySelectLabel(day)}
+                      aria-current={isSelected ? "date" : undefined}
+                      tabIndex={0}
+                      className={`min-h-20 cursor-pointer rounded-md border p-1 text-left ${inMonth ? "" : "opacity-40"} ${isSelected ? "border-foreground bg-muted" : isToday ? "border-foreground" : ""}`}
+                      onClick={() => selectDay(day)}
+                      onKeyDown={(event) => onDayKeyDown(event, day, selectDay)}
                     >
-                      <button
-                        type="button"
-                        className="text-xs font-medium hover:underline"
-                        aria-label={daySelectLabel(day)}
-                        aria-pressed={isSelected}
-                        onClick={() => selectDay(day)}
-                      >
-                        {day.getDate()}
-                      </button>
+                      <div className="text-xs font-medium">{day.getDate()}</div>
                       {dayEventsForCell.slice(0, 3).map((event) => (
-                        <EventChip key={event.id} event={event} onSelect={startEdit} />
+                        <EventChip
+                          key={event.id}
+                          event={event}
+                          onSelect={(selected) => {
+                            selectDay(day);
+                            if (selected.canEdit) {
+                              startEdit(selected);
+                            }
+                          }}
+                        />
                       ))}
                     </div>
                   );
@@ -354,24 +383,34 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
                   return (
                     <div
                       key={localDateKey(day)}
-                      className={`min-h-48 rounded-md border p-2 ${isSelected ? "border-foreground bg-muted" : isToday ? "border-foreground" : ""}`}
+                      aria-label={daySelectLabel(day)}
+                      aria-current={isSelected ? "date" : undefined}
+                      tabIndex={0}
+                      className={`min-h-48 cursor-pointer rounded-md border p-2 ${isSelected ? "border-foreground bg-muted" : isToday ? "border-foreground" : ""}`}
+                      onClick={() => selectDay(day)}
+                      onKeyDown={(event) => onDayKeyDown(event, day, selectDay)}
                     >
-                      <button
-                        type="button"
-                        className="mb-2 text-left hover:underline"
-                        aria-label={daySelectLabel(day)}
-                        aria-pressed={isSelected}
-                        onClick={() => selectDay(day)}
-                      >
+                      <div className="mb-2 text-left">
                         <div className="text-xs text-muted-foreground">{WEEKDAY_LABELS[day.getDay()]}</div>
                         <div className="text-sm font-medium">
                           {day.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                         </div>
-                      </button>
+                      </div>
                       {dayEventsForCell.length === 0 ? (
                         <p className="text-xs text-muted-foreground">No events</p>
                       ) : (
-                        dayEventsForCell.map((event) => <EventChip key={event.id} event={event} onSelect={startEdit} />)
+                        dayEventsForCell.map((event) => (
+                          <EventChip
+                            key={event.id}
+                            event={event}
+                            onSelect={(selected) => {
+                              selectDay(day);
+                              if (selected.canEdit) {
+                                startEdit(selected);
+                              }
+                            }}
+                          />
+                        ))
                       )}
                     </div>
                   );
