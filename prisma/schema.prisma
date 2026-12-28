@@ -538,6 +538,7 @@ model TurnCompletion {
   personId           String    @map("person_id")
   done               Boolean   @default(false)
   completedOn        DateTime? @map("completed_on") @db.Date
+  checkedAt          DateTime? @map("checked_at")
   checkedByPersonId  String?   @map("checked_by_person_id")
   recordedByPersonId String    @map("recorded_by_person_id")
   createdAt          DateTime  @default(now()) @map("created_at")

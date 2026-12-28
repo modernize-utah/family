@@ -1,6 +1,7 @@
 import type { Actor } from "@/server/auth/actor";
 import { createTurnService } from "@/server/turns/turn-service";
 import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
+
 import {
   addTurnEvent,
   createTurnForUser,
@@ -175,5 +176,32 @@ describe("turn service", () => {
   it("rejects skip for someone who is not the current holder", async () => {
     const service = createTurnService();
     await expect(service.skip(actor, "family_1", "family-prayer", "person_ben")).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("rejects skip on a slotted turn", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      slots: [{ id: "slot_1", name: "Toilet", position: 0 }],
+      currentAssignments: [{ slotId: "slot_1", slotName: "Toilet", personId: "person_ada", personName: "Ada" }],
+    });
+    const service = createTurnService();
+    await expect(service.skip(actor, "family_1", "family-prayer", "person_ada")).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("rejects a person checking their own slotted responsibility", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      trackCompletion: true,
+      slots: [{ id: "slot_1", name: "Toilet", position: 0 }],
+      currentAssignments: [{ slotId: "slot_1", slotName: "Toilet", personId: "person_ada", personName: "Ada" }],
+    });
+    const service = createTurnService();
+    await expect(
+      service.complete(actor, "family_1", "family-prayer", {
+        slotId: "slot_1",
+        personId: "person_ada",
+        done: true,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
   });
 });

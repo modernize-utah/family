@@ -288,6 +288,9 @@ export function createTurnService() {
       const family = await resolveFamily(userId, familyIdOrSlug);
       const { person } = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
+      if (turn.slots.length > 0) {
+        throw new ValidationError("Skip is only available when a turn has no slots");
+      }
       const holders = uniqueHolderIds(turn.queuePersonIds, turn.slots.length);
       if (!holders.includes(personId)) {
         throw new ValidationError("Skip applies to a current holder");
@@ -326,19 +329,30 @@ export function createTurnService() {
       if (!assignment || assignment.personId !== input.personId) {
         throw new ValidationError("Completion must match a current holder");
       }
+      const slotted = turn.slots.length > 0;
+      if (slotted && person.id === assignment.personId) {
+        throw new ForbiddenError("Someone else must check this responsibility");
+      }
       const memberIds = new Set(members.map((member) => member.personId));
-      const checkedByPersonId = input.checkedByPersonId?.trim() || null;
+      const checkedByPersonId = slotted ? person.id : input.checkedByPersonId?.trim() || null;
       if (checkedByPersonId && !memberIds.has(checkedByPersonId)) {
         throw new ValidationError("The checker must be a member of this family");
       }
+      const done = Boolean(input.done);
+      const checkedAt = slotted && done ? new Date() : null;
       await upsertTurnCompletion(userId, family.id, {
         turnId: turn.id,
-        slotId: turn.slots.length === 0 ? null : (input.slotId ?? null),
+        slotId: slotted ? (input.slotId ?? null) : null,
         roundNumber: turn.roundNumber,
         personId: input.personId,
-        done: Boolean(input.done),
-        completedOn: parseDateOnly(input.completedOn),
-        checkedByPersonId,
+        done,
+        completedOn: slotted
+          ? checkedAt
+            ? new Date(`${checkedAt.toISOString().slice(0, 10)}T00:00:00.000Z`)
+            : null
+          : parseDateOnly(input.completedOn),
+        checkedAt,
+        checkedByPersonId: done ? checkedByPersonId : null,
         recordedByPersonId: person.id,
       });
       await addTurnEvent(userId, family.id, {

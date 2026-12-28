@@ -225,16 +225,26 @@ function TurnForm({
   );
 }
 
+function formatCheckedAt(value: string | null): string {
+  if (!value) {
+    return "";
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+}
+
 function TurnDetail({
   familyId,
   turn,
   members,
   canEdit,
+  currentPersonId,
 }: {
   familyId: string;
   turn: Turn;
   members: FamilyMember[];
   canEdit: boolean;
+  currentPersonId: string;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -296,13 +306,21 @@ function TurnDetail({
             const recorded = currentCompletions.find((item) =>
               turn.slots.length === 0 ? item.personId === assignment.personId : item.slotId === assignment.slotId,
             );
+            const slotted = turn.slots.length > 0;
+            const canCheck = slotted && currentPersonId !== assignment.personId;
             return (
               <li key={`${assignment.slotId ?? "turn"}-${assignment.personId}-${index}`} className="rounded-lg border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     {assignment.slotName ? <p className="text-sm font-medium">{assignment.slotName}</p> : null}
                     <p className="text-sm">{assignment.personName}</p>
-                    {recorded ? (
+                    {recorded?.done ? (
+                      <p className="text-xs text-muted-foreground">
+                        Checked
+                        {recorded.checkedByName ? ` by ${recorded.checkedByName}` : ""}
+                        {formatCheckedAt(recorded.checkedAt) ? ` · ${formatCheckedAt(recorded.checkedAt)}` : ""}
+                      </p>
+                    ) : recorded && !slotted ? (
                       <p className="text-xs text-muted-foreground">
                         {recorded.done ? "Done" : "Not done"}
                         {recorded.completedOn ? ` · ${recorded.completedOn}` : ""}
@@ -310,24 +328,43 @@ function TurnDetail({
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     {index === 0 ? (
                       <Button type="button" size="sm" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
                         Next
                       </Button>
                     ) : null}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={skip.isPending}
-                      onClick={() => void skip.mutateAsync(assignment.personId)}
-                    >
-                      Skip
-                    </Button>
+                    {slotted && turn.trackCompletion ? (
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(recorded?.done)}
+                          disabled={!canCheck || complete.isPending}
+                          aria-label={`Mark ${assignment.slotName ?? "responsibility"} checked`}
+                          onChange={(event) => {
+                            void complete.mutateAsync({
+                              slotId: assignment.slotId,
+                              personId: assignment.personId,
+                              done: event.target.checked,
+                            });
+                          }}
+                        />
+                      </label>
+                    ) : null}
+                    {!slotted ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={skip.isPending}
+                        onClick={() => void skip.mutateAsync(assignment.personId)}
+                      >
+                        Skip
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
-                {turn.trackCompletion ? (
+                {turn.trackCompletion && !slotted ? (
                   <form
                     className="mt-3 grid gap-2 sm:grid-cols-3"
                     onSubmit={(event) => {
@@ -487,7 +524,13 @@ export function TurnsPanel({ turnSlug }: { turnSlug?: string }) {
               </CardContent>
             </>
           ) : selectedTurn ? (
-            <TurnDetail familyId={familyId} turn={selectedTurn} members={members.data ?? []} canEdit={canEdit} />
+            <TurnDetail
+              familyId={familyId}
+              turn={selectedTurn}
+              members={members.data ?? []}
+              canEdit={canEdit}
+              currentPersonId={me.data?.person.id ?? ""}
+            />
           ) : (
             <CardContent>
               <p className="text-sm text-muted-foreground">Loading turn…</p>

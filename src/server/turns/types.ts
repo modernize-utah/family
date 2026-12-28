@@ -28,6 +28,7 @@ export type TurnCompletion = {
   personName: string;
   done: boolean;
   completedOn: string | null;
+  checkedAt: string | null;
   checkedByPersonId: string | null;
   checkedByName: string | null;
   recordedByPersonId: string;

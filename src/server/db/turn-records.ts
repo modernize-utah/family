@@ -120,6 +120,7 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
       personName: names.get(asString(item.personId)) ?? "Family member",
       done: asBoolean(item.done),
       completedOn: asDateOnly(item.completedOn),
+      checkedAt: asIso(item.checkedAt),
       checkedByPersonId,
       checkedByName: checkedByPersonId ? (names.get(checkedByPersonId) ?? "Family member") : null,
       recordedByPersonId: asString(item.recordedByPersonId),
@@ -373,6 +374,7 @@ export async function upsertTurnCompletion(
     personId: string;
     done: boolean;
     completedOn: Date | null;
+    checkedAt: Date | null;
     checkedByPersonId: string | null;
     recordedByPersonId: string;
   },
@@ -394,6 +396,7 @@ export async function upsertTurnCompletion(
         data: {
           done: input.done,
           completedOn: input.completedOn,
+          checkedAt: input.checkedAt,
           checkedByPersonId: input.checkedByPersonId,
           recordedByPersonId: input.recordedByPersonId,
           updatedAt: now,
@@ -411,6 +414,7 @@ export async function upsertTurnCompletion(
         personId: input.personId,
         done: input.done,
         completedOn: input.completedOn,
+        checkedAt: input.checkedAt,
         checkedByPersonId: input.checkedByPersonId,
         recordedByPersonId: input.recordedByPersonId,
         createdAt: now,
