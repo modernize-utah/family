@@ -114,24 +114,28 @@ describe("turns panel", () => {
     currentTurn = slottedTurn;
   });
 
-  it("places Next beside the description on a slotted turn", () => {
+  it("keeps Next with the turn header on a slotted turn", () => {
     render(<TurnsPanel turnSlug="chores" />);
-    const description = screen.getByText("Kid's Weekly Bathroom Chores");
+    expect(screen.getByText("Kid's Weekly Bathroom Chores")).toBeInTheDocument();
     const next = screen.getByRole("button", { name: "Next" });
-    expect(description.parentElement).toContainElement(next);
     const toilet = screen.getByText("Toilet").closest("li");
     expect(toilet).not.toBeNull();
     expect(within(toilet as HTMLElement).queryByRole("button", { name: "Next" })).toBeNull();
+    expect(next).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Go To" })).toBeNull();
   });
 
-  it("shows Go To on a simple turn beside Next", () => {
+  it("keeps Next and Skip with the current person on a simple turn", () => {
     currentTurn = simpleTurn;
     render(<TurnsPanel turnSlug="family-prayer" />);
-    const description = screen.getByText("Evening prayer");
-    expect(description.parentElement).toContainElement(screen.getByRole("button", { name: "Next" }));
-    expect(description.parentElement).toContainElement(screen.getByRole("button", { name: "Skip" }));
-    expect(description.parentElement).toContainElement(screen.getByRole("button", { name: "Go To" }));
-    expect(screen.getByLabelText("Go to person")).toBeInTheDocument();
+    const current = screen.getByText("Current").closest("li");
+    expect(current).not.toBeNull();
+    expect(within(current as HTMLElement).getByRole("button", { name: "Next" })).toBeInTheDocument();
+    expect(within(current as HTMLElement).getByRole("button", { name: "Skip" })).toBeInTheDocument();
+    expect(within(current as HTMLElement).queryByRole("button", { name: "Go To" })).toBeNull();
+    expect(screen.getByLabelText("Go to")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Go To" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Choose a person" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Cambry Elizabeth Baddley" })).toBeNull();
   });
 });

@@ -234,6 +234,145 @@ function formatCheckedAt(value: string | null): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
 }
 
+function recordedCompletion(turn: Turn, assignment: Turn["currentAssignments"][number]) {
+  return turn.completions.find((item) => {
+    if (item.roundNumber !== turn.roundNumber) {
+      return false;
+    }
+    return turn.slots.length === 0 ? item.personId === assignment.personId : item.slotId === assignment.slotId;
+  });
+}
+
+function CompletionNote({
+  recorded,
+  slotted,
+}: {
+  recorded: Turn["completions"][number] | undefined;
+  slotted: boolean;
+}) {
+  if (recorded?.done) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Checked
+        {recorded.checkedByName ? ` by ${recorded.checkedByName}` : ""}
+        {formatCheckedAt(recorded.checkedAt) ? ` · ${formatCheckedAt(recorded.checkedAt)}` : ""}
+      </p>
+    );
+  }
+  if (recorded && !slotted) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {recorded.done ? "Done" : "Not done"}
+        {recorded.completedOn ? ` · ${recorded.completedOn}` : ""}
+        {recorded.checkedByName ? ` · checked by ${recorded.checkedByName}` : ""}
+      </p>
+    );
+  }
+  return null;
+}
+
+function SimpleCompletionForm({
+  assignment,
+  recorded,
+  members,
+  pending,
+  onSave,
+}: {
+  assignment: Turn["currentAssignments"][number];
+  recorded: Turn["completions"][number] | undefined;
+  members: FamilyMember[];
+  pending: boolean;
+  onSave: (input: {
+    slotId: string | null;
+    personId: string;
+    done: boolean;
+    completedOn: string | null;
+    checkedByPersonId: string | null;
+  }) => void;
+}) {
+  return (
+    <form
+      className="mt-3 grid gap-2 sm:grid-cols-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        onSave({
+          slotId: assignment.slotId,
+          personId: assignment.personId,
+          done: form.get("done") === "yes",
+          completedOn: String(form.get("completedOn") || "") || null,
+          checkedByPersonId: String(form.get("checkedByPersonId") || "") || null,
+        });
+      }}
+    >
+      <select name="done" className={selectClass} defaultValue={recorded?.done ? "yes" : "no"}>
+        <option value="yes">Done</option>
+        <option value="no">Not done</option>
+      </select>
+      <Input name="completedOn" type="date" defaultValue={recorded?.completedOn ?? ""} />
+      <select name="checkedByPersonId" className={selectClass} defaultValue={recorded?.checkedByPersonId ?? ""}>
+        <option value="">Checked by</option>
+        {members.map((member) => (
+          <option key={member.personId} value={member.personId}>
+            {memberName(member)}
+          </option>
+        ))}
+      </select>
+      <Button type="submit" size="sm" disabled={pending}>
+        Save completion
+      </Button>
+    </form>
+  );
+}
+
+function TurnGotoForm({
+  participants,
+  holderPersonId,
+  pending,
+  onGoto,
+}: {
+  participants: Turn["participants"];
+  holderPersonId: string;
+  pending: boolean;
+  onGoto: (personId: string) => Promise<void>;
+}) {
+  const [personId, setPersonId] = useState("");
+  const choices = participants.filter((participant) => participant.personId !== holderPersonId);
+
+  return (
+    <form
+      className="flex flex-col gap-2 sm:flex-row sm:items-end"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!personId) {
+          return;
+        }
+        void onGoto(personId).then(() => setPersonId(""));
+      }}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <Label htmlFor="turn-goto">Go to</Label>
+        <select
+          id="turn-goto"
+          className={selectClass}
+          value={personId}
+          onChange={(event) => setPersonId(event.target.value)}
+        >
+          <option value="">Choose a person</option>
+          {choices.map((participant) => (
+            <option key={participant.personId} value={participant.personId}>
+              {participant.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Button type="submit" variant="outline" disabled={pending || !personId}>
+        Go To
+      </Button>
+    </form>
+  );
+}
+
 function TurnDetail({
   familyId,
   turn,
@@ -255,16 +394,16 @@ function TurnDetail({
   const skip = useSkipTurn(familyId, turn.slug);
   const goTo = useGotoTurn(familyId, turn.slug);
   const complete = useCompleteTurn(familyId, turn.slug);
-  const currentCompletions = turn.completions.filter((item) => item.roundNumber === turn.roundNumber);
-  const [gotoPersonId, setGotoPersonId] = useState(turn.currentAssignments[0]?.personId ?? "");
-  const selectedGotoPersonId = turn.participants.some((participant) => participant.personId === gotoPersonId)
-    ? gotoPersonId
-    : (turn.currentAssignments[0]?.personId ?? "");
+  const slotted = turn.slots.length > 0;
+  const holder = turn.currentAssignments[0];
+  const actionError =
+    advance.error?.message || skip.error?.message || goTo.error?.message || complete.error?.message;
 
   return (
     <>
       <CardHeader>
         <CardTitle>{turn.title}</CardTitle>
+        {turn.description ? <CardDescription>{turn.description}</CardDescription> : null}
         {canEdit ? (
           <CardAction className="flex gap-1">
             <Button
@@ -292,95 +431,44 @@ function TurnDetail({
           </CardAction>
         ) : null}
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {turn.description ? <p className="text-sm">{turn.description}</p> : <span />}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
-            Next
-          </Button>
-          {turn.slots.length === 0 ? (
-            <>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={skip.isPending || !turn.currentAssignments[0]}
-                onClick={() => {
-                  const holderId = turn.currentAssignments[0]?.personId;
-                  if (holderId) {
-                    void skip.mutateAsync(holderId);
-                  }
-                }}
-              >
-                Skip
-              </Button>
-              <select
-                className={`${selectClass} w-auto min-w-28`}
-                value={selectedGotoPersonId}
-                aria-label="Go to person"
-                onChange={(event) => setGotoPersonId(event.target.value)}
-              >
-                {turn.participants.map((participant) => (
-                  <option key={participant.personId} value={participant.personId}>
-                    {participant.name}
-                  </option>
-                ))}
-              </select>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={goTo.isPending || !selectedGotoPersonId}
-                onClick={() => {
-                  void goTo.mutateAsync(selectedGotoPersonId).then(() => setGotoPersonId(""));
-                }}
-              >
-                Go To
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
-      {editing ? (
-        <TurnForm
-          members={members}
-          initial={turn}
-          pending={update.isPending}
-          error={update.isError ? update.error.message : undefined}
-          submitLabel="Save turn"
-          onSubmit={async (input) => {
-            await update.mutateAsync(input);
-            setEditing(false);
-          }}
-        />
-      ) : null}
-      <ul className="flex flex-col gap-2">
+      <CardContent className="flex flex-col gap-4">
+        {editing ? (
+          <TurnForm
+            members={members}
+            initial={turn}
+            pending={update.isPending}
+            error={update.isError ? update.error.message : undefined}
+            submitLabel="Save turn"
+            onSubmit={async (input) => {
+              await update.mutateAsync(input);
+              setEditing(false);
+            }}
+          />
+        ) : null}
+
+        {slotted ? (
+          <div className="flex justify-end">
+            <Button type="button" size="sm" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
+              Next
+            </Button>
+          </div>
+        ) : null}
+
+        <ul className="flex flex-col gap-2">
           {turn.currentAssignments.map((assignment, index) => {
-            const recorded = currentCompletions.find((item) =>
-              turn.slots.length === 0 ? item.personId === assignment.personId : item.slotId === assignment.slotId,
-            );
-            const slotted = turn.slots.length > 0;
+            const recorded = recordedCompletion(turn, assignment);
             const canCheck = slotted && currentPersonId !== assignment.personId;
             return (
               <li key={`${assignment.slotId ?? "turn"}-${assignment.personId}-${index}`} className="rounded-lg border p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    {assignment.slotName ? <p className="text-sm font-medium">{assignment.slotName}</p> : null}
-                    <p className="text-sm">{assignment.personName}</p>
-                    {recorded?.done ? (
-                      <p className="text-xs text-muted-foreground">
-                        Checked
-                        {recorded.checkedByName ? ` by ${recorded.checkedByName}` : ""}
-                        {formatCheckedAt(recorded.checkedAt) ? ` · ${formatCheckedAt(recorded.checkedAt)}` : ""}
-                      </p>
-                    ) : recorded && !slotted ? (
-                      <p className="text-xs text-muted-foreground">
-                        {recorded.done ? "Done" : "Not done"}
-                        {recorded.completedOn ? ` · ${recorded.completedOn}` : ""}
-                        {recorded.checkedByName ? ` · checked by ${recorded.checkedByName}` : ""}
-                      </p>
-                    ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    {assignment.slotName ? (
+                      <p className="text-sm font-medium">{assignment.slotName}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Current</p>
+                    )}
+                    <p className="text-sm font-medium">{assignment.personName}</p>
+                    <CompletionNote recorded={recorded} slotted={slotted} />
                   </div>
                   {slotted && turn.trackCompletion ? (
                     <label className="flex items-center gap-2 text-sm">
@@ -399,53 +487,60 @@ function TurnDetail({
                       />
                     </label>
                   ) : null}
+                  {!slotted ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={advance.isPending}
+                        onClick={() => void advance.mutateAsync()}
+                      >
+                        Next
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={skip.isPending || !holder}
+                        onClick={() => {
+                          if (holder) {
+                            void skip.mutateAsync(holder.personId);
+                          }
+                        }}
+                      >
+                        Skip
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
                 {turn.trackCompletion && !slotted ? (
-                  <form
-                    className="mt-3 grid gap-2 sm:grid-cols-3"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const form = new FormData(event.currentTarget);
-                      void complete.mutateAsync({
-                        slotId: assignment.slotId,
-                        personId: assignment.personId,
-                        done: form.get("done") === "yes",
-                        completedOn: String(form.get("completedOn") || "") || null,
-                        checkedByPersonId: String(form.get("checkedByPersonId") || "") || null,
-                      });
+                  <SimpleCompletionForm
+                    assignment={assignment}
+                    recorded={recorded}
+                    members={members}
+                    pending={complete.isPending}
+                    onSave={(input) => {
+                      void complete.mutateAsync(input);
                     }}
-                  >
-                    <select name="done" className={selectClass} defaultValue={recorded?.done ? "yes" : "no"}>
-                      <option value="yes">Done</option>
-                      <option value="no">Not done</option>
-                    </select>
-                    <Input name="completedOn" type="date" defaultValue={recorded?.completedOn ?? ""} />
-                    <select
-                      name="checkedByPersonId"
-                      className={selectClass}
-                      defaultValue={recorded?.checkedByPersonId ?? ""}
-                    >
-                      <option value="">Checked by</option>
-                      {members.map((member) => (
-                        <option key={member.personId} value={member.personId}>
-                          {memberName(member)}
-                        </option>
-                      ))}
-                    </select>
-                    <Button type="submit" size="sm" disabled={complete.isPending}>
-                      Save completion
-                    </Button>
-                  </form>
+                  />
                 ) : null}
               </li>
             );
           })}
-      </ul>
-      {advance.isError || skip.isError || goTo.isError || complete.isError ? (
-        <p className="text-sm text-destructive">
-          {advance.error?.message || skip.error?.message || goTo.error?.message || complete.error?.message}
-        </p>
-      ) : null}
+        </ul>
+
+        {!slotted ? (
+          <TurnGotoForm
+            participants={turn.participants}
+            holderPersonId={holder?.personId ?? ""}
+            pending={goTo.isPending}
+            onGoto={async (personId) => {
+              await goTo.mutateAsync(personId);
+            }}
+          />
+        ) : null}
+
+        {actionError ? <p className="text-sm text-destructive">{actionError}</p> : null}
       </CardContent>
     </>
   );
