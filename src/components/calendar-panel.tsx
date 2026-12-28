@@ -2,7 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -185,7 +185,7 @@ export function CalendarPanel() {
   const dayEvents = eventsOnDay(allEvents ?? [], cursor);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">Calendar</h2>
@@ -205,49 +205,38 @@ export function CalendarPanel() {
         </div>
       </div>
 
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardTitle>{viewTitle(cursor, view)}</CardTitle>
-          <CardDescription>
-            {view === "month"
-              ? "Month view of family-visible events."
-              : view === "week"
-                ? "Week view of family-visible events."
-                : "Day view of family-visible events."}
-          </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="calendar-month">Month</Label>
-              <select
-                id="calendar-month"
-                className={selectClass}
-                value={cursor.getMonth()}
-                onChange={(event) => setCursor(setMonthYear(cursor, cursor.getFullYear(), Number(event.target.value)))}
-              >
-                {MONTH_LABELS.map((label, month) => (
-                  <option key={label} value={month}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="calendar-year">Year</Label>
-              <select
-                id="calendar-year"
-                className={selectClass}
-                value={cursor.getFullYear()}
-                onChange={(event) => setCursor(setMonthYear(cursor, Number(event.target.value), cursor.getMonth()))}
-              >
-                {years.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </div>
+        <CardContent className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              id="calendar-month"
+              aria-label="Month"
+              className={selectClass}
+              value={cursor.getMonth()}
+              onChange={(event) => setCursor(setMonthYear(cursor, cursor.getFullYear(), Number(event.target.value)))}
+            >
+              {MONTH_LABELS.map((label, month) => (
+                <option key={label} value={month}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              id="calendar-year"
+              aria-label="Year"
+              className={selectClass}
+              value={cursor.getFullYear()}
+              onChange={(event) => setCursor(setMonthYear(cursor, Number(event.target.value), cursor.getMonth()))}
+            >
+              {years.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
             <div className="flex flex-wrap gap-1" role="group" aria-label="Calendar view">
               {CALENDAR_VIEWS.map((option) => (
                 <Button
@@ -261,17 +250,17 @@ export function CalendarPanel() {
                 </Button>
               ))}
             </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => setCursor(shiftCursor(cursor, view, -1))}>
-              Previous
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setCursor(new Date())}>
-              Today
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setCursor(shiftCursor(cursor, view, 1))}>
-              Next
-            </Button>
+            <div className="flex flex-wrap gap-1 sm:ml-auto">
+              <Button type="button" variant="outline" onClick={() => setCursor(shiftCursor(cursor, view, -1))}>
+                Previous
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setCursor(new Date())}>
+                Today
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setCursor(shiftCursor(cursor, view, 1))}>
+                Next
+              </Button>
+            </div>
           </div>
 
           {view === "month" ? (
@@ -475,11 +464,11 @@ export function CalendarPanel() {
         </DialogContent>
       </Dialog>
 
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardTitle>Agenda</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
+        <CardContent className="flex flex-col gap-2">
           {agenda.length === 0 ? (
             <p className="text-sm text-muted-foreground">No events in this view.</p>
           ) : (

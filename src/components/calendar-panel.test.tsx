@@ -73,11 +73,10 @@ describe("calendar panel", () => {
   it("switches to week and day views", () => {
     render(<CalendarPanel />);
     fireEvent.click(screen.getByRole("button", { name: "Week" }));
-    expect(screen.getByText("Week view of family-visible events.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "Day" }));
-    expect(screen.getByText("Day view of family-visible events.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Day" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByText("Liberty Park").length).toBeGreaterThan(0);
   });
 
