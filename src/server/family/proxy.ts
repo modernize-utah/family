@@ -22,9 +22,33 @@ export type ProxyState = {
   targets: ProxyTarget[];
 };
 
+type RankedProxyTarget = ProxyTarget & { birthDate: string | null };
+
+function compareProxyTargetsByAge(left: RankedProxyTarget, right: RankedProxyTarget) {
+  if (left.birthDate && right.birthDate) {
+    const byBirthDate = left.birthDate.localeCompare(right.birthDate);
+    if (byBirthDate !== 0) {
+      return byBirthDate;
+    }
+  } else if (left.birthDate) {
+    return -1;
+  } else if (right.birthDate) {
+    return 1;
+  }
+  return left.displayName.localeCompare(right.displayName);
+}
+
 export function proxyTargetsFor(
   actorPersonId: string,
-  memberships: Array<ProxyMembership & { displayName: string; slug: string; userId: string | null; username?: string | null }>,
+  memberships: Array<
+    ProxyMembership & {
+      displayName: string;
+      slug: string;
+      userId: string | null;
+      username?: string | null;
+      birthDate?: string | null;
+    }
+  >,
 ): ProxyTarget[] {
   const actorFamilies = new Map<string, string>();
   for (const membership of memberships) {
@@ -36,7 +60,7 @@ export function proxyTargetsFor(
     return [];
   }
 
-  const targets = new Map<string, ProxyTarget>();
+  const targets = new Map<string, RankedProxyTarget>();
   for (const membership of memberships) {
     if (membership.personId === actorPersonId) {
       continue;
@@ -59,10 +83,18 @@ export function proxyTargetsFor(
       username: membership.username ?? null,
       hasAccount: Boolean(membership.userId || membership.username),
       familyNames: [familyName],
+      birthDate: membership.birthDate ?? null,
     });
   }
 
-  return [...targets.values()].sort((left, right) => left.displayName.localeCompare(right.displayName));
+  return [...targets.values()].sort(compareProxyTargetsByAge).map((target) => ({
+    personId: target.personId,
+    displayName: target.displayName,
+    slug: target.slug,
+    username: target.username,
+    hasAccount: target.hasAccount,
+    familyNames: target.familyNames,
+  }));
 }
 
 export function canSwitchToMember(

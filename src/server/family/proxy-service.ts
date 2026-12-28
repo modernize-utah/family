@@ -34,6 +34,7 @@ async function membershipsForUser(userId: string) {
       slug: string;
       userId: string | null;
       username: string | null;
+      birthDate: string | null;
     }> };
   }
   const families = await listFamiliesForUser(userId);
@@ -50,6 +51,7 @@ async function membershipsForUser(userId: string) {
         slug: member.person.slug,
         userId: member.person.userId,
         username: member.person.username,
+        birthDate: member.person.birthDate,
       });
     }
   }

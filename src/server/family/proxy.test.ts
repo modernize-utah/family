@@ -57,6 +57,36 @@ describe("proxy targets", () => {
     ]);
   });
 
+  it("orders switch targets from oldest to youngest", () => {
+    expect(
+      proxyTargetsFor("person_mom", [
+        ...memberships,
+        {
+          familyId: "family_1",
+          familyName: "Lovelace",
+          personId: "person_older",
+          kinship: "child",
+          displayName: "Annabella",
+          slug: "annabella",
+          userId: "user_older",
+          username: "annabella",
+          birthDate: "1815-12-10",
+        },
+        {
+          familyId: "family_1",
+          familyName: "Lovelace",
+          personId: "person_younger",
+          kinship: "child",
+          displayName: "Allegra",
+          slug: "allegra",
+          userId: "user_younger",
+          username: "allegra",
+          birthDate: "1817-01-12",
+        },
+      ]).map((target) => target.personId),
+    ).toEqual(["person_older", "person_younger", "person_child", "person_guest"]);
+  });
+
   it("lets any family member switch to another member of the same family", () => {
     expect(proxyTargetsFor("person_child", memberships).map((target) => target.personId)).toEqual([
       "person_mom",
