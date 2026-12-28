@@ -4,6 +4,7 @@ import {
   addAssignmentStatusEvent,
   createAssignmentForUser,
   currentAssignmentPerson,
+  getAssignmentByIdForUser,
   getAssignmentForUser,
   listAssignmentsForUser,
   listDueReminderAssignments,
@@ -57,7 +58,7 @@ function appUrl(): string {
 }
 
 function assignmentUrl(assignment: Assignment): string {
-  return `${appUrl()}/families/${assignment.familySlug || assignment.familyId}/assignments/${assignment.id}`;
+  return `${appUrl()}/assignments/${assignment.id}`;
 }
 
 function parseDeadline(value: string | null | undefined): Date | null {
@@ -308,6 +309,23 @@ export function createAssignmentService() {
       }
       if (assignment.assignedToPersonId === person.id && assignment.status === "unseen") {
         return changeStatus(userId, family.id, assignment, person.id, "acknowledged");
+      }
+      return assignment;
+    },
+
+    async getById(actor: Actor, assignmentId: string): Promise<Assignment> {
+      const userId = requireUser(actor);
+      const person = await currentAssignmentPerson(userId);
+      if (!person) {
+        throw new ForbiddenError("A family member is required");
+      }
+      await fireDueReminders(actor);
+      const assignment = await getAssignmentByIdForUser(userId, assignmentId);
+      if (!assignment || !isParty(assignment, person.id)) {
+        throw new NotFoundError("Assignment not found");
+      }
+      if (assignment.assignedToPersonId === person.id && assignment.status === "unseen") {
+        return changeStatus(userId, assignment.familyId, assignment, person.id, "acknowledged");
       }
       return assignment;
     },

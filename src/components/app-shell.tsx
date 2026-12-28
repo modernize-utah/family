@@ -6,6 +6,7 @@ import { startTransition, useMemo, useState } from "react";
 import { HiOutlineLogout } from "react-icons/hi";
 import {
   HiOutlineChatBubbleLeftRight,
+  HiOutlineClipboardDocumentList,
   HiOutlineChevronDown,
   HiOutlineBars3,
   HiOutlineChevronLeft,
@@ -77,6 +78,10 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   async function chooseFamily(familyId: string) {
     const result = await setDefault.mutateAsync(familyId);
     setMobileOpen(false);
+    if (pathname === "/assignments" || pathname.startsWith("/assignments/")) {
+      router.push("/assignments");
+      return;
+    }
     router.push(familyPath(result.family));
   }
 
@@ -154,6 +159,20 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
           >
             <HiOutlineChatBubbleLeftRight className="size-5 shrink-0" aria-hidden />
             {compact ? <span className="sr-only">Messages</span> : <span>Messages{unread > 0 ? ` (${unread})` : ""}</span>}
+          </Link>
+          <Link
+            href="/assignments"
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-2 py-2 text-sm",
+              compact ? "justify-center" : "",
+              pathname.startsWith("/assignments")
+                ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <HiOutlineClipboardDocumentList className="size-5 shrink-0" aria-hidden />
+            {compact ? <span className="sr-only">Assignments</span> : <span>Assignments</span>}
           </Link>
         </nav>
       </aside>

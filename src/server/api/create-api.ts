@@ -962,6 +962,20 @@ export function createApi(deps: {
     }
   });
 
+  app.get("/assignments/:assignmentId", async (c) => {
+    if (!deps.assignments) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        assignment: await deps.assignments.getById(c.get("actor"), c.req.param("assignmentId")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
   app.get("/families/:familyId/assignments", async (c) => {
     if (!deps.assignments) {
       return c.json({ error: "not found" }, 404);

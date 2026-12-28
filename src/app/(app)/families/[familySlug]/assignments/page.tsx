@@ -1,13 +1,23 @@
-import { Suspense } from "react";
-import { AssignmentsPanel } from "@/components/assignments-panel";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
-export default async function FamilyAssignmentsPage({ params }: { params: Promise<{ familySlug: string }> }) {
-  const { familySlug } = await params;
-  return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading assignments…</p>}>
-      <AssignmentsPanel familyId={familySlug} />
-    </Suspense>
-  );
+function searchSuffix(searchParams: Record<string, string | string[] | undefined>) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (typeof value === "string") {
+      search.set(key, value);
+    }
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+export default async function FamilyAssignmentsPage({
+  searchParams,
+}: {
+  params: Promise<{ familySlug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  redirect(`/assignments${searchSuffix(await searchParams)}`);
 }

@@ -180,6 +180,9 @@ describe("assignment API", () => {
         async list() {
           return [];
         },
+        async getById() {
+          return { id: "asgn_1", title: "Take out the trash" };
+        },
         async create() {
           const { ValidationError } = await import("@/server/tenancy/errors");
           throw new ValidationError("Title is required and must be 160 characters or fewer");
@@ -194,6 +197,14 @@ describe("assignment API", () => {
     });
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ assignments: [] });
+  });
+
+  it("loads an assignment by id for a signed-in member", async () => {
+    const response = await assignmentApp().request("http://localhost/api/v1/assignments/asgn_1", {
+      headers: { origin: "http://localhost" },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ assignment: { id: "asgn_1", title: "Take out the trash" } });
   });
 
   it("returns 400 when assignment create fails validation", async () => {

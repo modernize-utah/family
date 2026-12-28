@@ -21,7 +21,7 @@ export function AssignmentReminderBanner() {
               Reminder:{" "}
               <Link
                 className="font-medium underline-offset-2 hover:underline"
-                href={`/families/${assignment.familySlug || assignment.familyId}/assignments/${assignment.id}`}
+                href={`/assignments/${assignment.id}`}
               >
                 {assignment.title}
               </Link>

@@ -3,9 +3,11 @@
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { HiOutlinePlus } from "react-icons/hi2";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
@@ -19,9 +21,9 @@ import {
   useSetAssignmentStatus,
   useUpdateAssignment,
 } from "@/hooks/use-assignments";
-import { useFamily, useFamilyMembers } from "@/hooks/use-families";
+import { useFamilies, useFamily, useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
-import { familyPath, personFullName } from "@/lib/slug";
+import { personFullName } from "@/lib/slug";
 import {
   ASSIGNMENT_PRIORITIES,
   ASSIGNMENT_STATUSES,
@@ -440,23 +442,27 @@ function AssignmentDetail({
   );
 }
 
-export function AssignmentsPanel({ familyId, assignmentId }: { familyId: string; assignmentId?: string }) {
+export function AssignmentsPanel({ assignmentId }: { assignmentId?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const box = searchParams.get("box") === "sent" ? "sent" : "mine";
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
   const [sort, setSort] = useState("deadline");
+  const [createOpen, setCreateOpen] = useState(false);
+  const families = useFamilies();
+  const defaultFamily = families.data?.find((family) => family.default) ?? families.data?.[0] ?? null;
+  const familyId = defaultFamily?.id ?? "";
   const family = useFamily(familyId);
-  const members = useFamilyMembers(familyId);
+  const selected = useAssignment(assignmentId);
+  const detailFamilyId = selected.data?.familyId || familyId;
+  const members = useFamilyMembers(detailFamilyId);
+  const createMembers = useFamilyMembers(familyId);
   const me = useMe();
   const assignments = useAssignments(familyId, { box, status, priority, sort });
-  const selected = useAssignment(familyId, assignmentId);
   const create = useCreateAssignment(familyId);
   const currentPersonId = me.data?.person.id ?? "";
-  const familySlug = family.data?.slug || familyId;
-  const base = family.data ? `${familyPath(family.data)}/assignments` : `/families/${familyId}/assignments`;
-  const creating = !assignmentId;
+  const base = "/assignments";
 
   const boxHref = useMemo(
     () => ({
@@ -466,10 +472,20 @@ export function AssignmentsPanel({ familyId, assignmentId }: { familyId: string;
     [base],
   );
 
-  if (family.isLoading || members.isLoading || me.isLoading || assignments.isLoading) {
+  if (
+    families.isLoading ||
+    family.isLoading ||
+    members.isLoading ||
+    createMembers.isLoading ||
+    me.isLoading ||
+    assignments.isLoading
+  ) {
     return <p className="text-sm text-muted-foreground">Loading assignments…</p>;
   }
-  if (family.isError || !family.data) {
+  if (!defaultFamily) {
+    return <p className="text-sm text-muted-foreground">Create a family to use assignments.</p>;
+  }
+  if (families.isError || family.isError || !family.data) {
     return <p className="text-sm text-destructive">Family could not be loaded.</p>;
   }
   if (assignmentId && selected.isError) {
@@ -478,14 +494,49 @@ export function AssignmentsPanel({ familyId, assignmentId }: { familyId: string;
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-2">
-        <Button asChild variant={box === "mine" ? "secondary" : "outline"} size="sm">
-          <Link href={boxHref.mine}>My Assignments</Link>
-        </Button>
-        <Button asChild variant={box === "sent" ? "secondary" : "outline"} size="sm">
-          <Link href={boxHref.sent}>Assignments Sent</Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant={box === "mine" ? "secondary" : "outline"} size="sm">
+            <Link href={boxHref.mine}>My Assignments</Link>
+          </Button>
+          <Button asChild variant={box === "sent" ? "secondary" : "outline"} size="sm">
+            <Link href={boxHref.sent}>Assignments Sent</Link>
+          </Button>
+        </div>
+        <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+          <HiOutlinePlus aria-hidden />
+          Add assignment
         </Button>
       </div>
+      <Dialog
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) {
+            create.reset();
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Add assignment</DialogTitle>
+            <DialogDescription>Create one for yourself or someone else in the family.</DialogDescription>
+          </DialogHeader>
+          <AssignmentForm
+            key={createOpen ? "open" : "closed"}
+            members={createMembers.data ?? []}
+            currentPersonId={currentPersonId}
+            pending={create.isPending}
+            error={create.isError ? create.error.message : undefined}
+            submitLabel="Create assignment"
+            onSubmit={async (input) => {
+              const result = await create.mutateAsync(input);
+              setCreateOpen(false);
+              router.push(`${base}/${result.assignment.id}?box=${box}`);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1">
           <Label htmlFor="filter-status">Status</Label>
@@ -531,14 +582,9 @@ export function AssignmentsPanel({ familyId, assignmentId }: { familyId: string;
           </CardHeader>
           <CardContent>
             <ItemGroup>
-              <Item asChild variant={creating ? "muted" : "outline"} size="sm">
-                <Link href={`${base}?box=${box}`}>
-                  <ItemContent>
-                    <ItemTitle>New assignment</ItemTitle>
-                    <ItemDescription>Create one for yourself or someone else.</ItemDescription>
-                  </ItemContent>
-                </Link>
-              </Item>
+              {(assignments.data?.length ?? 0) === 0 ? (
+                <p className="text-sm text-muted-foreground">No assignments yet.</p>
+              ) : null}
               {assignments.data?.map((assignment) => {
                 const active = assignment.id === assignmentId;
                 return (
@@ -559,29 +605,19 @@ export function AssignmentsPanel({ familyId, assignmentId }: { familyId: string;
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>{creating ? "New assignment" : (selected.data?.title ?? "Assignment")}</CardTitle>
+            <CardTitle>{selected.data?.title ?? "Assignment"}</CardTitle>
             <CardDescription>
-              {creating
-                ? "Any family member can assign work to themselves or someone else."
-                : "Update status, leave comments, and review history."}
+              {assignmentId
+                ? "Update status, leave comments, and review history."
+                : "Select an assignment to view details."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {creating ? (
-              <AssignmentForm
-                members={members.data ?? []}
-                currentPersonId={currentPersonId}
-                pending={create.isPending}
-                error={create.isError ? create.error.message : undefined}
-                submitLabel="Create assignment"
-                onSubmit={async (input) => {
-                  const result = await create.mutateAsync(input);
-                  router.push(`${base}/${result.assignment.id}?box=${box}`);
-                }}
-              />
+            {!assignmentId ? (
+              <p className="text-sm text-muted-foreground">Select an assignment, or add a new one.</p>
             ) : selected.data ? (
               <AssignmentDetail
-                familyId={familySlug}
+                familyId={selected.data.familySlug || selected.data.familyId}
                 assignment={selected.data}
                 currentPersonId={currentPersonId}
                 members={members.data ?? []}

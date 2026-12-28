@@ -32,14 +32,14 @@ export function useAssignments(familyId: string, params: AssignmentListParams) {
   });
 }
 
-export function useAssignment(familyId: string, assignmentId: string | undefined) {
+export function useAssignment(assignmentId: string | undefined) {
   return useQuery({
-    queryKey: ["families", familyId, "assignments", assignmentId],
+    queryKey: ["assignments", assignmentId],
     queryFn: async () => {
-      const body = await api<{ assignment: Assignment }>(`/api/v1/families/${familyId}/assignments/${assignmentId}`);
+      const body = await api<{ assignment: Assignment }>(`/api/v1/assignments/${assignmentId}`);
       return body.assignment;
     },
-    enabled: Boolean(familyId && assignmentId),
+    enabled: Boolean(assignmentId),
   });
 }
 
@@ -56,7 +56,7 @@ export function useAssignmentReminders() {
 
 function invalidateAssignments(queryClient: ReturnType<typeof useQueryClient>, familyId: string) {
   void queryClient.invalidateQueries({ queryKey: ["families", familyId, "assignments"] });
-  void queryClient.invalidateQueries({ queryKey: ["assignments", "reminders"] });
+  void queryClient.invalidateQueries({ queryKey: ["assignments"] });
 }
 
 export function useCreateAssignment(familyId: string) {

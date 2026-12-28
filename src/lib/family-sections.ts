@@ -1,4 +1,4 @@
-export const FAMILY_SECTIONS = ["members", "assignments", "inherited-fields", "settings"] as const;
+export const FAMILY_SECTIONS = ["members", "inherited-fields", "settings"] as const;
 
 export type FamilySection = (typeof FAMILY_SECTIONS)[number];
 
@@ -10,12 +10,11 @@ export function familySectionTabs(familySlug: string): Array<{
   id: FamilySection;
   label: string;
   href: string;
-  icon: "users" | "clipboard-list" | "list-plus" | "settings";
+  icon: "users" | "list-plus" | "settings";
 }> {
   const base = `/families/${familySlug}`;
   return [
     { id: "members", label: "Members", href: `${base}/members`, icon: "users" },
-    { id: "assignments", label: "Assignments", href: `${base}/assignments`, icon: "clipboard-list" },
     { id: "inherited-fields", label: "Inherited Child Fields", href: `${base}/inherited-fields`, icon: "list-plus" },
     { id: "settings", label: "Settings", href: `${base}/settings`, icon: "settings" },
   ];

@@ -6,6 +6,7 @@ import {
   addAssignmentStatusEvent,
   createAssignmentForUser,
   currentAssignmentPerson,
+  getAssignmentByIdForUser,
   getAssignmentForUser,
   listDueReminderAssignments,
   listReminderJobAssignments,
@@ -22,6 +23,7 @@ jest.mock("../db/assignment-records", () => ({
   addAssignmentStatusEvent: jest.fn(),
   createAssignmentForUser: jest.fn(),
   currentAssignmentPerson: jest.fn(),
+  getAssignmentByIdForUser: jest.fn(),
   getAssignmentForUser: jest.fn(),
   listAssignmentsForUser: jest.fn(),
   listDueReminderAssignments: jest.fn(),
@@ -173,6 +175,12 @@ describe("assignment service", () => {
     await expect(service.get(actor, "family_1", "asgn_1")).resolves.toMatchObject({ status: "acknowledged" });
     expect(updateAssignmentForUser).toHaveBeenCalledWith("user_1", "family_1", "asgn_1", { status: "acknowledged" });
     expect(addAssignmentStatusEvent).toHaveBeenCalled();
+  });
+
+  it("loads an assignment by id for a party", async () => {
+    jest.mocked(getAssignmentByIdForUser).mockResolvedValue({ ...assignment, status: "acknowledged" });
+    const service = createAssignmentService();
+    await expect(service.getById(actor, "asgn_1")).resolves.toMatchObject({ id: "asgn_1" });
   });
 
   it("rolls a recurring assignment forward after completion", async () => {

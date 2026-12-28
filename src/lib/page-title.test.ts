@@ -22,5 +22,7 @@ describe("pageTitle", () => {
   it("keeps list and create titles", () => {
     expect(pageTitle("/families")).toBe("Families");
     expect(pageTitle("/families/new")).toBe("Create family");
+    expect(pageTitle("/assignments")).toBe("Assignments");
+    expect(pageTitle("/assignments/asgn_1")).toBe("Assignments");
   });
 });

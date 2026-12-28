@@ -208,6 +208,13 @@ export async function getAssignmentForUser(
   });
 }
 
+export async function getAssignmentByIdForUser(userId: string, assignmentId: string): Promise<Assignment | null> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const row = await db.assignment.findFirst({ where: { id: assignmentId } });
+    return row ? hydrate(db, row, true) : null;
+  });
+}
+
 export async function createAssignmentForUser(
   userId: string,
   familyId: string,
