@@ -93,6 +93,22 @@ describe("calendar panel", () => {
     expect(replace).toHaveBeenCalledWith("/calendar/month/2026-12-28");
   });
 
+  it("shows a year view and selects a day for the side panel", () => {
+    const { rerender } = render(<CalendarPanel view="month" date="2026-12-28" />);
+    fireEvent.click(screen.getByRole("button", { name: "Year" }));
+    expect(push).toHaveBeenCalledWith("/calendar/year/2026-12-28");
+
+    rerender(<CalendarPanel view="year" date="2026-12-28" />);
+    expect(screen.getByRole("button", { name: "Year" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByText("January").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("December").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText("Select December 30, 2026"));
+    expect(push).toHaveBeenCalledWith("/calendar/year/2026-12-30");
+
+    rerender(<CalendarPanel view="year" date="2026-12-28" />);
+    expect(screen.getByRole("complementary", { name: "Day schedule" })).toHaveTextContent("Liberty Park");
+  });
+
   it("switches to week and day views", () => {
     const { rerender } = render(<CalendarPanel view="month" date="2026-12-28" />);
     fireEvent.click(screen.getByRole("button", { name: "Week" }));

@@ -34,6 +34,7 @@ import {
   startOfDay,
   viewTitle,
   weekDays,
+  yearMonths,
   yearOptions,
   type CalendarView,
 } from "@/lib/calendar-view";
@@ -248,6 +249,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
 
   const monthGrid = monthDays(cursor);
   const weekGrid = weekDays(cursor);
+  const monthsInYear = yearMonths(cursor.getFullYear());
   const dayEvents = eventsOnDay(allEvents ?? [], cursor);
 
   return (
@@ -329,6 +331,47 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
               </Button>
             </div>
           </div>
+
+          {view === "year" ? (
+            <div className="grid grid-cols-3 gap-3">
+              {monthsInYear.map((monthStart) => {
+                const monthGridDays = monthDays(monthStart);
+                return (
+                  <div key={monthStart.getMonth()} className="flex flex-col gap-1">
+                    <div className="text-sm font-medium">{MONTH_LABELS[monthStart.getMonth()]}</div>
+                    <div className="grid grid-cols-7 gap-0.5 text-center text-[10px] text-muted-foreground">
+                      {WEEKDAY_LABELS.map((label) => (
+                        <div key={label}>{label.slice(0, 1)}</div>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-7 gap-0.5">
+                      {monthGridDays.map((day) => {
+                        const inMonth = day.getMonth() === monthStart.getMonth();
+                        const isToday = localDateKey(day) === todayKey;
+                        const isSelected = localDateKey(day) === cursorKey;
+                        const hasEvents = eventsOnDay(allEvents ?? [], day).length > 0;
+                        return (
+                          <div
+                            key={`${monthStart.getMonth()}-${localDateKey(day)}`}
+                            aria-label={inMonth ? daySelectLabel(day) : undefined}
+                            aria-current={isSelected ? "date" : undefined}
+                            aria-hidden={!inMonth}
+                            tabIndex={inMonth ? 0 : undefined}
+                            className={`flex min-h-6 cursor-pointer flex-col items-center justify-center rounded-sm text-[11px] ${inMonth ? "" : "pointer-events-none opacity-0"} ${isSelected ? "bg-muted font-medium ring-1 ring-foreground" : isToday ? "ring-1 ring-foreground" : ""}`}
+                            onClick={() => (inMonth ? selectDay(day) : undefined)}
+                            onKeyDown={(event) => (inMonth ? onDayKeyDown(event, day, selectDay) : undefined)}
+                          >
+                            {day.getDate()}
+                            {inMonth && hasEvents ? <span className="size-1 rounded-full bg-foreground" /> : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
 
           {view === "month" ? (
             <>

@@ -10,6 +10,7 @@ import {
   viewTitle,
   visibleRange,
   weekDays,
+  yearMonths,
   yearOptions,
 } from "./calendar-view";
 
@@ -43,6 +44,14 @@ describe("calendar view helpers", () => {
     expect(shiftCursor(cursor, "month", 1).getMonth()).toBe(0);
     expect(shiftCursor(cursor, "week", 1).getDate()).toBe(4);
     expect(shiftCursor(cursor, "day", -1).getDate()).toBe(27);
+    expect(shiftCursor(cursor, "year", 1).getFullYear()).toBe(2027);
+  });
+
+  it("lists the twelve months of a year", () => {
+    const months = yearMonths(2026);
+    expect(months).toHaveLength(12);
+    expect(months[0].getMonth()).toBe(0);
+    expect(months[11].getMonth()).toBe(11);
   });
 
   it("places all-day events on each covered date and skips the exclusive end", () => {
@@ -80,14 +89,18 @@ describe("calendar view helpers", () => {
     expect(date?.getDate()).toBe(30);
     expect(parseDateKey("2026-02-31")).toBeNull();
     expect(isCalendarView("week")).toBe(true);
+    expect(isCalendarView("year")).toBe(true);
     expect(isCalendarView("agenda")).toBe(false);
     expect(calendarPath("day", new Date(2026, 11, 30))).toBe("/calendar/day/2026-12-30");
+    expect(calendarPath("year", new Date(2026, 11, 30))).toBe("/calendar/year/2026-12-30");
   });
 
   it("describes the visible range for each view", () => {
     const cursor = new Date(2026, 11, 28);
     expect(viewTitle(cursor, "month")).toMatch(/Monday, December 28, 2026/);
+    expect(viewTitle(cursor, "year")).toBe("2026");
     expect(visibleRange(cursor, "day").start.getDate()).toBe(28);
     expect(visibleRange(cursor, "week").start.getDate()).toBe(27);
+    expect(visibleRange(cursor, "year").start.getMonth()).toBe(0);
   });
 });

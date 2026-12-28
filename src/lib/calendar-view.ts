@@ -1,6 +1,7 @@
-export type CalendarView = "month" | "week" | "day";
+export type CalendarView = "year" | "month" | "week" | "day";
 
 export const CALENDAR_VIEWS: { id: CalendarView; label: string }[] = [
+  { id: "year", label: "Year" },
   { id: "month", label: "Month" },
   { id: "week", label: "Week" },
   { id: "day", label: "Day" },
@@ -38,7 +39,7 @@ export function localDateKey(day: Date) {
 }
 
 export function isCalendarView(value: string): value is CalendarView {
-  return value === "month" || value === "week" || value === "day";
+  return value === "year" || value === "month" || value === "week" || value === "day";
 }
 
 export function parseDateKey(value: string) {
@@ -84,10 +85,17 @@ export function setMonthYear(cursor: Date, year: number, month: number) {
 }
 
 export function shiftCursor(cursor: Date, view: CalendarView, direction: -1 | 1) {
+  if (view === "year") {
+    return setMonthYear(cursor, cursor.getFullYear() + direction, cursor.getMonth());
+  }
   if (view === "month") {
     return setMonthYear(cursor, cursor.getFullYear(), cursor.getMonth() + direction);
   }
   return addDays(cursor, direction * (view === "week" ? 7 : 1));
+}
+
+export function yearMonths(year: number) {
+  return Array.from({ length: 12 }, (_, month) => new Date(year, month, 1));
 }
 
 export function monthDays(anchor: Date) {
@@ -180,6 +188,9 @@ export function visibleRange(cursor: Date, view: CalendarView) {
     const start = startOfWeek(cursor);
     return { start, end: addDays(start, 7) };
   }
+  if (view === "year") {
+    return { start: new Date(cursor.getFullYear(), 0, 1), end: new Date(cursor.getFullYear() + 1, 0, 1) };
+  }
   const days = monthDays(cursor);
   return { start: days[0], end: addDays(days[days.length - 1], 1) };
 }
@@ -216,6 +227,9 @@ export function viewTitle(cursor: Date, view: CalendarView) {
       year: "numeric",
     });
     return `${startLabel} – ${endLabel}`;
+  }
+  if (view === "year") {
+    return String(cursor.getFullYear());
   }
   return cursor.toLocaleDateString(undefined, {
     weekday: "long",
