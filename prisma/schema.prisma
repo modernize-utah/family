@@ -218,6 +218,7 @@ model Person {
   mealRequestsReceived MealSuggestionRequest[] @relation("MealRequestRecipient")
   recipesCreated Recipe[]
   dashboards Dashboard[]
+  colorPalette ColorPalette?
   pushSubscriptions PushSubscription[]
 
   @@map("persons")
@@ -1553,4 +1554,17 @@ model Dashboard {
   @@unique([personId, familyId])
   @@index([familyId])
   @@map("dashboards")
+}
+
+model ColorPalette {
+  id        String   @id
+  personId  String   @unique @map("person_id")
+  likes     Json     @default("[]")
+  dislikes  Json     @default("[]")
+  notes     String   @default("")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@map("color_palettes")
 }

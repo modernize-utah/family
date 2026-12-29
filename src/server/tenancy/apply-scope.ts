@@ -47,6 +47,7 @@ const USER_MODELS = new Set([
   "CustomField",
   "FavoriteThing",
   "FavoriteThingItem",
+  "ColorPalette",
   "Recipe",
   "RecipeIngredient",
   "RecipeImportEvent",

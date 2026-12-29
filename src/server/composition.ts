@@ -12,6 +12,7 @@ import { createNotesService } from "@/server/notes/notes-service";
 import { createProfileService } from "@/server/profile/profile-service";
 import { createFieldsService } from "@/server/privacy/fields-service";
 import { createDashboardService } from "@/server/dashboard/dashboard-service";
+import { createPaletteService } from "@/server/palette/palette-service";
 import { createWeatherService } from "@/server/dashboard/weather-service";
 import { createFavoritesService } from "@/server/favorites/favorites-service";
 import { createRecipesService } from "@/server/recipes/recipes-service";
@@ -135,6 +136,12 @@ export function getRecipesService() {
 
 export function getDashboardService() {
   return createDashboardService();
+}
+
+export function getPaletteService() {
+  return createPaletteService({
+    suggest: async (actor, palette, previous) => (await import("@/server/palette/ai-model")).aiSuggester(actor, palette, previous),
+  });
 }
 
 export function getWeatherService() {

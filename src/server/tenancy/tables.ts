@@ -67,4 +67,5 @@ export const FAMILY_TABLES = [
   "mcp_oauth_grants",
   "push_subscriptions",
   "dashboards",
+  "color_palettes",
 ] as const;

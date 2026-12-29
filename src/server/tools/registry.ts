@@ -20,6 +20,8 @@ export const CHILD_TOOLS = new Set([
   "me_get",
   "profile_get",
   "profile_interpolate",
+  "my_palette_get",
+  "my_palette_update",
   "people_search",
   "families_list",
   "family_default_get",

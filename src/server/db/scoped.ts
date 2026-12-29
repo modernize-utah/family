@@ -89,6 +89,7 @@ export type ScopedClient = {
   mcpOAuthGrant: Delegate;
   pushSubscription: Delegate;
   dashboard: Delegate;
+  colorPalette: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 

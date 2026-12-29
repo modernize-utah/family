@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MEAL_PREP_KINDS, MEAL_SLOTS } from "@/lib/meal-rules";
+import { MAX_COLOR_NAME, MAX_PALETTE_COLORS, MAX_PALETTE_NOTES } from "@/lib/palette";
 import { ACCESS_ROLES, CONNECTION_RELATIONSHIPS, KINSHIPS } from "@/server/family/constants";
 import { BUILTIN_FIELD_KEYS, VALUE_KINDS, VISIBILITIES } from "@/server/privacy/constants";
 import { group, type ToolDefinition, type ToolInput, type ToolOutput } from "@/server/tools/types";
@@ -47,6 +48,13 @@ const profileShape = {
   altEmail: opt("Alternate email."),
   slug: opt("URL slug."),
 };
+
+const paletteColors = (description: string) =>
+  z
+    .array(z.object({ hex: z.string().regex(/^#[0-9a-fA-F]{6}$/).describe("Color as #rrggbb."), name: z.string().max(MAX_COLOR_NAME).optional().describe("Color name. Omit to use the closest common name.") }))
+    .max(MAX_PALETTE_COLORS)
+    .optional()
+    .describe(description);
 
 const familyShape = { name: str("Family name."), description: opt(), slug: opt("URL slug.") };
 
@@ -140,6 +148,12 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
   profile("my_profile_update", "write", "PATCH /profile", "Update the caller's own profile. Omitted fields stay the same.", profileShape),
   profile("my_profile_complete", "confirm", "POST /profile/complete", "Finish profile onboarding.", profileShape),
   profile("my_avatar_delete", "destroy", "DELETE /profile/avatar", "Remove the caller's profile photo."),
+  profile("my_palette_get", "read", "GET /profile/palette", "Return the caller's color palette: colors that suit them, colors they avoid, and notes."),
+  profile("my_palette_update", "write", "PATCH /profile/palette", "Update the caller's color palette. Omitted fields stay the same, and a provided list replaces that whole list.", {
+    likes: paletteColors("Colors that suit the caller."),
+    dislikes: paletteColors("Colors the caller does not care for."),
+    notes: z.string().max(MAX_PALETTE_NOTES).optional().describe("Free-text description of color likes and dislikes."),
+  }),
 
   families("families_list", "read", "GET /families", "List the caller's families."),
   families("family_default_get", "read", "GET /families/default", "Return the caller's default family."),
@@ -375,6 +389,7 @@ export const EXCLUDED_ROUTES: Record<string, string> = {
   "POST /proxy": "Member switching",
   "DELETE /proxy": "Member switching",
   "POST /profile/avatar": "Image upload",
+  "POST /profile/palette/suggestions": "In-app AI suggestions",
   "POST /recipes/import/photos": "Image upload",
   "GET /recipes/import/uploads/:uploadId": "Browser-only photo upload",
   "POST /recipes/import/uploads/:uploadId": "Browser-only photo upload",

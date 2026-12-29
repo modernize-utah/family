@@ -28,6 +28,7 @@ export default function PrivacyPolicyPage() {
           <li>Family membership, profiles, relationships, messages, turns, responsibilities, calendar events, and task lists you create or sync.</li>
           <li>Recipes you add, including ingredients, instructions, dish photos, and the original link or photos used to import them.</li>
           <li>Your dashboard layout and widget settings, including any city you choose for a Weather widget.</li>
+          <li>Your color palette, including the colors you choose and any notes about your color preferences.</li>
           <li>Custom profile fields, including secret fields that stay encrypted until an authorized person unlocks them.</li>
           <li>Session cookies, API keys, and security records needed to keep the workspace signed in and scoped to the right family.</li>
           <li>If you connect Google Calendar, Google account email, calendar list, selected calendar events, and encrypted OAuth tokens.</li>
@@ -80,6 +81,10 @@ export default function PrivacyPolicyPage() {
           work, and meals that you are allowed to see. Some providers also receive a one-way identifier used to detect
           abuse. Secret field values are never sent to an AI provider. They are shown only in your browser after you
           unlock them. Family does not use your chats to train AI models.
+        </p>
+        <p>
+          When you ask for complementary color suggestions in My Palette and AI is available, Family sends your chosen
+          colors and color notes to one of these providers. The same daily limits and child safeguards apply.
         </p>
         <p>
           Family stores your assistant chats and the files you attach so you can return to them, and you can delete them from the assistant

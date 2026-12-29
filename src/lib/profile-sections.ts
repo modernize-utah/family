@@ -1,4 +1,4 @@
-export const PROFILE_SECTIONS = ["details", "biography", "visibility", "custom-fields", "favorites"] as const;
+export const PROFILE_SECTIONS = ["details", "biography", "visibility", "custom-fields", "favorites", "palette"] as const;
 
 export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
 
@@ -10,11 +10,12 @@ export const PROFILE_SECTION_TABS: Array<{
   id: ProfileSection;
   label: string;
   href: string;
-  icon: "user-round" | "book-open" | "eye" | "list-plus" | "heart";
+  icon: "user-round" | "book-open" | "eye" | "list-plus" | "heart" | "palette";
 }> = [
   { id: "details", label: "Details", href: "/profile/details", icon: "user-round" },
   { id: "biography", label: "Biography", href: "/profile/biography", icon: "book-open" },
   { id: "visibility", label: "Field Visibility", href: "/profile/visibility", icon: "eye" },
   { id: "custom-fields", label: "Custom Fields", href: "/profile/custom-fields", icon: "list-plus" },
   { id: "favorites", label: "Favorite Things", href: "/profile/favorites", icon: "heart" },
+  { id: "palette", label: "My Palette", href: "/profile/palette", icon: "palette" },
 ];

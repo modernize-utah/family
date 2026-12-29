@@ -43,7 +43,7 @@ const store: TurnStore = {
 
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-async function notifyGuardians(access: AgentAccess) {
+export async function notifyGuardians(access: AgentAccess) {
   const name = householdName(access.person, "Your child");
   const link = `${appOrigin().replace(/\/$/, "")}/settings/family`;
   const text = `The Family AI assistant stopped several messages from ${name} today because they may not be suitable. Message contents are not shared. You may want to check in, and you can turn AI chat off in family settings.`;

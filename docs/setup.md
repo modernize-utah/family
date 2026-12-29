@@ -51,6 +51,10 @@ Discovered models are not offered in chat automatically. To offer one, choose Ad
 
 Also set a spending limit in each provider's console, because the in-app cap is an estimate.
 
+### Color suggestions
+
+Apply the `20261230040000_color_palettes` migration. Each person's palette in Profile → My Palette is private to them. Suggesting complementary colors uses the lowest-cost enabled model available to that person, retries once with a low-cost model from another provider, and counts toward the same daily budget. Children's notes and suggestions are screened. When no model is available, AI access is off, the budget is spent, or the call fails, suggestions come from color-wheel rules on the server.
+
 ### Attachments
 
 Apply the `20261230020000_agent_attachments` migration. People can attach up to five images or documents to a message, each up to 4 MB and 10 MB in total. PDFs can have up to 50 pages. Files are stored privately in the database with the chat and are deleted with it. Each person can keep 200 MB of attachments. Uploads that are never sent expire after a day.
