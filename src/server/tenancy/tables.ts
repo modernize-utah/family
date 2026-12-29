@@ -30,6 +30,7 @@ export const FAMILY_TABLES = [
   "turn_task_checklist_items",
   "turn_task_checklist_checks",
   "turn_comments",
+  "turn_ready_dismissals",
   "google_calendar_connections",
   "google_calendar_sources",
   "family_calendar_settings",

@@ -26,6 +26,8 @@ jest.mock("../hooks/use-me", () => ({
 jest.mock("../hooks/use-turns", () => ({
   useResponsibilityReminders: () => ({ data: [] }),
   useDismissResponsibilityReminder: () => ({ mutateAsync: jest.fn() }),
+  useReadyAlerts: () => ({ data: [] }),
+  useDismissReadyAlert: () => ({ mutateAsync: jest.fn() }),
 }));
 
 jest.mock("../hooks/use-proxy", () => ({

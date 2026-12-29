@@ -179,6 +179,11 @@ const turnTaskChecklistCheckInput = z.object({
   done: z.boolean(),
 });
 
+const turnReadyAlertDismissInput = z.object({
+  taskId: z.string().nullable().optional(),
+  personId: z.string(),
+});
+
 const turnTaskReviewInput = z.object({
   taskId: z.string(),
   personId: z.string(),
@@ -1146,6 +1151,18 @@ export function createApi(deps: {
     }
   });
 
+  app.get("/responsibilities/ready-alerts", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ alerts: await deps.turns.listReadyAlerts(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
 
   app.get("/families/:familyId/turns", async (c) => {
     if (!deps.turns) {
@@ -1391,6 +1408,29 @@ export function createApi(deps: {
         parsed.data,
       );
       return c.json({ comment }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/turns/:turnSlug/ready-alerts/dismiss", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = turnReadyAlertDismissInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        alerts: await deps.turns.dismissReadyAlert(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("turnSlug"),
+          parsed.data,
+        ),
+      });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

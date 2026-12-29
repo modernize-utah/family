@@ -104,6 +104,20 @@ export type TurnEvent = {
   createdAt: string;
 };
 
+export type ReadyAlert = {
+  id: string;
+  familyId: string;
+  familySlug: string;
+  turnId: string;
+  turnSlug: string;
+  title: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  personId: string;
+  personName: string;
+  roundNumber: number;
+};
+
 export type Turn = {
   id: string;
   familyId: string;

@@ -51,6 +51,7 @@ export type ScopedClient = {
   turnTaskChecklistItem: Delegate;
   turnTaskChecklistCheck: Delegate;
   turnComment: Delegate;
+  turnReadyDismissal: Delegate;
   googleCalendarConnection: Delegate;
   googleCalendarSource: Delegate;
   familyCalendarSetting: Delegate;

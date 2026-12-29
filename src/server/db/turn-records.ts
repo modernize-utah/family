@@ -2,6 +2,7 @@ import { slugCandidate, slugFromName } from "@/lib/slug";
 import { isReminderActive } from "@/lib/assignment-schedule";
 import { responsibilityDueAt } from "@/lib/responsibility-schedule";
 import { findPersonRowInScope } from "@/server/db/current-person";
+import { PARENT_KINSHIPS } from "@/server/family/constants";
 import { asBoolean, asDateOnly, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import { createId, withScope, type ScopedClient } from "@/server/db/scoped";
@@ -17,6 +18,7 @@ import {
 } from "@/server/turns/constants";
 import { completeQueue, currentHolderIds, currentTaskHolderIds } from "@/server/turns/rotation";
 import type {
+  ReadyAlert,
   Turn,
   TurnComment,
   TurnCompletion,
@@ -901,6 +903,177 @@ export async function addTurnCommentForUser(
       notifyEmail,
       createdAt: createdAt.toISOString(),
     };
+  });
+}
+
+export function readyAlertId(
+  turnId: string,
+  taskId: string | null,
+  personId: string,
+  roundNumber: number,
+): string {
+  return `${turnId}:${taskId ?? ""}:${personId}:${roundNumber}`;
+}
+
+export async function listReadyAlertsForUser(userId: string): Promise<ReadyAlert[]> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const person = await findPersonRowInScope(db, userId);
+    if (!person) {
+      return [];
+    }
+    const viewerId = asString(person.id);
+    const memberships = await db.familyMembership.findMany({ where: { personId: viewerId } });
+    const parentFamilyIds = new Set(
+      memberships
+        .filter((membership) => PARENT_KINSHIPS.has(asString(membership.kinship)))
+        .map((membership) => asString(membership.familyId)),
+    );
+    if (parentFamilyIds.size === 0) {
+      return [];
+    }
+    const dismissals = await db.turnReadyDismissal.findMany({
+      where: { dismissedByPersonId: viewerId },
+    });
+    const dismissed = new Set(
+      dismissals.map((row) =>
+        readyAlertId(
+          asString(row.turnId),
+          asString(row.taskKey) || null,
+          asString(row.personId),
+          asNumberOrNull(row.roundNumber) ?? 0,
+        ),
+      ),
+    );
+    const rows = await db.turn.findMany({
+      where: {
+        kind: "responsibility",
+        requiresCheck: true,
+      },
+    });
+    const alerts: ReadyAlert[] = [];
+    for (const row of rows) {
+      if (!parentFamilyIds.has(asString(row.familyId))) {
+        continue;
+      }
+      const turn = await hydrate(db, row, false);
+      if (turn.tasks.length > 0) {
+        for (const check of turn.taskChecks) {
+          if (check.roundNumber !== turn.roundNumber || !check.done || check.verified) {
+            continue;
+          }
+          if (check.personId === viewerId) {
+            continue;
+          }
+          const id = readyAlertId(turn.id, check.taskId, check.personId, turn.roundNumber);
+          if (dismissed.has(id)) {
+            continue;
+          }
+          const task = turn.tasks.find((item) => item.id === check.taskId);
+          alerts.push({
+            id,
+            familyId: turn.familyId,
+            familySlug: turn.familySlug,
+            turnId: turn.id,
+            turnSlug: turn.slug,
+            title: turn.title,
+            taskId: check.taskId,
+            taskTitle: task?.title ?? check.taskId,
+            personId: check.personId,
+            personName: check.personName,
+            roundNumber: turn.roundNumber,
+          });
+        }
+        continue;
+      }
+      for (const completion of turn.completions) {
+        if (
+          completion.roundNumber !== turn.roundNumber ||
+          !completion.done ||
+          completion.checkedByPersonId !== completion.personId
+        ) {
+          continue;
+        }
+        if (completion.personId === viewerId) {
+          continue;
+        }
+        const id = readyAlertId(turn.id, null, completion.personId, turn.roundNumber);
+        if (dismissed.has(id)) {
+          continue;
+        }
+        alerts.push({
+          id,
+          familyId: turn.familyId,
+          familySlug: turn.familySlug,
+          turnId: turn.id,
+          turnSlug: turn.slug,
+          title: turn.title,
+          taskId: null,
+          taskTitle: null,
+          personId: completion.personId,
+          personName: completion.personName,
+          roundNumber: turn.roundNumber,
+        });
+      }
+    }
+    return alerts;
+  });
+}
+
+export async function clearTurnReadyDismissals(
+  userId: string,
+  familyId: string,
+  input: { turnId: string; taskId: string | null; personId: string; roundNumber: number },
+): Promise<void> {
+  await withScope({ type: "family", familyId, userId }, async (db) => {
+    await db.turnReadyDismissal.deleteMany({
+      where: {
+        familyId,
+        turnId: input.turnId,
+        taskKey: input.taskId ?? "",
+        personId: input.personId,
+        roundNumber: input.roundNumber,
+      },
+    });
+  });
+}
+
+export async function dismissTurnReadyAlert(
+  userId: string,
+  familyId: string,
+  input: {
+    turnId: string;
+    taskId: string | null;
+    personId: string;
+    roundNumber: number;
+    dismissedByPersonId: string;
+  },
+): Promise<void> {
+  await withScope({ type: "family", familyId, userId }, async (db) => {
+    const existing = await db.turnReadyDismissal.findFirst({
+      where: {
+        familyId,
+        turnId: input.turnId,
+        taskKey: input.taskId ?? "",
+        personId: input.personId,
+        roundNumber: input.roundNumber,
+        dismissedByPersonId: input.dismissedByPersonId,
+      },
+    });
+    if (existing) {
+      return;
+    }
+    await db.turnReadyDismissal.create({
+      data: {
+        id: createId("trdy"),
+        turnId: input.turnId,
+        familyId,
+        taskKey: input.taskId ?? "",
+        personId: input.personId,
+        roundNumber: input.roundNumber,
+        dismissedByPersonId: input.dismissedByPersonId,
+        createdAt: new Date(),
+      },
+    });
   });
 }
 

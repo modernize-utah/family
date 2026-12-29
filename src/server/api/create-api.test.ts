@@ -249,6 +249,30 @@ describe("responsibility reminder API", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ responsibilities: [] });
   });
+
+  it("lists ready-for-check alerts for parents", async () => {
+    const app = createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      turns: {
+        async listReadyAlerts() {
+          return [];
+        },
+      } as never,
+    });
+    const response = await app.request("http://localhost/api/v1/responsibilities/ready-alerts", {
+      headers: { origin: "http://localhost" },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ alerts: [] });
+  });
 });
 
 describe("turn API", () => {

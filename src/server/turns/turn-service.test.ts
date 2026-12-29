@@ -8,12 +8,18 @@ import {
   currentTurnPerson,
   getTurnForUser,
   listDueReminderTurns,
+  listReadyAlertsForUser,
   listTurnsForUser,
   updateTurnForUser,
   upsertTurnTaskCheck,
   upsertTurnTaskChecklistCheck,
+  clearTurnReadyDismissals,
+  dismissTurnReadyAlert,
+  personContact,
 } from "@/server/db/turn-records";
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
+import { sendAssignmentReadyEmail } from "@/server/email/assignment-ready-email";
+import { emailConfigured } from "@/server/email/send-email";
 
 jest.mock("../db/turn-records", () => ({
   addTurnEvent: jest.fn(),
@@ -29,9 +35,12 @@ jest.mock("../db/turn-records", () => ({
   addTurnCommentForUser: jest.fn(),
   getTurnByIdForUser: jest.fn(),
   listDueReminderTurns: jest.fn(),
+  listReadyAlertsForUser: jest.fn(),
   listReminderJobTurns: jest.fn(),
   markTurnReminderJobProgress: jest.fn(),
   personContact: jest.fn(),
+  clearTurnReadyDismissals: jest.fn(),
+  dismissTurnReadyAlert: jest.fn(),
 }));
 
 jest.mock("../db/family-records", () => ({
@@ -48,8 +57,12 @@ jest.mock("../email/assignment-reminder-email", () => ({
   sendAssignmentReminderEmail: jest.fn(),
 }));
 
+jest.mock("../email/assignment-ready-email", () => ({
+  sendAssignmentReadyEmail: jest.fn(),
+}));
+
 jest.mock("../email/send-email", () => ({
-  emailConfigured: () => false,
+  emailConfigured: jest.fn(() => false),
 }));
 
 const actor: Actor = { tenantId: "tenant_1", userId: "user_1", method: "session" };
@@ -162,8 +175,12 @@ describe("turn service", () => {
     jest.mocked(updateTurnForUser).mockResolvedValue(turn);
     jest.mocked(addTurnEvent).mockResolvedValue(undefined);
     jest.mocked(listDueReminderTurns).mockResolvedValue([]);
+    jest.mocked(listReadyAlertsForUser).mockResolvedValue([]);
     jest.mocked(upsertTurnTaskCheck).mockResolvedValue(undefined);
     jest.mocked(upsertTurnTaskChecklistCheck).mockResolvedValue(undefined);
+    jest.mocked(clearTurnReadyDismissals).mockResolvedValue(undefined);
+    jest.mocked(dismissTurnReadyAlert).mockResolvedValue(undefined);
+    jest.mocked(emailConfigured).mockReturnValue(false);
   });
 
   it("lets a family member list turns", async () => {
@@ -507,6 +524,136 @@ describe("turn service", () => {
       "user_1",
       "family_1",
       expect.objectContaining({ itemId: "item_1", done: false }),
+    );
+  });
+
+  it("emails other parents when a task is marked ready for check", async () => {
+    jest.mocked(emailConfigured).mockReturnValue(true);
+    jest.mocked(currentTurnPerson).mockResolvedValue({
+      ...person,
+      id: "person_ben",
+      displayName: "Ben",
+      givenName: "Ben",
+    });
+    jest.mocked(getMembershipForUser).mockResolvedValue({
+      ...membership("viewer", "son"),
+      personId: "person_ben",
+    });
+    jest.mocked(listFamilyMembers).mockResolvedValue([
+      {
+        ...membership("owner", "mother"),
+        person: { ...person, email: "ada@example.com" },
+      },
+      {
+        ...membership("editor", "father"),
+        id: "mem_3",
+        personId: "person_charles",
+        person: { ...person, id: "person_charles", displayName: "Charles", givenName: "Charles", email: "charles@example.com" },
+      },
+      {
+        ...membership("viewer", "son"),
+        id: "mem_2",
+        personId: "person_ben",
+        person: { ...person, id: "person_ben", displayName: "Ben", givenName: "Ben", email: "ben@example.com" },
+      },
+    ]);
+    jest.mocked(personContact).mockImplementation(async (_userId, personId) => {
+      if (personId === "person_ada") {
+        return { name: "Ada", email: "ada@example.com" };
+      }
+      if (personId === "person_charles") {
+        return { name: "Charles", email: "charles@example.com" };
+      }
+      return { name: "Ben", email: "ben@example.com" };
+    });
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      slug: "chores",
+      title: "Kid's Hallway",
+      trackCompletion: true,
+      trackIfDone: true,
+      requiresCheck: true,
+      tasks: [{ id: "task_1", title: "Tub", instructions: "", position: 0, checklist: [] }],
+      checklistChecks: [],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Tub", personId: "person_ben", personName: "Ben" },
+      ],
+    });
+    const service = createTurnService();
+    await service.checkTask(actor, "family_1", "chores", {
+      taskId: "task_1",
+      personId: "person_ben",
+      done: true,
+    });
+    expect(clearTurnReadyDismissals).toHaveBeenCalledWith("user_1", "family_1", {
+      turnId: "turn_1",
+      taskId: "task_1",
+      personId: "person_ben",
+      roundNumber: 1,
+    });
+    expect(sendAssignmentReadyEmail).toHaveBeenCalledTimes(2);
+    expect(sendAssignmentReadyEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "ada@example.com",
+        assigneeName: "Ben",
+        assignmentTitle: "Kid's Hallway",
+        taskTitle: "Tub",
+      }),
+    );
+    expect(sendAssignmentReadyEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "charles@example.com",
+        assigneeName: "Ben",
+        taskTitle: "Tub",
+      }),
+    );
+  });
+
+  it("does not email parents when undoing ready for check", async () => {
+    jest.mocked(emailConfigured).mockReturnValue(true);
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      trackCompletion: true,
+      trackIfDone: true,
+      requiresCheck: true,
+      tasks: [{ id: "task_1", title: "Tub", instructions: "", position: 0, checklist: [] }],
+      checklistChecks: [],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Tub", personId: "person_ada", personName: "Ada" },
+      ],
+    });
+    const service = createTurnService();
+    await service.checkTask(actor, "family_1", "family-prayer", {
+      taskId: "task_1",
+      personId: "person_ada",
+      done: false,
+    });
+    expect(sendAssignmentReadyEmail).not.toHaveBeenCalled();
+    expect(clearTurnReadyDismissals).not.toHaveBeenCalled();
+  });
+
+  it("lets a parent dismiss a ready-for-check alert", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      slug: "chores",
+      requiresCheck: true,
+    });
+    const service = createTurnService();
+    await expect(
+      service.dismissReadyAlert(actor, "family_1", "chores", { taskId: "task_1", personId: "person_ben" }),
+    ).resolves.toEqual([]);
+    expect(dismissTurnReadyAlert).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({
+        turnId: "turn_1",
+        taskId: "task_1",
+        personId: "person_ben",
+        dismissedByPersonId: "person_ada",
+      }),
     );
   });
 

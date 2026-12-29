@@ -2,12 +2,15 @@ import type { Actor } from "@/server/auth/actor";
 import {
   addTurnCommentForUser,
   addTurnEvent,
+  clearTurnReadyDismissals,
   createTurnForUser,
   currentTurnPerson,
   deleteTurnForUser,
+  dismissTurnReadyAlert,
   getTurnByIdForUser,
   getTurnForUser,
   listDueReminderTurns,
+  listReadyAlertsForUser,
   listReminderJobTurns,
   listTurnsForUser,
   markTurnReminderJobProgress,
@@ -19,9 +22,10 @@ import {
 } from "@/server/db/turn-records";
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 import { sendAssignmentCommentEmail } from "@/server/email/assignment-comment-email";
+import { sendAssignmentReadyEmail } from "@/server/email/assignment-ready-email";
 import { sendAssignmentReminderEmail } from "@/server/email/assignment-reminder-email";
 import { emailConfigured } from "@/server/email/send-email";
-import { canManageFamilyMembers } from "@/server/family/constants";
+import { canManageFamilyMembers, PARENT_KINSHIPS } from "@/server/family/constants";
 import { isIanaTimeZone, zonedLocalToUtc } from "@/lib/assignment-schedule";
 import { followingOccurrenceDate, nextMatchingDate, responsibilityDueAt } from "@/lib/responsibility-schedule";
 import {
@@ -47,6 +51,7 @@ import {
   uniqueHolderIds,
 } from "@/server/turns/rotation";
 import type {
+  ReadyAlert,
   Turn,
   TurnComment,
   TurnCompletionInput,
@@ -74,6 +79,55 @@ function appUrl(): string {
 
 function responsibilityUrl(turn: Turn): string {
   return `${appUrl()}/responsibilities/${turn.slug}`;
+}
+
+async function notifyParentsReadyForCheck(input: {
+  userId: string;
+  familyId: string;
+  turn: Turn;
+  actorPersonId: string;
+  assigneePersonId: string;
+  assigneeName: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  members: Array<{ personId: string; kinship: string }>;
+}): Promise<void> {
+  if (!input.turn.requiresCheck) {
+    return;
+  }
+  await clearTurnReadyDismissals(input.userId, input.familyId, {
+    turnId: input.turn.id,
+    taskId: input.taskId,
+    personId: input.assigneePersonId,
+    roundNumber: input.turn.roundNumber,
+  });
+  const recipients = input.members.filter(
+    (member) =>
+      PARENT_KINSHIPS.has(member.kinship) &&
+      member.personId !== input.actorPersonId &&
+      member.personId !== input.assigneePersonId,
+  );
+  if (!emailConfigured() || recipients.length === 0) {
+    return;
+  }
+  for (const recipient of recipients) {
+    const contact = await personContact(input.userId, recipient.personId);
+    if (!contact?.email) {
+      continue;
+    }
+    try {
+      await sendAssignmentReadyEmail({
+        to: contact.email,
+        recipientName: contact.name,
+        assigneeName: input.assigneeName,
+        assignmentTitle: input.turn.title,
+        taskTitle: input.taskTitle,
+        assignmentUrl: responsibilityUrl(input.turn),
+      });
+    } catch {
+      // Ready for Check is stored even if a parent email cannot be sent.
+    }
+  }
 }
 
 async function resolveFamily(userId: string, familyIdOrSlug: string) {
@@ -951,6 +1005,26 @@ export function createTurnService() {
         roundNumber: turn.roundNumber,
         detail: input.done ? "Done" : "Not done",
       });
+      const existing = turn.completions.find(
+        (item) =>
+          item.roundNumber === turn.roundNumber &&
+          item.personId === input.personId &&
+          item.slotId === (slotted ? (input.slotId ?? null) : null),
+      );
+      const wasReady = Boolean(existing?.done && existing.checkedByPersonId === existing.personId);
+      if (responsibility && turn.requiresCheck && done && input.verified !== true && !wasReady) {
+        await notifyParentsReadyForCheck({
+          userId,
+          familyId: family.id,
+          turn,
+          actorPersonId: person.id,
+          assigneePersonId: input.personId,
+          assigneeName: assignment.personName,
+          taskId: null,
+          taskTitle: null,
+          members,
+        });
+      }
       return loadTurn(userId, family.id, turn.id);
     },
 
@@ -962,7 +1036,7 @@ export function createTurnService() {
     ): Promise<Turn> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyIdOrSlug);
-      const { person, membership } = await requireMemberPerson(userId, family.id);
+      const { person, membership, members } = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
       if (turn.kind !== "responsibility") {
         throw new ValidationError("Tasks belong to responsibilities");
@@ -1017,6 +1091,24 @@ export function createTurnService() {
             ? `Done ${task.title}`
             : `Not done ${task.title}`,
       });
+      const existing = turn.taskChecks.find(
+        (item) => item.taskId === task.id && item.roundNumber === turn.roundNumber && item.personId === input.personId,
+      );
+      const wasReady = Boolean(existing?.done && !existing.verified);
+      if (!verifying && input.done && turn.requiresCheck && !wasReady) {
+        const assignment = turn.currentAssignments.find((item) => item.personId === input.personId && item.taskId === task.id);
+        await notifyParentsReadyForCheck({
+          userId,
+          familyId: family.id,
+          turn,
+          actorPersonId: person.id,
+          assigneePersonId: input.personId,
+          assigneeName: assignment?.personName ?? person.displayName,
+          taskId: task.id,
+          taskTitle: task.title,
+          members,
+        });
+      }
       return loadTurn(userId, family.id, turn.id);
     },
 
@@ -1212,6 +1304,33 @@ export function createTurnService() {
       requireUser(actor);
       await fireDueReminders(actor);
       return listDueReminderTurns(requireUser(actor));
+    },
+
+    async listReadyAlerts(actor: Actor): Promise<ReadyAlert[]> {
+      return listReadyAlertsForUser(requireUser(actor));
+    },
+
+    async dismissReadyAlert(
+      actor: Actor,
+      familyIdOrSlug: string,
+      slugOrId: string,
+      input: { taskId?: string | null; personId: string },
+    ): Promise<ReadyAlert[]> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const { person, membership } = await requireMemberPerson(userId, family.id);
+      if (!PARENT_KINSHIPS.has(membership.kinship)) {
+        throw new ForbiddenError("Only a parent can dismiss this alert");
+      }
+      const turn = await loadTurn(userId, family.id, slugOrId);
+      await dismissTurnReadyAlert(userId, family.id, {
+        turnId: turn.id,
+        taskId: input.taskId ?? null,
+        personId: input.personId,
+        roundNumber: turn.roundNumber,
+        dismissedByPersonId: person.id,
+      });
+      return listReadyAlertsForUser(userId);
     },
 
     async dismissReminder(actor: Actor, familyIdOrSlug: string, slugOrId: string): Promise<Turn> {

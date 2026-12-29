@@ -189,6 +189,8 @@ model Person {
   turnTaskChecklistChecks TurnTaskChecklistCheck[] @relation("TurnTaskChecklistCheckPerson")
   turnTaskChecklistChecksMade TurnTaskChecklistCheck[] @relation("TurnTaskChecklistCheckChecker")
   turnComments TurnComment[]
+  turnReadyDismissals TurnReadyDismissal[] @relation("TurnReadyDismissalPerson")
+  turnReadyDismissalsMade TurnReadyDismissal[] @relation("TurnReadyDismissalDismisser")
   googleCalendarConnections GoogleCalendarConnection[]
   calendarEventsCreated CalendarEvent[]
   googleTasksConnections GoogleTasksConnection[]
@@ -227,6 +229,7 @@ model Family {
   turnTaskChecklistItems TurnTaskChecklistItem[]
   turnTaskChecklistChecks TurnTaskChecklistCheck[]
   turnComments    TurnComment[]
+  turnReadyDismissals TurnReadyDismissal[]
   googleCalendarConnections GoogleCalendarConnection[]
   googleCalendarSources GoogleCalendarSource[]
   familyCalendarSetting FamilyCalendarSetting?
@@ -572,6 +575,7 @@ model Turn {
   checklistItems     TurnTaskChecklistItem[]
   checklistChecks    TurnTaskChecklistCheck[]
   comments           TurnComment[]
+  readyDismissals    TurnReadyDismissal[]
 
   @@unique([familyId, slug])
   @@index([familyId])
@@ -765,6 +769,26 @@ model TurnComment {
   @@index([turnId, createdAt])
   @@index([familyId])
   @@map("turn_comments")
+}
+
+model TurnReadyDismissal {
+  id                  String   @id
+  turnId              String   @map("turn_id")
+  familyId            String   @map("family_id")
+  taskKey             String   @default("") @map("task_key")
+  personId            String   @map("person_id")
+  roundNumber         Int      @map("round_number")
+  dismissedByPersonId String   @map("dismissed_by_person_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  turn                Turn     @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  family              Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person              Person   @relation("TurnReadyDismissalPerson", fields: [personId], references: [id], onDelete: Cascade)
+  dismissedBy         Person   @relation("TurnReadyDismissalDismisser", fields: [dismissedByPersonId], references: [id], onDelete: Cascade)
+
+  @@unique([turnId, taskKey, personId, roundNumber, dismissedByPersonId], map: "turn_ready_dismissals_alert_dismisser_key")
+  @@index([familyId])
+  @@index([dismissedByPersonId])
+  @@map("turn_ready_dismissals")
 }
 
 model GoogleCalendarConnection {

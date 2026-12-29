@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { TurnKind } from "@/server/turns/constants";
 import type {
+  ReadyAlert,
   Turn,
   TurnComment,
   TurnCompletionInput,
@@ -18,6 +19,7 @@ import type {
 function invalidateTurns(queryClient: ReturnType<typeof useQueryClient>, familyId: string) {
   void queryClient.invalidateQueries({ queryKey: ["families", familyId, "turns"] });
   void queryClient.invalidateQueries({ queryKey: ["turns"] });
+  void queryClient.invalidateQueries({ queryKey: ["responsibilities", "ready-alerts"] });
 }
 
 function applyChecklistCheck(turn: Turn, input: TurnTaskChecklistCheckInput): Turn {
@@ -233,6 +235,31 @@ export function useResponsibilityReminders() {
       return body.responsibilities;
     },
     refetchInterval: 30000,
+  });
+}
+
+export function useReadyAlerts() {
+  return useQuery({
+    queryKey: ["responsibilities", "ready-alerts"],
+    queryFn: async () => {
+      const body = await api<{ alerts: ReadyAlert[] }>("/api/v1/responsibilities/ready-alerts");
+      return body.alerts;
+    },
+    refetchInterval: 30000,
+  });
+}
+
+export function useDismissReadyAlert() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { familyId: string; turnSlug: string; taskId: string | null; personId: string }) =>
+      api<{ alerts: ReadyAlert[] }>(`/api/v1/families/${input.familyId}/turns/${input.turnSlug}/ready-alerts/dismiss`, {
+        method: "POST",
+        body: JSON.stringify({ taskId: input.taskId, personId: input.personId }),
+      }),
+    onSuccess: (body) => {
+      queryClient.setQueryData(["responsibilities", "ready-alerts"], body.alerts);
+    },
   });
 }
 
