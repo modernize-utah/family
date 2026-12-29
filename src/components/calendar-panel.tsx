@@ -6,9 +6,9 @@ import { HiOutlineCalendarDays, HiOutlineChevronLeft, HiOutlineChevronRight, HiO
 import { CalendarDayTimeline } from "@/components/calendar-day-timeline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { useDefaultFamily } from "@/hooks/use-families";
 import {
@@ -494,7 +494,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
       </aside>
       )}
 
-      <Dialog
+      <Modal
         open={formOpen}
         onOpenChange={(open) => {
           if (!open) {
@@ -503,13 +503,15 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
             updateEvent.reset();
           }
         }}
-      >
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Edit event" : "Create event"}</DialogTitle>
-            <DialogDescription>Choose My calendar or Family calendar as the destination.</DialogDescription>
-          </DialogHeader>
-          <form className="flex flex-col gap-3" onSubmit={onSubmit}>
+        onSubmit={onSubmit}
+        header={
+          <ModalHeader
+            title={editing ? "Edit event" : "Create event"}
+            description="Choose My calendar or Family calendar as the destination."
+          />
+        }
+        content={
+          <ModalContent>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="event-title">Title</Label>
               <Input id="event-title" value={title} onChange={(event) => setTitle(event.target.value)} required />
@@ -577,30 +579,32 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
             </fieldset>
             {createEvent.isError ? <p className="text-sm text-destructive">{createEvent.error.message}</p> : null}
             {updateEvent.isError ? <p className="text-sm text-destructive">{updateEvent.error.message}</p> : null}
-            <div className="flex gap-2">
-              <Button type="submit" disabled={createEvent.isPending || updateEvent.isPending}>
-                {editing ? "Save event" : "Create event"}
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
+            {editing ? (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={deleteEvent.isPending}
+                onClick={async () => {
+                  await deleteEvent.mutateAsync(editing.id);
+                  resetForm();
+                }}
+              >
+                Delete
               </Button>
-              <Button type="button" variant="outline" onClick={resetForm}>
-                Cancel
-              </Button>
-              {editing ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={deleteEvent.isPending}
-                  onClick={async () => {
-                    await deleteEvent.mutateAsync(editing.id);
-                    resetForm();
-                  }}
-                >
-                  Delete
-                </Button>
-              ) : null}
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+            ) : null}
+            <Button type="button" variant="secondary" onClick={resetForm}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={createEvent.isPending || updateEvent.isPending}>
+              {editing ? "Save event" : "Create event"}
+            </Button>
+          </ModalFooter>
+        }
+      />
     </div>
   );
 }

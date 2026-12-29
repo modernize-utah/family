@@ -5,7 +5,7 @@ import { FavoriteEditorDialog } from "@/components/favorite-editor-dialog";
 import { FavoriteViewDialog, FavoritesGrid } from "@/components/favorites-list";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { DialogFooter } from "@/components/ui/dialog";
+import { ModalFooter } from "@/components/ui/modal";
 import { useDeleteFavorite, useOwnFavorites, useRetireFavorite } from "@/hooks/use-favorites";
 
 type View = { mode: "closed" } | { mode: "add" } | { mode: "view" | "edit"; id: string };
@@ -74,45 +74,57 @@ export function FavoritesPanel() {
         />
       ) : null}
       {view.mode === "view" && selected ? (
-        <FavoriteViewDialog favorite={selected} showVisibility onClose={() => (!busy ? go({ mode: "closed" }) : undefined)}>
-          <div className="flex flex-col gap-2">
-            {error ? (
-              <p role="alert" className="text-sm text-destructive">
-                {error.message}
-              </p>
-            ) : null}
-            {confirming ? (
-              <>
-                <p className="text-sm">Delete “{selected.title}” and all of its items and images? This cannot be undone.</p>
-                <DialogFooter>
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => go({ mode: "view", id: selected.id })}>
+        <FavoriteViewDialog
+          favorite={selected}
+          showVisibility
+          onClose={() => (!busy ? go({ mode: "closed" }) : undefined)}
+          actions={
+            <ModalFooter
+              message={
+                error || confirming ? (
+                  <>
+                    {error ? (
+                      <p role="alert" className="text-destructive">
+                        {error.message}
+                      </p>
+                    ) : null}
+                    {confirming ? (
+                      <p>Delete “{selected.title}” and all of its items and images? This cannot be undone.</p>
+                    ) : null}
+                  </>
+                ) : null
+              }
+            >
+              {confirming ? (
+                <>
+                  <Button type="button" variant="secondary" disabled={busy} onClick={() => go({ mode: "view", id: selected.id })}>
                     Cancel
                   </Button>
                   <Button type="button" variant="destructive" disabled={busy} onClick={() => void run(() => remove.mutateAsync(selected.id))}>
                     Delete forever
                   </Button>
-                </DialogFooter>
-              </>
-            ) : (
-              <DialogFooter>
-                <Button type="button" variant="ghost" className="mr-auto" disabled={busy} onClick={() => setConfirming(true)}>
-                  Delete
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void run(() => retire.mutateAsync({ id: selected.id, retired: !selected.retiredAt }))}
-                >
-                  {selected.retiredAt ? "Restore" : "Retire"}
-                </Button>
-                <Button type="button" disabled={busy} onClick={() => go({ mode: "edit", id: selected.id })}>
-                  Edit
-                </Button>
-              </DialogFooter>
-            )}
-          </div>
-        </FavoriteViewDialog>
+                </>
+              ) : (
+                <>
+                  <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
+                    Delete
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => void run(() => retire.mutateAsync({ id: selected.id, retired: !selected.retiredAt }))}
+                  >
+                    {selected.retiredAt ? "Restore" : "Retire"}
+                  </Button>
+                  <Button type="button" disabled={busy} onClick={() => go({ mode: "edit", id: selected.id })}>
+                    Edit
+                  </Button>
+                </>
+              )}
+            </ModalFooter>
+          }
+        />
       ) : null}
     </Card>
   );

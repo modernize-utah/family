@@ -4,9 +4,9 @@ import { ChefHat } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { MealInstructions } from "@/components/meal-instructions";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import type { Recipe } from "@/lib/recipes";
 import type { Meal, MealInput, MealItemInput, MealRuleSet } from "@/server/meals/types";
 
@@ -93,13 +93,13 @@ export function MealBuilderDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{meal ? "Edit meal" : "Add a meal"}</DialogTitle>
-          <DialogDescription className="break-words">{requestNote || "Name the meal and add each part."}</DialogDescription>
-        </DialogHeader>
-        <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      onSubmit={onSubmit}
+      header={<ModalHeader title={meal ? "Edit meal" : "Add a meal"} description={requestNote || "Name the meal and add each part."} />}
+      content={
+        <ModalContent className="gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="meal-name">Meal name</Label>
             <Input
@@ -200,16 +200,18 @@ export function MealBuilderDialog({
             </ul>
           ) : null}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={saving || !name.trim()} onClick={() => void save(false)}>
-              Save draft
-            </Button>
-            <Button type="submit" disabled={saving || !ready || !name.trim()}>
-              {canChooseRuleSet ? "Save to catalog" : "Submit suggestion"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </ModalContent>
+      }
+      footer={
+        <ModalFooter>
+          <Button type="button" variant="secondary" disabled={saving || !name.trim()} onClick={() => void save(false)}>
+            Save draft
+          </Button>
+          <Button type="submit" disabled={saving || !ready || !name.trim()}>
+            {canChooseRuleSet ? "Save to catalog" : "Submit suggestion"}
+          </Button>
+        </ModalFooter>
+      }
+    />
   );
 }

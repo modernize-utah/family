@@ -2,9 +2,9 @@
 
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { ValueKindSelect } from "@/components/value-kind-select";
 import { VisibilitySelect } from "@/components/visibility-select";
 import { useCreateFieldTemplate } from "@/hooks/use-fields";
@@ -55,7 +55,7 @@ export function AddInheritedFieldDialog({
   }
 
   return (
-    <Dialog
+    <Modal
       open={open}
       onOpenChange={(next) => {
         if (!next) {
@@ -63,13 +63,10 @@ export function AddInheritedFieldDialog({
         }
         onOpenChange(next);
       }}
-    >
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add inherited field</DialogTitle>
-          <DialogDescription>Children fill in their own values. They cannot change these rules.</DialogDescription>
-        </DialogHeader>
-        <form className="flex flex-col gap-3" onSubmit={onSubmit}>
+      onSubmit={onSubmit}
+      header={<ModalHeader title="Add inherited field" description="Children fill in their own values. They cannot change these rules." />}
+      content={
+        <ModalContent>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="newInheritedLabel">Label</Label>
             <Input
@@ -111,24 +108,26 @@ export function AddInheritedFieldDialog({
             </label>
           </div>
           {createTemplate.isError ? <p className="text-sm text-destructive">{createTemplate.error.message}</p> : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={createTemplate.isPending || !form.label.trim()}
-              onClick={() => void save(true)}
-            >
-              Save and add another
-            </Button>
-            <Button type="submit" disabled={createTemplate.isPending || !form.label.trim()}>
-              Save
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </ModalContent>
+      }
+      footer={
+        <ModalFooter>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={createTemplate.isPending || !form.label.trim()}
+            onClick={() => void save(true)}
+          >
+            Save and add another
+          </Button>
+          <Button type="submit" disabled={createTemplate.isPending || !form.label.trim()}>
+            Save
+          </Button>
+        </ModalFooter>
+      }
+    />
   );
 }

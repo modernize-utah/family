@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { HiOutlineChevronDown } from "react-icons/hi2";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { useMe } from "@/hooks/use-me";
 import { useStartProxy, useStopProxy } from "@/hooks/use-proxy";
 import type { ProxyTarget } from "@/server/family/proxy";
@@ -104,23 +104,23 @@ export function ProxySwitcher() {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog
+      <Modal
         open={Boolean(pendingTarget)}
         onOpenChange={(open) => {
           if (!open) {
             resetChallenge();
           }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Switch Member</DialogTitle>
-            <DialogDescription>
-              Enter {pendingTarget?.displayName ?? "this member"}&apos;s pincode. After switching, you can do
-              everything they can do when signed in.
-            </DialogDescription>
-          </DialogHeader>
-          <form className="flex flex-col gap-3" onSubmit={confirmSwitch}>
+        size="Small"
+        onSubmit={confirmSwitch}
+        header={
+          <ModalHeader
+            title="Switch Member"
+            description={`Enter ${pendingTarget?.displayName ?? "this member"}'s pincode. After switching, you can do everything they can do when signed in.`}
+          />
+        }
+        content={
+          <ModalContent>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="switchPincode">Pincode</Label>
               <Input
@@ -135,12 +135,16 @@ export function ProxySwitcher() {
               />
             </div>
             {start.isError ? <p className="text-sm text-destructive">{start.error.message}</p> : null}
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
             <Button type="submit" disabled={start.isPending || pincode.length !== 6}>
               Switch
             </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        }
+      />
     </>
   );
 }

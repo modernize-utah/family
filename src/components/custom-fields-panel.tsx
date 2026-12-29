@@ -6,7 +6,7 @@ import { CustomFieldValueInput } from "@/components/custom-field-value";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { VisibilitySelect } from "@/components/visibility-select";
 import { useDeleteField, useOwnFields, useUpdateField } from "@/hooks/use-fields";
 import { useFamilies } from "@/hooks/use-families";
@@ -135,7 +135,7 @@ export function CustomFieldsPanel() {
         ))}
       </CardContent>
       <AddCustomFieldDialog open={adding} onOpenChange={setAdding} canCopyToFamily={canCopyToFamily} />
-      <Dialog
+      <Modal
         open={Boolean(pendingDelete)}
         onOpenChange={(open) => {
           if (!open && !deleteField.isPending) {
@@ -143,27 +143,30 @@ export function CustomFieldsPanel() {
             deleteField.reset();
           }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete custom field?</DialogTitle>
-            <DialogDescription>
-              {pendingDelete
+        size="Small"
+        header={<ModalHeader title="Delete custom field?" />}
+        content={
+          <ModalContent
+            description={
+              pendingDelete
                 ? `This removes “${pendingDelete.label}” from your profile. This cannot be undone.`
-                : "This removes the field from your profile. This cannot be undone."}
-            </DialogDescription>
-          </DialogHeader>
-          {deleteField.isError ? <p className="text-sm text-destructive">{deleteField.error.message}</p> : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={deleteField.isPending} onClick={() => setPendingDelete(null)}>
+                : "This removes the field from your profile. This cannot be undone."
+            }
+          >
+            {deleteField.isError ? <p className="text-sm text-destructive">{deleteField.error.message}</p> : null}
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
+            <Button type="button" variant="secondary" disabled={deleteField.isPending} onClick={() => setPendingDelete(null)}>
               Cancel
             </Button>
             <Button type="button" variant="destructive" disabled={deleteField.isPending} onClick={() => void confirmDelete()}>
               Delete
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        }
+      />
     </Card>
   );
 }

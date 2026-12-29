@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AddInheritedFieldDialog } from "@/components/add-inherited-field-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { VisibilitySelect } from "@/components/visibility-select";
 import { useDeleteFieldTemplate, useFieldTemplates, useUpdateFieldTemplate } from "@/hooks/use-fields";
 import { useFamilyMembers } from "@/hooks/use-families";
@@ -90,7 +90,7 @@ export function InheritedFieldsPanel({ familyId }: { familyId: string }) {
         ))}
       </CardContent>
       <AddInheritedFieldDialog familyId={familyId} open={adding} onOpenChange={setAdding} />
-      <Dialog
+      <Modal
         open={Boolean(pendingDelete)}
         onOpenChange={(open) => {
           if (!open && !deleteTemplate.isPending) {
@@ -98,21 +98,24 @@ export function InheritedFieldsPanel({ familyId }: { familyId: string }) {
             deleteTemplate.reset();
           }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete inherited field?</DialogTitle>
-            <DialogDescription>
-              {pendingDelete
+        size="Small"
+        header={<ModalHeader title="Delete inherited field?" />}
+        content={
+          <ModalContent
+            description={
+              pendingDelete
                 ? `This removes “${pendingDelete.label}” from every child in this family. This cannot be undone.`
-                : "This removes the field from every child in this family. This cannot be undone."}
-            </DialogDescription>
-          </DialogHeader>
-          {deleteTemplate.isError ? <p className="text-sm text-destructive">{deleteTemplate.error.message}</p> : null}
-          <DialogFooter>
+                : "This removes the field from every child in this family. This cannot be undone."
+            }
+          >
+            {deleteTemplate.isError ? <p className="text-sm text-destructive">{deleteTemplate.error.message}</p> : null}
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={deleteTemplate.isPending}
               onClick={() => setPendingDelete(null)}
             >
@@ -121,9 +124,9 @@ export function InheritedFieldsPanel({ familyId }: { familyId: string }) {
             <Button type="button" variant="destructive" disabled={deleteTemplate.isPending} onClick={() => void confirmDelete()}>
               Delete
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        }
+      />
     </Card>
   );
 }

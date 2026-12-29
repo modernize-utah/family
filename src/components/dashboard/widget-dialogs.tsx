@@ -7,20 +7,20 @@ import { widgetUi } from "@/components/dashboard/registry";
 import { WidgetBoundary } from "@/components/dashboard/widget-frame";
 import { Field, type DashboardContext } from "@/components/dashboard/widget-kit";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { MAX_TITLE_LENGTH, type DashboardWidget } from "@/lib/dashboard/layout";
 import { getWidget, WIDGETS, type WidgetType } from "@/lib/dashboard/registry";
 
 export function WidgetCatalog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (type: WidgetType) => void }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Add a widget</DialogTitle>
-          <DialogDescription>You can add the same widget more than once.</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-4">
+    <Modal
+      open={open}
+      onOpenChange={(next) => { if (!next) onClose(); }}
+      size="Large"
+      header={<ModalHeader title="Add a widget" description="You can add the same widget more than once." />}
+      content={
+        <ModalContent className="gap-4">
           {(["Family", "Tools"] as const).map((category) => (
             <section key={category} className="flex flex-col gap-2">
               <h3 className="text-sm font-medium text-muted-foreground">{category}</h3>
@@ -42,9 +42,9 @@ export function WidgetCatalog({ open, onClose, onAdd }: { open: boolean; onClose
               </div>
             </section>
           ))}
-        </div>
-      </DialogContent>
-    </Dialog>
+        </ModalContent>
+      }
+    />
   );
 }
 
@@ -89,13 +89,13 @@ export function WidgetSettingsDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(next) => (next ? null : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{definition.name} settings</DialogTitle>
-          <DialogDescription>{definition.description}</DialogDescription>
-        </DialogHeader>
-        <form className="flex flex-col gap-4" onSubmit={submit}>
+    <Modal
+      open
+      onOpenChange={(next) => { if (!next) onClose(); }}
+      onSubmit={submit}
+      header={<ModalHeader title={`${definition.name} settings`} description={definition.description} />}
+      content={
+        <ModalContent className="gap-4">
           <Field label="Title">
             {(id) => (
               <Input
@@ -122,14 +122,16 @@ export function WidgetSettingsDialog({
             )}
             <Stepper label="Height" value={draft.h} min={min.h} max={max.h} onChange={(h) => setDraft({ ...draft, h })} />
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit">Apply</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </ModalContent>
+      }
+      footer={
+        <ModalFooter>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit">Apply</Button>
+        </ModalFooter>
+      }
+    />
   );
 }

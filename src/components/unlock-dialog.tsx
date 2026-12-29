@@ -2,9 +2,9 @@
 
 import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { useUnlockSecrets } from "@/hooks/use-fields";
 
 export function UnlockDialog({
@@ -31,7 +31,7 @@ export function UnlockDialog({
   }
 
   return (
-    <Dialog
+    <Modal
       open={open}
       onOpenChange={(next) => {
         if (!next) {
@@ -39,13 +39,16 @@ export function UnlockDialog({
         }
         onOpenChange(next);
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Show secret field</DialogTitle>
-          <DialogDescription>Enter your 6-digit pincode. You will not need to enter it again until you refresh the page.</DialogDescription>
-        </DialogHeader>
-        <form className="flex flex-col gap-3" onSubmit={onSubmit}>
+      size="Small"
+      onSubmit={onSubmit}
+      header={
+        <ModalHeader
+          title="Show secret field"
+          description="Enter your 6-digit pincode. You will not need to enter it again until you refresh the page."
+        />
+      }
+      content={
+        <ModalContent>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="unlockPin">Pincode</Label>
             <Input
@@ -60,11 +63,15 @@ export function UnlockDialog({
             />
           </div>
           {unlock.isError ? <p className="text-sm text-destructive">{unlock.error.message}</p> : null}
+        </ModalContent>
+      }
+      footer={
+        <ModalFooter>
           <Button type="submit" disabled={unlock.isPending || pin.length !== 6}>
             Unlock
           </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </ModalFooter>
+      }
+    />
   );
 }

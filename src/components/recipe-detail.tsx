@@ -7,9 +7,9 @@ import { useId, useLayoutEffect, useState } from "react";
 import { RecipePhoto, SourceLink, SourcePhotos, errorText, hostOf, servingsLabel } from "@/components/recipe-shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { useDeleteRecipe, useRecipe, useShareRecipe } from "@/hooks/use-recipes";
 import { formatMeasure } from "@/lib/recipe-amounts";
 import { RECIPE_SERVINGS_MAX, isServings, recipePath, type Recipe } from "@/lib/recipes";
@@ -45,40 +45,42 @@ function ShareDialog({ recipe, open, onOpenChange }: { recipe: Recipe; open: boo
   }
 
   return (
-    <Dialog
+    <Modal
       open={open}
       onOpenChange={(value) => {
         setStatus("");
         onOpenChange(value);
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Share recipe</DialogTitle>
-          <DialogDescription>
-            {shared
+      header={<ModalHeader title="Share recipe" />}
+      content={
+        <ModalContent
+          description={
+            shared
               ? "Connected families can view this recipe after signing in. They cannot change it."
-              : "Share this recipe with connected families. They can view it after signing in but cannot change it."}
-          </DialogDescription>
-        </DialogHeader>
-        {shared ? (
-          <Input readOnly aria-label="Recipe link" value={link} onFocus={(e) => e.currentTarget.select()} />
-        ) : null}
-        <div className="flex flex-wrap gap-2">
+              : "Share this recipe with connected families. They can view it after signing in but cannot change it."
+          }
+        >
+          {shared ? (
+            <Input readOnly aria-label="Recipe link" value={link} onFocus={(e) => e.currentTarget.select()} />
+          ) : null}
+          {status ? <p className="text-sm text-muted-foreground" role="status">{status}</p> : null}
+        </ModalContent>
+      }
+      footer={
+        <ModalFooter>
           {shared ? (
             <>
+              <Button type="button" variant="secondary" disabled={share.isPending} onClick={() => void change("immediate")}>Stop sharing</Button>
               <Button type="button" onClick={() => void copy()}>Copy link</Button>
-              <Button type="button" variant="outline" disabled={share.isPending} onClick={() => void change("immediate")}>Stop sharing</Button>
             </>
           ) : (
             <Button type="button" disabled={share.isPending} onClick={() => void change("extended")}>
               Share and copy link
             </Button>
           )}
-        </div>
-        {status ? <p className="text-sm text-muted-foreground" role="status">{status}</p> : null}
-      </DialogContent>
-    </Dialog>
+        </ModalFooter>
+      }
+    />
   );
 }
 
@@ -217,23 +219,30 @@ export function RecipeView({ recipe }: { recipe: Recipe }) {
       ) : null}
 
       {recipe.canEdit ? <ShareDialog recipe={recipe} open={dialog === "share"} onOpenChange={toggle("share")} /> : null}
-      <Dialog open={dialog === "source"} onOpenChange={toggle("source")}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Original recipe</DialogTitle>
-            <DialogDescription>Select a photo to open it full size.</DialogDescription>
-          </DialogHeader>
-          <SourcePhotos urls={recipe.sourceImageUrls} />
-        </DialogContent>
-      </Dialog>
-      <Dialog open={dialog === "delete"} onOpenChange={toggle("delete")}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete this recipe?</DialogTitle>
-            <DialogDescription>“{recipe.title}” will be removed for everyone. Meals that use it keep the name.</DialogDescription>
-          </DialogHeader>
-          {remove.error ? <p className="text-sm text-destructive" role="alert">{errorText(remove.error, "Could not delete")}</p> : null}
-          <div className="flex gap-2">
+      <Modal
+        open={dialog === "source"}
+        onOpenChange={toggle("source")}
+        size="Large"
+        header={<ModalHeader title="Original recipe" description="Select a photo to open it full size." />}
+        content={
+          <ModalContent>
+            <SourcePhotos urls={recipe.sourceImageUrls} />
+          </ModalContent>
+        }
+      />
+      <Modal
+        open={dialog === "delete"}
+        onOpenChange={toggle("delete")}
+        size="Small"
+        header={<ModalHeader title="Delete this recipe?" />}
+        content={
+          <ModalContent description={`“${recipe.title}” will be removed for everyone. Meals that use it keep the name.`}>
+            {remove.error ? <p className="text-sm text-destructive" role="alert">{errorText(remove.error, "Could not delete")}</p> : null}
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setDialog(null)}>Cancel</Button>
             <Button
               type="button"
               variant="destructive"
@@ -249,10 +258,9 @@ export function RecipeView({ recipe }: { recipe: Recipe }) {
             >
               Delete
             </Button>
-            <Button type="button" variant="outline" onClick={() => setDialog(null)}>Cancel</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        }
+      />
     </article>
   );
 }

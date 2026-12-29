@@ -7,10 +7,10 @@ import { HiOutlineArrowRight, HiOutlinePencil, HiOutlinePlus, HiOutlineTrash, Hi
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { PillInput } from "@/components/ui/pill-input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -149,6 +149,7 @@ function TurnForm({
   error,
   submitLabel,
   view,
+  formId,
   onSubmit,
 }: {
   members: FamilyMember[];
@@ -157,6 +158,8 @@ function TurnForm({
   error?: string;
   submitLabel: string;
   view: TurnsView;
+  /** When set, the submit button lives outside the form and targets this id. */
+  formId?: string;
   onSubmit: (input: TurnInput) => Promise<void>;
 }) {
   const responsibility = view === "responsibilities";
@@ -279,7 +282,7 @@ function TurnForm({
   }));
 
   return (
-    <form className="flex flex-col gap-3" onSubmit={(event) => void handleSubmit(event)}>
+    <form id={formId} className="flex flex-col gap-3" onSubmit={(event) => void handleSubmit(event)}>
       <div className={`grid gap-3 ${responsibility ? "sm:grid-cols-[1fr_10rem]" : ""}`}>
         <div className="flex flex-col gap-1">
           <Label htmlFor="turn-title">Title</Label>
@@ -497,9 +500,11 @@ function TurnForm({
         </label>
       )}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <Button type="submit" disabled={pending}>
-        {submitLabel}
-      </Button>
+      {formId ? null : (
+        <Button type="submit" disabled={pending}>
+          {submitLabel}
+        </Button>
+      )}
     </form>
   );
 }
@@ -769,62 +774,72 @@ function ResponsibilityTasks({
       {check.error ? <p className="text-sm text-destructive">{check.error.message}</p> : null}
       {checklist.error ? <p className="text-sm text-destructive">{checklist.error.message}</p> : null}
       {review.error ? <p className="text-sm text-destructive">{review.error.message}</p> : null}
-      <Dialog
+      <Modal
         open={Boolean(openTask)}
         onOpenChange={(open) => {
           if (!open) {
             setOpenCard(null);
           }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-1.5">
-              <span>{openFirstName}</span>
-              <HiOutlineArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span>{openTask?.task.title}</span>
-            </DialogTitle>
-            <DialogDescription>
-              {openTask?.task.instructions.trim() && openTask.task.checklist.length > 0
+        header={
+          <ModalHeader
+            title={
+              <>
+                <span>{openFirstName}</span>
+                <HiOutlineArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span>{openTask?.task.title}</span>
+              </>
+            }
+            titleClassName="flex items-center gap-1.5"
+            description={
+              openTask?.task.instructions.trim() && openTask.task.checklist.length > 0
                 ? "Instructions and checklist for this task."
                 : openTask?.task.instructions.trim()
                   ? "Instructions for this task."
-                  : "Checklist for this task."}
-            </DialogDescription>
-          </DialogHeader>
-          {openTask?.task.instructions.trim() ? (
-            <p className="text-sm whitespace-pre-wrap">{openTask.task.instructions}</p>
-          ) : null}
-          {openTask && openTask.task.checklist.length > 0 ? (
-            <ul className="mt-3 flex flex-col gap-1.5">
-              {openTask.task.checklist.map((item) => {
-                const itemDone = checklistItemDone(turn, item.id, openTask.personId, optimisticChecklist);
-                return (
-                  <li key={item.id}>
-                    <label className={`flex items-start gap-2 ${openCanCheckItems ? "cursor-pointer" : ""}`}>
-                      <input
-                        type="checkbox"
-                        className="mt-1"
-                        checked={itemDone}
-                        disabled={!openCanCheckItems}
-                        aria-label={`Check ${item.title} for ${openTask.task.title}`}
-                        onChange={(event) => {
-                          setChecklistItem(openTask.personId, item.id, event.target.checked);
-                        }}
-                      />
-                      <span className="text-sm">{item.title}</span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-          <DialogFooter className="mt-4">
+                  : "Checklist for this task."
+            }
+          />
+        }
+        content={
+          <ModalContent>
+            {openTask?.task.instructions.trim() ? (
+              <p className="text-sm whitespace-pre-wrap">{openTask.task.instructions}</p>
+            ) : null}
+            {openTask && openTask.task.checklist.length > 0 ? (
+              <ul className="flex flex-col gap-1.5">
+                {openTask.task.checklist.map((item) => {
+                  const itemDone = checklistItemDone(turn, item.id, openTask.personId, optimisticChecklist);
+                  return (
+                    <li key={item.id}>
+                      <label className={`flex items-start gap-2 ${openCanCheckItems ? "cursor-pointer" : ""}`}>
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={itemDone}
+                          disabled={!openCanCheckItems}
+                          aria-label={`Check ${item.title} for ${openTask.task.title}`}
+                          onChange={(event) => {
+                            setChecklistItem(openTask.personId, item.id, event.target.checked);
+                          }}
+                        />
+                        <span className="text-sm">{item.title}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setOpenCard(null)}>
+              Close
+            </Button>
             {turn.trackIfDone && openTask ? (
               <Button
                 type="button"
-                size="sm"
-                variant={openRecorded?.done ? "outline" : "default"}
+                variant={openRecorded?.done ? "secondary" : "default"}
                 disabled={!openCanMarkDone || check.isPending || (!openRecorded?.done && !openChecklistReady)}
                 onClick={() => {
                   void check.mutateAsync({
@@ -840,13 +855,10 @@ function ResponsibilityTasks({
                 {openRecorded?.done ? "Undo" : "Ready for Check"}
               </Button>
             ) : null}
-            <Button type="button" size="sm" variant="outline" onClick={() => setOpenCard(null)}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog
+          </ModalFooter>
+        }
+      />
+      <Modal
         open={Boolean(reviewing)}
         onOpenChange={(open) => {
           if (!open) {
@@ -854,43 +866,61 @@ function ResponsibilityTasks({
             setReviewChecks({});
           }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-1.5">
-              <span>{reviewFirstName}</span>
-              <HiOutlineArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span>{reviewing?.task.title}</span>
-            </DialogTitle>
-            <DialogDescription>Check off each item that looks right.</DialogDescription>
-          </DialogHeader>
-          {reviewing && reviewing.task.checklist.length > 0 ? (
-            <ul className="flex flex-col gap-1.5">
-              {reviewing.task.checklist.map((item) => (
-                <li key={item.id}>
-                  <label className="flex cursor-pointer items-start gap-2">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={Boolean(reviewChecks[item.id])}
-                      aria-label={`Review ${item.title} for ${reviewing.task.title}`}
-                      onChange={(event) => {
-                        setReviewChecks((current) => ({ ...current, [item.id]: event.target.checked }));
-                      }}
-                    />
-                    <span className="text-sm">{item.title}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">This task has no checklist items.</p>
-          )}
-          <DialogFooter className="mt-4">
+        header={
+          <ModalHeader
+            title={
+              <>
+                <span>{reviewFirstName}</span>
+                <HiOutlineArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span>{reviewing?.task.title}</span>
+              </>
+            }
+            titleClassName="flex items-center gap-1.5"
+            description="Check off each item that looks right."
+          />
+        }
+        content={
+          <ModalContent>
+            {reviewing && reviewing.task.checklist.length > 0 ? (
+              <ul className="flex flex-col gap-1.5">
+                {reviewing.task.checklist.map((item) => (
+                  <li key={item.id}>
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={Boolean(reviewChecks[item.id])}
+                        aria-label={`Review ${item.title} for ${reviewing.task.title}`}
+                        onChange={(event) => {
+                          setReviewChecks((current) => ({ ...current, [item.id]: event.target.checked }));
+                        }}
+                      />
+                      <span className="text-sm">{item.title}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">This task has no checklist items.</p>
+            )}
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
+            <Button
+              type="button"
+             
+              variant="secondary"
+              onClick={() => {
+                setReviewCard(null);
+                setReviewChecks({});
+              }}
+            >
+              Close
+            </Button>
             {reviewing && reviewAllChecked ? (
               <Button
                 type="button"
-                size="sm"
                 disabled={review.isPending}
                 onClick={() => {
                   void review
@@ -912,8 +942,7 @@ function ResponsibilityTasks({
             {reviewing && reviewing.task.checklist.length > 0 && !reviewAllChecked ? (
               <Button
                 type="button"
-                size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={review.isPending}
                 onClick={() => {
                   const unchecked = reviewing.task.checklist.filter((item) => !reviewChecks[item.id]);
@@ -940,20 +969,9 @@ function ResponsibilityTasks({
                 Fix Issues
               </Button>
             ) : null}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setReviewCard(null);
-                setReviewChecks({});
-              }}
-            >
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        }
+      />
     </div>
   );
 }
@@ -1366,7 +1384,7 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
           </Button>
         ) : null}
       </div>
-      <Dialog
+      <Modal
         open={createOpen}
         onOpenChange={(open) => {
           setCreateOpen(open);
@@ -1374,31 +1392,43 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
             create.reset();
           }
         }}
-      >
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{responsibility ? "Add responsibility" : "Add turn"}</DialogTitle>
-            <DialogDescription>
-              {responsibility
+        size="Large"
+        header={
+          <ModalHeader
+            title={responsibility ? "Add responsibility" : "Add turn"}
+            description={
+              responsibility
                 ? "Give someone a responsibility, add tasks with instructions or a checklist, and track when they are done."
-                : "Build a rotation for prayer, Family Home Evening, or any other family turn."}
-            </DialogDescription>
-          </DialogHeader>
-          <TurnForm
-            key={createOpen ? "open" : "closed"}
-            members={members.data ?? []}
-            pending={create.isPending}
-            error={create.isError ? create.error.message : undefined}
-            submitLabel={responsibility ? "Create responsibility" : "Create turn"}
-            view={view}
-            onSubmit={async (input) => {
-              const result = await create.mutateAsync(input);
-              setCreateOpen(false);
-              router.push(viewPath(view, result.turn.slug));
-            }}
+                : "Build a rotation for prayer, Family Home Evening, or any other family turn."
+            }
           />
-        </DialogContent>
-      </Dialog>
+        }
+        content={
+          <ModalContent>
+            <TurnForm
+              key={createOpen ? "open" : "closed"}
+              formId="create-turn-form"
+              members={members.data ?? []}
+              pending={create.isPending}
+              error={create.isError ? create.error.message : undefined}
+              submitLabel={responsibility ? "Create responsibility" : "Create turn"}
+              view={view}
+              onSubmit={async (input) => {
+                const result = await create.mutateAsync(input);
+                setCreateOpen(false);
+                router.push(viewPath(view, result.turn.slug));
+              }}
+            />
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
+            <Button type="submit" form="create-turn-form" disabled={create.isPending}>
+              {responsibility ? "Create responsibility" : "Create turn"}
+            </Button>
+          </ModalFooter>
+        }
+      />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_1fr]">
         <Card>
           <CardHeader>

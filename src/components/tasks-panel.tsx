@@ -4,10 +4,10 @@ import { FormEvent, useMemo, useState } from "react";
 import { HiOutlinePlus } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { useDefaultFamily } from "@/hooks/use-families";
 import {
@@ -153,24 +153,26 @@ export function ListsPanel() {
         </div>
       ) : null}
 
-      <Dialog
+      <Modal
         open={formOpen}
         onOpenChange={(open) => {
           if (!open) {
             resetForm();
           }
         }}
-      >
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Edit task" : "Add task"}</DialogTitle>
-            <DialogDescription>
-              {editing
+        onSubmit={onSubmit}
+        header={
+          <ModalHeader
+            title={editing ? "Edit task" : "Add task"}
+            description={
+              editing
                 ? "Update this task on your Google Tasks list."
-                : "Add a task to one of your lists, or create a new list such as Groceries."}
-            </DialogDescription>
-          </DialogHeader>
-          <form className="flex flex-col gap-3" onSubmit={onSubmit}>
+                : "Add a task to one of your lists, or create a new list such as Groceries."
+            }
+          />
+        }
+        content={
+          <ModalContent>
             {editing ? null : (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="task-list">List</Label>
@@ -222,17 +224,19 @@ export function ListsPanel() {
             {createList.isError ? <p className="text-sm text-destructive">{createList.error.message}</p> : null}
             {createTask.isError ? <p className="text-sm text-destructive">{createTask.error.message}</p> : null}
             {updateTask.isError ? <p className="text-sm text-destructive">{updateTask.error.message}</p> : null}
-            <div className="flex gap-2">
-              <Button type="submit" disabled={createList.isPending || createTask.isPending || updateTask.isPending}>
-                {editing ? "Save task" : creatingList ? "Create list" : "Add task"}
-              </Button>
-              <Button type="button" variant="outline" onClick={resetForm}>
-                Cancel
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={resetForm}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={createList.isPending || createTask.isPending || updateTask.isPending}>
+              {editing ? "Save task" : creatingList ? "Create list" : "Add task"}
+            </Button>
+          </ModalFooter>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_1fr]">
         <Card>

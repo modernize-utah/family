@@ -4,9 +4,9 @@ import { FormEvent, useState } from "react";
 import { mealErrorMessage, mealSelectClass } from "@/components/meal-avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { useCloseMealRequest, useCreateMealRequest } from "@/hooks/use-meals";
 import { formatMealDate, MEAL_REQUEST_NOTE_MAX_LENGTH, mealRequestSummary } from "@/lib/meal-rules";
@@ -48,13 +48,13 @@ export function MealRequestDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Request a suggestion</DialogTitle>
-          <DialogDescription>Ask a family member to suggest a dinner.</DialogDescription>
-        </DialogHeader>
-        <form className="flex flex-col gap-3" onSubmit={onSubmit}>
+    <Modal
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      onSubmit={onSubmit}
+      header={<ModalHeader title="Request a suggestion" description="Ask a family member to suggest a dinner." />}
+      content={
+        <ModalContent>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="meal-request-member">Family member</Label>
             <select
@@ -93,17 +93,19 @@ export function MealRequestDialog({
               {error}
             </p>
           ) : null}
-          <div className="flex gap-2">
-            <Button type="submit" disabled={!personId || createRequest.isPending}>
-              Send request
-            </Button>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </ModalContent>
+      }
+      footer={
+        <ModalFooter>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!personId || createRequest.isPending}>
+            Send request
+          </Button>
+        </ModalFooter>
+      }
+    />
   );
 }
 

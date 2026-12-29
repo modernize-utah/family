@@ -4,14 +4,6 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   Item,
   ItemActions,
   ItemContent,
@@ -20,6 +12,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { Slider } from "@/components/ui/slider";
 import { useDeleteAvatar, useUploadAvatar } from "@/hooks/use-me";
 import {
@@ -188,13 +181,13 @@ export function ProfilePicUploader({
       ) : null}
       {error && !source ? <p className="text-sm text-destructive">{error}</p> : null}
       {remove.isError ? <p className="text-sm text-destructive">{remove.error.message}</p> : null}
-      <Dialog open={Boolean(source)} onOpenChange={(open) => (!open ? closeCropper() : undefined)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Adjust photo</DialogTitle>
-            <DialogDescription>Drag to shift the photo and use the slider to scale it inside the circle.</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col items-center gap-4">
+      <Modal
+        open={Boolean(source)}
+        onOpenChange={(open) => (!open ? closeCropper() : undefined)}
+        size="Small"
+        header={<ModalHeader title="Adjust photo" description="Drag to shift the photo and use the slider to scale it inside the circle." />}
+        content={
+          <ModalContent className="items-center gap-4">
             <div
               className="relative size-64 cursor-grab overflow-hidden rounded-full bg-muted active:cursor-grabbing"
               onPointerDown={onPointerDown}
@@ -239,17 +232,19 @@ export function ProfilePicUploader({
               />
             </div>
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={closeCropper}>
+          </ModalContent>
+        }
+        footer={
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={closeCropper}>
               Cancel
             </Button>
             <Button type="button" onClick={() => void onSave()} disabled={upload.isPending || !natural.width}>
               Save photo
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        }
+      />
     </>
   );
 }

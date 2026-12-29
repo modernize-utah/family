@@ -2,7 +2,7 @@
 
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Modal, ModalContent, ModalHeader, type ModalProps } from "@/components/ui/modal";
 import { FAVORITE_KIND_LABELS, favoriteLinkHost, favoriteSummary, type Favorite, type FavoriteItem } from "@/lib/favorites";
 import { cn } from "@/lib/utils";
 
@@ -126,12 +126,12 @@ export function FavoriteViewDialog({
   favorite,
   onClose,
   showVisibility = false,
-  children,
+  actions,
 }: {
   favorite: Favorite;
   onClose: () => void;
   showVisibility?: boolean;
-  children?: ReactNode;
+  actions?: ModalProps["footer"];
 }) {
   const details = [
     FAVORITE_KIND_LABELS[favorite.kind],
@@ -139,13 +139,12 @@ export function FavoriteViewDialog({
     favorite.retiredAt ? retiredLabel(favorite.retiredAt) : null,
   ].filter(Boolean);
   return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
-      <DialogContent className="flex max-h-[90dvh] max-w-lg flex-col">
-        <DialogHeader>
-          <DialogTitle className="break-words">{favorite.title}</DialogTitle>
-          <DialogDescription>{details.join(" · ")}</DialogDescription>
-        </DialogHeader>
-        <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 py-1">
+    <Modal
+      open
+      onOpenChange={(open) => (!open ? onClose() : undefined)}
+      header={<ModalHeader title={favorite.title} description={details.join(" · ")} />}
+      content={
+        <ModalContent className="gap-5">
           {favorite.preference ? (
             <Section title="Preference">
               <p className="text-sm break-words whitespace-pre-wrap">{favorite.preference}</p>
@@ -161,10 +160,10 @@ export function FavoriteViewDialog({
               <ItemList items={favorite.dislikes} ranked={false} />
             </Section>
           ) : null}
-        </div>
-        {children ? <div className="mt-4">{children}</div> : null}
-      </DialogContent>
-    </Dialog>
+        </ModalContent>
+      }
+      footer={actions}
+    />
   );
 }
 

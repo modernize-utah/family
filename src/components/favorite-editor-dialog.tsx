@@ -3,7 +3,7 @@
 import { ArrowDownIcon, ArrowUpIcon, PaperclipIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -246,17 +246,16 @@ function ItemRow({
   );
 }
 
-function FavoriteForm({
+export function FavoriteEditorDialog({
   favorite,
   onDone,
   onCancel,
-  onBusy,
 }: {
   favorite: Favorite | null;
   onDone: (favorite: Favorite) => void;
   onCancel: () => void;
-  onBusy: (busy: boolean) => void;
 }) {
+  const [busy, onBusy] = useState(false);
   const save = useSaveFavorite();
   const [form, setForm] = useState<Form>(() => initialForm(favorite));
   const [error, setError] = useState<string | null>(null);
@@ -400,106 +399,95 @@ function FavoriteForm({
   }
 
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col gap-3"
+    <Modal
+      open
+      onOpenChange={(open) => (!open && !busy ? onCancel() : undefined)}
+      onInteractOutside={(event) => event.preventDefault()}
       onSubmit={onSubmit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
-          event.preventDefault();
-        }
-      }}
-    >
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1">
-        <fieldset disabled={save.isPending} className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="favoriteTitle">Title</Label>
-            <Input
-              id="favoriteTitle"
-              value={form.title}
-              placeholder="Lego Sets, Ice Cream, Candy…"
-              maxLength={FAVORITE_TITLE_MAX}
-              required
-              onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
+      header={
+        <ModalHeader
+          title={favorite ? "Edit favorite" : "Add favorite"}
+          description="Use the paperclip on any item to add a link or image."
+        />
+      }
+      content={
+        <ModalContent
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <fieldset disabled={save.isPending} className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="favoriteKind">Format</Label>
-              <select
-                id="favoriteKind"
-                className="h-9 rounded-md border bg-background px-2 text-sm"
-                value={form.kind}
-                onChange={(event) => changeKind(event.target.value as FavoriteKind)}
-              >
-                {FAVORITE_KINDS.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {FAVORITE_KIND_LABELS[kind]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="favoriteVisibility">Visibility</Label>
-              <VisibilitySelect
-                id="favoriteVisibility"
-                value={form.visibility}
-                onChange={(visibility) => setForm((current) => ({ ...current, visibility }))}
+              <Label htmlFor="favoriteTitle">Title</Label>
+              <Input
+                id="favoriteTitle"
+                value={form.title}
+                placeholder="Lego Sets, Ice Cream, Candy…"
+                maxLength={FAVORITE_TITLE_MAX}
+                required
+                onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
               />
             </div>
-          </div>
-          {renderList("likes")}
-          {renderList("dislikes")}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="favoritePreference">Preference (optional)</Label>
-            <Textarea
-              id="favoritePreference"
-              value={form.preference}
-              placeholder="General guidance, like “I prefer fruity and sour more than chocolate”"
-              maxLength={FAVORITE_PREFERENCE_MAX}
-              onChange={(event) => setForm((current) => ({ ...current, preference: event.target.value }))}
-            />
-          </div>
-        </fieldset>
-      </div>
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={save.isPending || loadingImages > 0 || !form.title.trim()}>
-          {save.isPending ? "Saving…" : "Save"}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-export function FavoriteEditorDialog({
-  favorite,
-  onDone,
-  onCancel,
-}: {
-  favorite: Favorite | null;
-  onDone: (favorite: Favorite) => void;
-  onCancel: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog open onOpenChange={(open) => (!open && !busy ? onCancel() : undefined)}>
-      <DialogContent
-        className="flex max-h-[90dvh] max-w-xl flex-col"
-        onInteractOutside={(event) => event.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>{favorite ? "Edit favorite" : "Add favorite"}</DialogTitle>
-          <DialogDescription>Use the paperclip on any item to add a link or image.</DialogDescription>
-        </DialogHeader>
-        <FavoriteForm favorite={favorite} onDone={onDone} onCancel={onCancel} onBusy={setBusy} />
-      </DialogContent>
-    </Dialog>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="favoriteKind">Format</Label>
+                <select
+                  id="favoriteKind"
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                  value={form.kind}
+                  onChange={(event) => changeKind(event.target.value as FavoriteKind)}
+                >
+                  {FAVORITE_KINDS.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {FAVORITE_KIND_LABELS[kind]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="favoriteVisibility">Visibility</Label>
+                <VisibilitySelect
+                  id="favoriteVisibility"
+                  value={form.visibility}
+                  onChange={(visibility) => setForm((current) => ({ ...current, visibility }))}
+                />
+              </div>
+            </div>
+            {renderList("likes")}
+            {renderList("dislikes")}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="favoritePreference">Preference (optional)</Label>
+              <Textarea
+                id="favoritePreference"
+                value={form.preference}
+                placeholder="General guidance, like “I prefer fruity and sour more than chocolate”"
+                maxLength={FAVORITE_PREFERENCE_MAX}
+                onChange={(event) => setForm((current) => ({ ...current, preference: event.target.value }))}
+              />
+            </div>
+          </fieldset>
+        </ModalContent>
+      }
+      footer={
+        <ModalFooter
+          message={
+            error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null
+          }
+        >
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={save.isPending || loadingImages > 0 || !form.title.trim()}>
+            {save.isPending ? "Saving…" : "Save"}
+          </Button>
+        </ModalFooter>
+      }
+    />
   );
 }
