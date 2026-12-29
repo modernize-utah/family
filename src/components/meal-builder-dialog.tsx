@@ -21,6 +21,7 @@ export function MealBuilderDialog({
   meal,
   saving,
   onSave,
+  requestNote,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -30,6 +31,7 @@ export function MealBuilderDialog({
   meal?: Meal | null;
   saving: boolean;
   onSave: (input: MealInput) => Promise<void>;
+  requestNote?: string;
 }) {
   const initialRuleSetId = meal?.ruleSetId ?? defaultRuleSetId ?? "";
   const [name, setName] = useState(meal?.name ?? "");
@@ -76,7 +78,7 @@ export function MealBuilderDialog({
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{meal ? "Edit meal" : "Add a meal"}</DialogTitle>
-          <DialogDescription>Name the meal and add each part.</DialogDescription>
+          <DialogDescription className="break-words">{requestNote || "Name the meal and add each part."}</DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={onSubmit}>
           <div className="flex flex-col gap-1.5">

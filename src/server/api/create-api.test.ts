@@ -929,4 +929,49 @@ describe("meals API", () => {
     });
     expect(response.status).toBe(403);
   });
+
+  it("routes prep items and suggestion requests", async () => {
+    const meals = {
+      createPrepItem: jest.fn(async () => ({ id: "mprep_1" })),
+      updatePrepItem: jest.fn(async () => ({ id: "mprep_1" })),
+      deletePrepItem: jest.fn(async () => undefined),
+      listMyRequests: jest.fn(async () => []),
+      createRequest: jest.fn(async () => ({ id: "mreq_1" })),
+      declineRequest: jest.fn(async () => undefined),
+      cancelRequest: jest.fn(async () => undefined),
+    };
+    const app = createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      meals: meals as never,
+    });
+    const call = async (method: string, path: string, body?: object) =>
+      (
+        await app.request(`http://localhost/api/v1${path}`, {
+          method,
+          headers: { origin: "http://localhost", "content-type": "application/json" },
+          body: body ? JSON.stringify(body) : undefined,
+        })
+      ).status;
+    const base = "/families/family_1/meals";
+    const item = { date: "2026-12-29", kind: "prep", title: "Thaw beef", time: "08:00", addToCalendar: true };
+    expect(await call("POST", `${base}/prep-items`, item)).toBe(201);
+    expect(meals.createPrepItem).toHaveBeenCalledWith(expect.anything(), "family_1", item);
+    expect(await call("POST", `${base}/prep-items`, { ...item, destination: "elsewhere" })).toBe(400);
+    expect(await call("PATCH", `${base}/prep-items/mprep_1`, item)).toBe(200);
+    expect(await call("DELETE", `${base}/prep-items/mprep_1`)).toBe(204);
+    expect(await call("GET", "/meals/requests")).toBe(200);
+    expect(await call("POST", `${base}/requests`, { personId: "person_2" })).toBe(201);
+    expect(await call("POST", `${base}/requests/mreq_1/decline`)).toBe(204);
+    expect(await call("POST", `${base}/requests/mreq_1/cancel`)).toBe(204);
+    expect(meals.declineRequest).toHaveBeenCalled();
+    expect(meals.cancelRequest).toHaveBeenCalled();
+  });
 });

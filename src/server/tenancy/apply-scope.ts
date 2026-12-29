@@ -69,6 +69,8 @@ const USER_MODELS = new Set([
   "Meal",
   "MealItem",
   "MealPlan",
+  "MealPrepItem",
+  "MealSuggestionRequest",
 ]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
@@ -117,6 +119,8 @@ const FAMILY_MODELS = new Set([
   "Meal",
   "MealItem",
   "MealPlan",
+  "MealPrepItem",
+  "MealSuggestionRequest",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "FamilyConnectionInvite", "User"]);
 const ASSIGNMENT_JOB_MODELS = new Set([

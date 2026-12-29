@@ -283,6 +283,31 @@ export function createFieldsService() {
       };
     },
 
+    /** Profile images for the given people, limited to those the viewer may see. */
+    async visibleImages(actor: Actor, personIds: string[]): Promise<Map<string, string>> {
+      const userId = requireUser(actor);
+      const images = new Map<string, string>();
+      if (personIds.length === 0) {
+        return images;
+      }
+      const index = await loadRelationshipIndex(userId);
+      for (const personId of new Set(personIds)) {
+        const person = await findPersonById(userId, personId);
+        if (!person?.userId) {
+          continue;
+        }
+        const profile = await findProfileByUserId(userId, person.userId);
+        if (!profile?.image) {
+          continue;
+        }
+        const visibilities = await listVisibilities(userId, person.id);
+        if (canViewBuiltinField("image", visibilities.image, person.id, index)) {
+          images.set(person.id, profile.image);
+        }
+      }
+      return images;
+    },
+
     async publicProfile(slug: string) {
       const row = await findPersonBySlugPublic(slug);
       if (!row) {

@@ -116,6 +116,7 @@ export function useDeleteCalendarEvent(familyId: string) {
     mutationFn: (eventId: string) =>
       api(`/api/v1/families/${familyId}/calendar/events/${eventId}`, { method: "DELETE" }),
     onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["meals", familyId] });
       await queryClient.invalidateQueries({ queryKey: ["calendar", familyId, "events"] });
     },
   });

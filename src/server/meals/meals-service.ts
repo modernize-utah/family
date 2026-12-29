@@ -1,7 +1,21 @@
 import type { Actor } from "@/server/auth/actor";
-import { findFamilyForUser, getFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
+import { zonedLocalToUtc } from "@/lib/assignment-schedule";
+import type { CalendarService } from "@/server/calendar/calendar-service";
+import type { CalendarEventInput } from "@/server/calendar/types";
+import type { createFieldsService } from "@/server/privacy/fields-service";
+import { findFamilyForUser, getDefaultFamilyForUser, getFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 import {
   createMealForUser,
+  createMealPrepItemForUser,
+  createMealRequestForUser,
+  deleteMealPrepItemForUser,
+  findMealRequestForUser,
+  getMealPrepItemForUser,
+  listActiveMealRequestsForUser,
+  listMealPrepItemsForUser,
+  listOpenMealRequestsForPerson,
+  updateMealPrepItemForUser,
+  updateOpenMealRequestForUser,
   createMealRuleSetForUser,
   currentMealPerson,
   deleteMealForUser,
@@ -22,8 +36,17 @@ import {
 import { canManageMeals } from "@/server/family/constants";
 import type { Family, FamilyMember } from "@/server/family/types";
 import {
+  availableRuleSetsOnDate,
   birthdaysOnDate,
+  chooseRuleSet,
+  DEFAULT_MEAL_SLOT,
+  isMealPrepKind,
   isMealSlot,
+  isMealTime,
+  MEAL_PREP_EVENT_MINUTES,
+  MEAL_PREP_KIND_LABELS,
+  MEAL_PREP_TITLE_MAX_LENGTH,
+  MEAL_REQUEST_NOTE_MAX_LENGTH,
   MEAL_INSTRUCTIONS_MAX_LENGTH,
   ruleSetAvailableOnDate,
   weekdayFromDateKey,
@@ -34,6 +57,10 @@ import type {
   MealInput,
   MealPlan,
   MealPlanInput,
+  MealPrepItem,
+  MealPrepItemInput,
+  MealSuggestionRequest,
+  MealSuggestionRequestInput,
   MealRuleSet,
   MealRuleSetGrant,
   MealRuleSetInput,
@@ -127,7 +154,202 @@ function assertMealReady(items: Array<{ name: string }>) {
   }
 }
 
-export function createMealsService() {
+function normalizeTimeZone(value: string | undefined): string {
+  const timeZone = value?.trim() || "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+  } catch {
+    throw new ValidationError("Choose a valid time zone");
+  }
+  return timeZone;
+}
+
+function normalizePrepItem(input: MealPrepItemInput, date: string, fallbackTimeZone = "UTC") {
+  if (!isMealPrepKind(input.kind)) {
+    throw new ValidationError("Choose a prep step or a need");
+  }
+  const title = input.title.trim();
+  if (!title) {
+    throw new ValidationError("Description is required");
+  }
+  if (title.length > MEAL_PREP_TITLE_MAX_LENGTH) {
+    throw new ValidationError(`Description must be ${MEAL_PREP_TITLE_MAX_LENGTH} characters or fewer`);
+  }
+  const time = input.time?.trim() || null;
+  if (time && !isMealTime(time)) {
+    throw new ValidationError("Use a time like 17:30");
+  }
+  if (input.addToCalendar && !time) {
+    throw new ValidationError("Add a time before adding this to the calendar");
+  }
+  return {
+    kind: input.kind,
+    title,
+    dueDate: requireDateKey(input.dueDate || date),
+    time,
+    timeZone: normalizeTimeZone(input.timeZone || fallbackTimeZone),
+  };
+}
+
+function prepEventInput(
+  item: ReturnType<typeof normalizePrepItem>,
+  date: string,
+  mealName: string | undefined,
+  destination: "personal" | "family",
+): CalendarEventInput {
+  const [year, month, day] = item.dueDate.split("-").map(Number) as [number, number, number];
+  const [hour, minute] = (item.time ?? "00:00").split(":").map(Number) as [number, number];
+  const startsAt = zonedLocalToUtc(year, month, day, hour, minute, item.timeZone);
+  const endsAt = new Date(startsAt.getTime() + MEAL_PREP_EVENT_MINUTES * 60_000);
+  return {
+    title: item.title,
+    description: `${MEAL_PREP_KIND_LABELS[item.kind]} for ${mealName || "dinner"} on ${date}`,
+    startsAt: startsAt.toISOString(),
+    endsAt: endsAt.toISOString(),
+    allDay: false,
+    timeZone: item.timeZone,
+    destination,
+  };
+}
+
+async function dinnerOnDate(userId: string, familyId: string, date: string): Promise<MealPlan | null> {
+  const plans = await listMealPlansForUser(userId, familyId, date, date);
+  return plans.find((plan) => plan.slot === DEFAULT_MEAL_SLOT) ?? null;
+}
+
+/** Plans an accepted meal on the day it was requested for, when that day is still open. */
+async function planRequestedMeal(userId: string, familyId: string, meal: Meal, plannedByPersonId: string) {
+  const request = await findMealRequestForUser(userId, familyId, { mealId: meal.id });
+  if (!request?.date || request.status !== "fulfilled") {
+    return;
+  }
+  const date = request.date;
+  if (await dinnerOnDate(userId, familyId, date)) {
+    return;
+  }
+  const ruleSets = await listMealRuleSetsForUser(userId, familyId);
+  let ruleSetId: string | null = null;
+  if (ruleSets.length > 0) {
+    const members = await listFamilyMembers(userId, familyId);
+    const grants = await listMealRuleSetGrantsForUser(userId, familyId, date, date);
+    const birthdayOnDate = birthdaysOnDate(
+      members.map((member) => member.person.birthDate),
+      date,
+    );
+    const chosen = chooseRuleSet(availableRuleSetsOnDate(ruleSets, date, { birthdayOnDate, grants }), meal.ruleSetId);
+    if (!chosen) {
+      return;
+    }
+    ruleSetId = chosen.id;
+  }
+  await upsertMealPlanForUser(userId, familyId, {
+    date,
+    slot: DEFAULT_MEAL_SLOT,
+    mealId: meal.id,
+    ruleSetId,
+    plannedByPersonId,
+  });
+}
+
+async function recordRequestResponse(
+  userId: string,
+  familyId: string,
+  request: MealSuggestionRequest | null,
+  meal: Meal,
+  submitted: boolean,
+) {
+  if (request?.status === "open") {
+    await updateOpenMealRequestForUser(userId, familyId, request.id, {
+      status: submitted ? "fulfilled" : "open",
+      mealId: meal.id,
+    });
+  }
+  if (request && meal.status === "accepted") {
+    await planRequestedMeal(userId, familyId, meal, meal.acceptedByPersonId ?? meal.createdByPersonId);
+  }
+}
+
+export function createMealsService(
+  deps: {
+    calendar?: Pick<CalendarService, "createEvent" | "updateEvent" | "deleteEvent">;
+    fields?: Pick<ReturnType<typeof createFieldsService>, "visibleImages">;
+  } = {},
+) {
+  function requireCalendar() {
+    if (!deps.calendar) {
+      throw new ValidationError("Calendar is not available");
+    }
+    return deps.calendar;
+  }
+
+  async function eventInputFor(
+    userId: string,
+    familyId: string,
+    date: string,
+    item: ReturnType<typeof normalizePrepItem>,
+    destination: "personal" | "family",
+  ) {
+    const plan = await dinnerOnDate(userId, familyId, date);
+    return prepEventInput(item, date, plan?.mealName, destination);
+  }
+
+  async function createPrepEvent(
+    actor: Actor,
+    userId: string,
+    familyId: string,
+    date: string,
+    item: ReturnType<typeof normalizePrepItem>,
+    destination: "personal" | "family",
+  ): Promise<string> {
+    const calendar = requireCalendar();
+    const event = await calendar.createEvent(actor, familyId, await eventInputFor(userId, familyId, date, item, destination));
+    if (!event) {
+      throw new ValidationError("The calendar event could not be saved");
+    }
+    return event.id;
+  }
+
+  async function deletePrepEvent(actor: Actor, familyId: string, eventId: string) {
+    try {
+      await requireCalendar().deleteEvent(actor, familyId, eventId);
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) {
+        throw error;
+      }
+    }
+  }
+
+  async function requirePrepItem(userId: string, familyId: string, itemId: string) {
+    const item = await getMealPrepItemForUser(userId, familyId, itemId);
+    if (!item) {
+      throw new NotFoundError("Prep item not found");
+    }
+    return item;
+  }
+
+  async function closeRequest(
+    actor: Actor,
+    familyIdOrSlug: string,
+    requestId: string,
+    status: "declined" | "cancelled",
+  ): Promise<void> {
+    const userId = requireUser(actor);
+    const family = await resolveFamily(userId, familyIdOrSlug);
+    const membership = await requireMember(userId, family.id);
+    const request = await findMealRequestForUser(userId, family.id, { id: requestId });
+    if (!request) {
+      throw new NotFoundError("Request not found");
+    }
+    const allowed =
+      status === "cancelled" ? canManageMeals(membership) : request.requestedOfPersonId === membership.personId;
+    if (!allowed) {
+      throw new ForbiddenError("You cannot change this request");
+    }
+    if (!(await updateOpenMealRequestForUser(userId, family.id, request.id, { status }))) {
+      throw new ValidationError("This request is already closed");
+    }
+  }
+
   return {
     async overview(
       actor: Actor,
@@ -144,19 +366,28 @@ export function createMealsService() {
       const from = requireDateKey(range.from);
       const to = requireDateKey(range.to);
       const canManage = canManageMeals(membership);
-      const [ruleSets, meals, plans, grants] = await Promise.all([
+      const [ruleSets, meals, plans, grants, prepItems, requests] = await Promise.all([
         listMealRuleSetsForUser(userId, family.id),
         listMealsForUser(userId, family.id),
         listMealPlansForUser(userId, family.id, from, to),
         listMealRuleSetGrantsForUser(userId, family.id, from, to),
+        listMealPrepItemsForUser(userId, family.id, from, to),
+        listActiveMealRequestsForUser(userId, family.id),
       ]);
+      const shown = visibleMeals(meals, person.id, canManage);
+      const images = deps.fields
+        ? await deps.fields.visibleImages(actor, shown.map((meal) => meal.createdByPersonId))
+        : new Map<string, string>();
       return {
         canManage,
+        viewerPersonId: person.id,
         defaultRuleSetId: defaultRuleSet(ruleSets)?.id ?? null,
         ruleSets,
-        meals: visibleMeals(meals, person.id, canManage),
+        meals: shown.map((meal) => ({ ...meal, createdByImage: images.get(meal.createdByPersonId) ?? null })),
         plans,
         grants,
+        prepItems,
+        requests: canManage ? requests : requests.filter((request) => request.requestedOfPersonId === person.id),
       };
     },
 
@@ -241,7 +472,17 @@ export function createMealsService() {
         assertMealReady(items);
       }
       const accepted = canManage && submit;
-      return createMealForUser(userId, family.id, {
+      let request: MealSuggestionRequest | null = null;
+      if (input.requestId) {
+        request = await findMealRequestForUser(userId, family.id, { id: input.requestId });
+        if (!request || request.requestedOfPersonId !== person.id) {
+          throw new NotFoundError("Request not found");
+        }
+        if (request.status !== "open") {
+          throw new ValidationError("This request is already closed");
+        }
+      }
+      const created = await createMealForUser(userId, family.id, {
         name: normalizeName(input.name, "Meal name"),
         status: accepted ? "accepted" : submit ? "pending" : "draft",
         ruleSetId: ruleSet?.id ?? null,
@@ -250,6 +491,8 @@ export function createMealsService() {
         acceptedAt: accepted ? new Date() : null,
         items,
       });
+      await recordRequestResponse(userId, family.id, request, created, submit);
+      return created;
     },
 
     async updateMeal(actor: Actor, familyIdOrSlug: string, mealId: string, input: MealInput): Promise<Meal> {
@@ -310,6 +553,10 @@ export function createMealsService() {
       if (!updated) {
         throw new NotFoundError("Meal not found");
       }
+      if (submit && meal.status !== "accepted") {
+        const request = await findMealRequestForUser(userId, family.id, { mealId });
+        await recordRequestResponse(userId, family.id, request, updated, true);
+      }
       return updated;
     },
 
@@ -320,7 +567,7 @@ export function createMealsService() {
       if (!meal) {
         throw new NotFoundError("Meal not found");
       }
-      return createMealsService().updateMeal(actor, familyIdOrSlug, mealId, {
+      return this.updateMeal(actor, familyIdOrSlug, mealId, {
         name: meal.name,
         items: meal.items,
         submit: true,
@@ -350,6 +597,8 @@ export function createMealsService() {
       if (!updated) {
         throw new NotFoundError("Meal not found");
       }
+      const request = await findMealRequestForUser(userId, family.id, { mealId });
+      await recordRequestResponse(userId, family.id, request, updated, true);
       return updated;
     },
 
@@ -467,6 +716,142 @@ export function createMealsService() {
         date,
         grantedByPersonId: membership.personId,
       });
+    },
+
+    async createPrepItem(actor: Actor, familyIdOrSlug: string, input: MealPrepItemInput): Promise<MealPrepItem> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const membership = await requireMealParent(userId, family.id);
+      const date = requireDateKey(input.date);
+      const item = normalizePrepItem(input, date);
+      const calendarEventId = input.addToCalendar
+        ? await createPrepEvent(actor, userId, family.id, date, item, input.destination ?? "family")
+        : null;
+      try {
+        return await createMealPrepItemForUser(userId, family.id, {
+          ...item,
+          date,
+          calendarEventId,
+          createdByPersonId: membership.personId,
+        });
+      } catch (error) {
+        if (calendarEventId) {
+          await deletePrepEvent(actor, family.id, calendarEventId).catch(() => undefined);
+        }
+        throw error;
+      }
+    },
+
+    async updatePrepItem(
+      actor: Actor,
+      familyIdOrSlug: string,
+      itemId: string,
+      input: MealPrepItemInput,
+    ): Promise<MealPrepItem> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      await requireMealParent(userId, family.id);
+      const existing = await requirePrepItem(userId, family.id, itemId);
+      const item = normalizePrepItem(input, existing.date, existing.timeZone);
+      const destination = input.destination ?? "family";
+      const linked = Boolean(item.time) && (input.addToCalendar ?? Boolean(existing.calendarEventId));
+      let calendarEventId = existing.calendarEventId;
+      let createdEventId: string | null = null;
+      if (calendarEventId && !linked) {
+        await deletePrepEvent(actor, family.id, calendarEventId);
+        calendarEventId = null;
+      } else if (calendarEventId) {
+        const changed =
+          item.title !== existing.title ||
+          item.kind !== existing.kind ||
+          item.dueDate !== existing.dueDate ||
+          item.time !== existing.time ||
+          item.timeZone !== existing.timeZone;
+        if (changed) {
+          await requireCalendar().updateEvent(
+            actor,
+            family.id,
+            calendarEventId,
+            await eventInputFor(userId, family.id, existing.date, item, destination),
+          );
+        }
+      } else if (linked) {
+        createdEventId = await createPrepEvent(actor, userId, family.id, existing.date, item, destination);
+        calendarEventId = createdEventId;
+      }
+      try {
+        const updated = await updateMealPrepItemForUser(userId, family.id, itemId, { ...item, calendarEventId });
+        if (!updated) {
+          throw new NotFoundError("Prep item not found");
+        }
+        return updated;
+      } catch (error) {
+        if (createdEventId) {
+          await deletePrepEvent(actor, family.id, createdEventId).catch(() => undefined);
+        }
+        throw error;
+      }
+    },
+
+    async deletePrepItem(actor: Actor, familyIdOrSlug: string, itemId: string): Promise<void> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      await requireMealParent(userId, family.id);
+      const existing = await requirePrepItem(userId, family.id, itemId);
+      if (existing.calendarEventId) {
+        await deletePrepEvent(actor, family.id, existing.calendarEventId);
+      }
+      await deleteMealPrepItemForUser(userId, family.id, itemId);
+    },
+
+    async listMyRequests(actor: Actor): Promise<MealSuggestionRequest[]> {
+      const userId = requireUser(actor);
+      const family = await getDefaultFamilyForUser(userId);
+      const person = family ? await currentMealPerson(userId) : null;
+      if (!family || !person) {
+        return [];
+      }
+      return listOpenMealRequestsForPerson(userId, family.id, person.id);
+    },
+
+    async createRequest(
+      actor: Actor,
+      familyIdOrSlug: string,
+      input: MealSuggestionRequestInput,
+    ): Promise<MealSuggestionRequest> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const membership = await requireMealParent(userId, family.id);
+      if (input.personId === membership.personId) {
+        throw new ValidationError("Choose another family member");
+      }
+      const members = await listFamilyMembers(userId, family.id);
+      if (!members.some((member) => member.personId === input.personId)) {
+        throw new NotFoundError("Family member not found");
+      }
+      const date = input.date ? requireDateKey(input.date) : null;
+      const note = (input.note ?? "").trim();
+      if (note.length > MEAL_REQUEST_NOTE_MAX_LENGTH) {
+        throw new ValidationError(`Note must be ${MEAL_REQUEST_NOTE_MAX_LENGTH} characters or fewer`);
+      }
+      const open = await listOpenMealRequestsForPerson(userId, family.id, input.personId);
+      if (open.some((request) => request.date === date)) {
+        throw new ValidationError("This member already has an open request for that");
+      }
+      return createMealRequestForUser(userId, family.id, {
+        requestedByPersonId: membership.personId,
+        requestedOfPersonId: input.personId,
+        date,
+        note,
+      });
+    },
+
+    async declineRequest(actor: Actor, familyIdOrSlug: string, requestId: string): Promise<void> {
+      await closeRequest(actor, familyIdOrSlug, requestId, "declined");
+    },
+
+    async cancelRequest(actor: Actor, familyIdOrSlug: string, requestId: string): Promise<void> {
+      await closeRequest(actor, familyIdOrSlug, requestId, "cancelled");
     },
 
     async revokeGrant(actor: Actor, familyIdOrSlug: string, ruleSetId: string, dateKey: string): Promise<void> {

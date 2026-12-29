@@ -72,6 +72,24 @@ const mealInput = z.object({
   ruleSetId: z.string().nullable().optional(),
   items: z.array(z.object({ name: z.string() })).optional(),
   submit: z.boolean().optional(),
+  requestId: z.string().nullable().optional(),
+});
+
+const mealPrepItemInput = z.object({
+  date: z.string(),
+  kind: z.string(),
+  title: z.string(),
+  dueDate: z.string().optional(),
+  time: z.string().nullable().optional(),
+  timeZone: z.string().optional(),
+  addToCalendar: z.boolean().optional(),
+  destination: z.enum(["personal", "family"]).optional(),
+});
+
+const mealRequestInput = z.object({
+  personId: z.string(),
+  date: z.string().nullable().optional(),
+  note: z.string().optional(),
 });
 
 const mealPlanInput = z.object({
@@ -2331,6 +2349,108 @@ export function createApi(deps: {
         c.req.query("date") ?? "",
         c.req.query("slot") ?? "",
       );
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/meals/requests", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ requests: await deps.meals.listMyRequests(c.get("actor")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/prep-items", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealPrepItemInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const item = await deps.meals.createPrepItem(c.get("actor"), c.req.param("familyId"), parsed.data);
+      return c.json({ item }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/meals/prep-items/:itemId", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealPrepItemInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const item = await deps.meals.updatePrepItem(c.get("actor"), c.req.param("familyId"), c.req.param("itemId"), parsed.data);
+      return c.json({ item });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/meals/prep-items/:itemId", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.meals.deletePrepItem(c.get("actor"), c.req.param("familyId"), c.req.param("itemId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/requests", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealRequestInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const request = await deps.meals.createRequest(c.get("actor"), c.req.param("familyId"), parsed.data);
+      return c.json({ request }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/requests/:requestId/decline", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.meals.declineRequest(c.get("actor"), c.req.param("familyId"), c.req.param("requestId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/requests/:requestId/cancel", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.meals.cancelRequest(c.get("actor"), c.req.param("familyId"), c.req.param("requestId"));
       return c.body(null, 204);
     } catch (error) {
       const mapped = handleError(error);

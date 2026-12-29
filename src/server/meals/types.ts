@@ -1,4 +1,4 @@
-import type { MealSlot, MealStatus } from "@/lib/meal-rules";
+import type { MealPrepKind, MealRequestStatus, MealSlot, MealStatus } from "@/lib/meal-rules";
 
 export type MealRuleSet = {
   id: string;
@@ -25,6 +25,7 @@ export type Meal = {
   ruleSetId: string | null;
   createdByPersonId: string;
   createdByName: string;
+  createdByImage?: string | null;
   acceptedByPersonId: string | null;
   acceptedAt: string | null;
   items: MealItem[];
@@ -65,6 +66,7 @@ export type MealInput = {
   ruleSetId?: string | null;
   items?: Array<{ name: string }>;
   submit?: boolean;
+  requestId?: string | null;
 };
 
 export type MealPlanInput = {
@@ -74,11 +76,58 @@ export type MealPlanInput = {
   ruleSetId?: string | null;
 };
 
+export type MealPrepItem = {
+  id: string;
+  familyId: string;
+  date: string;
+  kind: MealPrepKind;
+  title: string;
+  dueDate: string;
+  time: string | null;
+  timeZone: string;
+  calendarEventId: string | null;
+  createdByPersonId: string | null;
+};
+
+export type MealPrepItemInput = {
+  date: string;
+  kind: string;
+  title: string;
+  dueDate?: string;
+  time?: string | null;
+  timeZone?: string;
+  addToCalendar?: boolean;
+  destination?: "personal" | "family";
+};
+
+export type MealSuggestionRequest = {
+  id: string;
+  familyId: string;
+  requestedByPersonId: string;
+  requestedByName: string;
+  requestedOfPersonId: string;
+  requestedOfName: string;
+  date: string | null;
+  note: string;
+  status: MealRequestStatus;
+  mealId: string | null;
+  createdAt: string;
+};
+
+export type MealSuggestionRequestInput = {
+  personId: string;
+  date?: string | null;
+  note?: string;
+};
+
 export type MealsOverview = {
   canManage: boolean;
+  viewerPersonId: string;
   defaultRuleSetId: string | null;
   ruleSets: MealRuleSet[];
   meals: Meal[];
   plans: MealPlan[];
   grants: MealRuleSetGrant[];
+  prepItems: MealPrepItem[];
+  requests: MealSuggestionRequest[];
 };

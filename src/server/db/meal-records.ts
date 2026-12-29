@@ -1,11 +1,13 @@
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { asBoolean, asDateOnly, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { createId, withScope, type ScopedClient } from "@/server/db/scoped";
-import { isMealSlot, isMealStatus, type MealSlot } from "@/lib/meal-rules";
+import { isMealPrepKind, isMealRequestStatus, isMealSlot, isMealStatus, type MealPrepKind, type MealSlot } from "@/lib/meal-rules";
 import type {
   Meal,
   MealItem,
   MealPlan,
+  MealPrepItem,
+  MealSuggestionRequest,
   MealRuleSet,
   MealRuleSetGrant,
 } from "@/server/meals/types";
@@ -482,6 +484,216 @@ export async function revokeMealRuleSetGrantForUser(
   return withScope({ type: "family", familyId, userId }, async (db) => {
     const result = (await db.mealRuleSetGrant.deleteMany({
       where: { familyId, ruleSetId, date: new Date(`${dateKey}T00:00:00.000Z`) },
+    })) as { count?: number };
+    return (result.count ?? 0) > 0;
+  });
+}
+
+function dateOnly(dateKey: string): Date {
+  return new Date(`${dateKey}T00:00:00.000Z`);
+}
+
+type MealPrepItemData = {
+  kind: MealPrepKind;
+  title: string;
+  dueDate: string;
+  time: string | null;
+  timeZone: string;
+  calendarEventId: string | null;
+};
+
+function mapPrepItem(row: Record<string, unknown>): MealPrepItem {
+  const kind = asString(row.kind, "prep");
+  const date = asDateOnly(row.date) ?? "";
+  return {
+    id: asString(row.id),
+    familyId: asString(row.familyId),
+    date,
+    kind: isMealPrepKind(kind) ? kind : "prep",
+    title: asString(row.title),
+    dueDate: asDateOnly(row.dueDate) ?? date,
+    time: asStringOrNull(row.time),
+    timeZone: asString(row.timeZone, "UTC"),
+    calendarEventId: asStringOrNull(row.calendarEventId),
+    createdByPersonId: asStringOrNull(row.createdByPersonId),
+  };
+}
+
+export async function listMealPrepItemsForUser(
+  userId: string,
+  familyId: string,
+  from: string,
+  to: string,
+): Promise<MealPrepItem[]> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const rows = await db.mealPrepItem.findMany({
+      where: { familyId, date: { gte: dateOnly(from), lte: dateOnly(to) } },
+      orderBy: [{ dueDate: "asc" }, { time: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+    });
+    return rows.map(mapPrepItem);
+  });
+}
+
+export async function getMealPrepItemForUser(
+  userId: string,
+  familyId: string,
+  itemId: string,
+): Promise<MealPrepItem | null> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const row = await db.mealPrepItem.findFirst({ where: { id: itemId, familyId } });
+    return row ? mapPrepItem(row) : null;
+  });
+}
+
+export async function createMealPrepItemForUser(
+  userId: string,
+  familyId: string,
+  input: MealPrepItemData & { date: string; createdByPersonId: string },
+): Promise<MealPrepItem> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const row = await db.mealPrepItem.create({
+      data: {
+        ...input,
+        id: createId("mprep"),
+        familyId,
+        date: dateOnly(input.date),
+        dueDate: dateOnly(input.dueDate),
+        updatedAt: new Date(),
+      },
+    });
+    return mapPrepItem(row);
+  });
+}
+
+export async function updateMealPrepItemForUser(
+  userId: string,
+  familyId: string,
+  itemId: string,
+  input: MealPrepItemData,
+): Promise<MealPrepItem | null> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    await db.mealPrepItem.updateMany({
+      where: { id: itemId, familyId },
+      data: { ...input, dueDate: dateOnly(input.dueDate) },
+    });
+    const row = await db.mealPrepItem.findFirst({ where: { id: itemId, familyId } });
+    return row ? mapPrepItem(row) : null;
+  });
+}
+
+export async function deleteMealPrepItemForUser(userId: string, familyId: string, itemId: string): Promise<void> {
+  await withScope({ type: "family", familyId, userId }, async (db) => {
+    await db.mealPrepItem.deleteMany({ where: { id: itemId, familyId } });
+  });
+}
+
+async function mapRequests(db: ScopedClient, rows: Record<string, unknown>[]): Promise<MealSuggestionRequest[]> {
+  const names = new Map<string, string>();
+  async function nameOf(personId: string) {
+    if (!names.has(personId)) {
+      names.set(personId, await personName(db, personId));
+    }
+    return names.get(personId) ?? "";
+  }
+  const requests: MealSuggestionRequest[] = [];
+  for (const row of rows) {
+    const status = asString(row.status, "open");
+    const requestedByPersonId = asString(row.requestedByPersonId);
+    const requestedOfPersonId = asString(row.requestedOfPersonId);
+    requests.push({
+      id: asString(row.id),
+      familyId: asString(row.familyId),
+      requestedByPersonId,
+      requestedByName: await nameOf(requestedByPersonId),
+      requestedOfPersonId,
+      requestedOfName: await nameOf(requestedOfPersonId),
+      date: asDateOnly(row.date),
+      note: asString(row.note),
+      status: isMealRequestStatus(status) ? status : "open",
+      mealId: asStringOrNull(row.mealId),
+      createdAt: asIso(row.createdAt) ?? "",
+    });
+  }
+  return requests;
+}
+
+/** Open requests, plus fulfilled requests whose meal is still awaiting acceptance. */
+export async function listActiveMealRequestsForUser(
+  userId: string,
+  familyId: string,
+): Promise<MealSuggestionRequest[]> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const rows = await db.mealSuggestionRequest.findMany({
+      where: {
+        familyId,
+        OR: [{ status: "open" }, { status: "fulfilled", meal: { status: { not: "accepted" } } }],
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    return mapRequests(db, rows);
+  });
+}
+
+export async function listOpenMealRequestsForPerson(
+  userId: string,
+  familyId: string,
+  personId: string,
+): Promise<MealSuggestionRequest[]> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const rows = await db.mealSuggestionRequest.findMany({
+      where: { familyId, status: "open", requestedOfPersonId: personId },
+      orderBy: { createdAt: "asc" },
+    });
+    return mapRequests(db, rows);
+  });
+}
+
+export async function findMealRequestForUser(
+  userId: string,
+  familyId: string,
+  where: { id: string } | { mealId: string },
+): Promise<MealSuggestionRequest | null> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const row = await db.mealSuggestionRequest.findFirst({ where: { ...where, familyId } });
+    return row ? ((await mapRequests(db, [row]))[0] ?? null) : null;
+  });
+}
+
+export async function createMealRequestForUser(
+  userId: string,
+  familyId: string,
+  input: { requestedByPersonId: string; requestedOfPersonId: string; date: string | null; note: string },
+): Promise<MealSuggestionRequest> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const row = await db.mealSuggestionRequest.create({
+      data: {
+        ...input,
+        id: createId("mreq"),
+        familyId,
+        date: input.date ? dateOnly(input.date) : null,
+        status: "open",
+        updatedAt: new Date(),
+      },
+    });
+    const [request] = await mapRequests(db, [row]);
+    if (!request) {
+      throw new Error("Meal suggestion request was not created");
+    }
+    return request;
+  });
+}
+
+/** Links a draft to an open request, or closes the request. Returns false when it was already closed. */
+export async function updateOpenMealRequestForUser(
+  userId: string,
+  familyId: string,
+  requestId: string,
+  data: { status: string; mealId?: string },
+): Promise<boolean> {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const result = (await db.mealSuggestionRequest.updateMany({
+      where: { id: requestId, familyId, status: "open" },
+      data,
     })) as { count?: number };
     return (result.count ?? 0) > 0;
   });

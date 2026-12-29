@@ -35,7 +35,30 @@ jest.mock("../hooks/use-turns", () => ({
   useDismissReadyAlert: () => ({ mutateAsync: dismissReady, isPending: false }),
 }));
 
+const declineMealRequest = jest.fn();
+let mockMealRequests: object[] = [];
+jest.mock("next/navigation", () => ({ usePathname: () => "/home" }));
+jest.mock("../hooks/use-meals", () => ({
+  useMyMealRequests: () => ({ data: mockMealRequests }),
+  useCloseMealRequest: () => ({ mutate: declineMealRequest, isPending: false }),
+}));
+
 describe("AssignmentReminderBanner", () => {
+  afterEach(() => {
+    mockMealRequests = [];
+  });
+
+  it("lets a member respond to or decline a meal suggestion request", () => {
+    mockMealRequests = [{ id: "mreq_1", familyId: "family_1", requestedByName: "Mom", date: null }];
+    render(<AssignmentReminderBanner />);
+    expect(screen.getByRole("link", { name: "Mom asked you for a dinner suggestion" })).toHaveAttribute(
+      "href",
+      "/meals?request=mreq_1",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    expect(declineMealRequest).toHaveBeenCalledWith({ familyId: "family_1", requestId: "mreq_1", action: "decline" });
+  });
+
   it("alerts parents when a responsibility is ready for check", () => {
     dismissReady.mockResolvedValue([]);
     render(<AssignmentReminderBanner />);

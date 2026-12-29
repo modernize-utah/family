@@ -37,6 +37,11 @@ jest.mock("../hooks/use-turns", () => ({
   useDismissReadyAlert: () => ({ mutateAsync: jest.fn() }),
 }));
 
+jest.mock("../hooks/use-meals", () => ({
+  useMyMealRequests: () => ({ data: [] }),
+  useCloseMealRequest: () => ({ mutate: jest.fn() }),
+}));
+
 jest.mock("../hooks/use-proxy", () => ({
   useStartProxy: () => ({ mutateAsync: jest.fn() }),
   useStopProxy: () => ({ mutateAsync: jest.fn() }),

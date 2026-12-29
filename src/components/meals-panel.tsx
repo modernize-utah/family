@@ -1,12 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { HiOutlineChevronLeft, HiOutlineChevronRight } from "react-icons/hi2";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { mealErrorMessage } from "@/components/meal-avatar";
 import { MealBuilderDialog } from "@/components/meal-builder-dialog";
+import { MealCatalogPanel } from "@/components/meal-catalog-panel";
+import { MealDayPanel } from "@/components/meal-day-panel";
 import { MealInstructions } from "@/components/meal-instructions";
+import { MealRequestCard, MealRequestDialog, mealRequestSummary } from "@/components/meal-requests";
+import { MealWeekPanel } from "@/components/meal-week-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useDefaultFamily, useFamilyMembers } from "@/hooks/use-families";
 import {
   useAcceptMeal,
@@ -18,35 +22,30 @@ import {
   useSetMealPlan,
   useUpdateMeal,
 } from "@/hooks/use-meals";
+import { addDays } from "@/lib/calendar-view";
 import {
-  addDays,
-  localDateKey,
-  startOfWeek,
-  WEEKDAY_LABELS,
-} from "@/lib/calendar-view";
-import {
+  availableRuleSetsOnDate,
   birthdaysOnDate,
-  MEAL_SLOTS,
-  ruleSetAvailableOnDate,
-  type MealSlot,
+  chooseRuleSet,
+  DEFAULT_MEAL_SLOT,
+  formatMealDate,
+  mealWeekKeys,
 } from "@/lib/meal-rules";
-import type { Meal, MealRuleSet } from "@/server/meals/types";
+import type { Meal, MealSuggestionRequest } from "@/server/meals/types";
 
-const selectClass = "h-10 rounded-lg border border-input bg-transparent px-2.5 text-sm";
+type Tab = "week" | "suggestions";
+type Builder = { meal: Meal | null; request: MealSuggestionRequest | null };
 
-type Tab = "week" | "catalog" | "suggestions";
-
-function weekKeys(cursor: Date) {
-  const start = startOfWeek(cursor);
-  return Array.from({ length: 7 }, (_, index) => localDateKey(addDays(start, index)));
-}
+const pageClass = "flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4 md:p-6";
 
 export function MealsPanel() {
+  const router = useRouter();
+  const linkedRequestId = useSearchParams().get("request");
   const family = useDefaultFamily();
   const familyId = family.data?.id ?? "";
   const members = useFamilyMembers(familyId);
   const [cursor, setCursor] = useState(() => new Date());
-  const days = useMemo(() => weekKeys(cursor), [cursor]);
+  const days = useMemo(() => mealWeekKeys(cursor), [cursor]);
   const overview = useMealsOverview(familyId, days[0] ?? "", days[6] ?? "");
   const createMeal = useCreateMeal(familyId);
   const updateMeal = useUpdateMeal(familyId);
@@ -56,217 +55,286 @@ export function MealsPanel() {
   const clearPlan = useClearMealPlan(familyId);
   const grantRuleSet = useGrantMealRuleSet(familyId);
   const [tab, setTab] = useState<Tab>("week");
-  const [slot, setSlot] = useState<MealSlot>("dinner");
-  const [builderOpen, setBuilderOpen] = useState(false);
-  const [editing, setEditing] = useState<Meal | null>(null);
-  const [planningDate, setPlanningDate] = useState<string | null>(null);
-  const [planRuleSetId, setPlanRuleSetId] = useState("");
-  const [planMealId, setPlanMealId] = useState("");
+  const [openedBuilder, setBuilder] = useState<Builder | null>(null);
+  const [requestDate, setRequestDate] = useState<string | null>(null);
+  const [pickedMealId, setPickedMealId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [ruleChoices, setRuleChoices] = useState<Record<string, string>>({});
   const [planError, setPlanError] = useState("");
+  const [reviewError, setReviewError] = useState("");
 
-  const canManage = Boolean(overview.data?.canManage);
-  const ruleSets = useMemo(() => overview.data?.ruleSets ?? [], [overview.data?.ruleSets]);
-  const meals = overview.data?.meals ?? [];
-  const catalog = meals.filter((meal) => meal.status === "accepted");
+  useEffect(() => {
+    if (!pickedMealId) {
+      return;
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPickedMealId(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pickedMealId]);
+
+  if (family.isLoading || overview.isLoading) {
+    return <p className="p-4 text-sm text-muted-foreground md:p-6">Loading meals…</p>;
+  }
+  if (!family.data) {
+    return <p className="p-4 text-sm text-muted-foreground md:p-6">Create or join a family to plan meals.</p>;
+  }
+  if (overview.isError || !overview.data) {
+    return <p className="p-4 text-sm text-destructive md:p-6">Meals could not be loaded.</p>;
+  }
+
+  const { canManage, viewerPersonId, ruleSets, meals, grants, prepItems, requests, defaultRuleSetId } = overview.data;
+  const plans = overview.data.plans.filter((plan) => plan.slot === DEFAULT_MEAL_SLOT);
+  const plannedIds = new Set(plans.map((plan) => plan.mealId));
+  const accepted = meals.filter((meal) => meal.status === "accepted");
+  const catalog = accepted.filter((meal) => !plannedIds.has(meal.id));
   const suggestions = meals.filter((meal) => meal.status !== "accepted");
   const pending = meals.filter((meal) => meal.status === "pending");
+  const openRequests = requests.filter((request) => request.status === "open");
+  const myRequests = openRequests.filter((request) => request.requestedOfPersonId === viewerPersonId);
   const birthdayDates = (members.data ?? []).map((member) => member.person.birthDate);
+  const assigning = canManage ? (catalog.find((meal) => meal.id === pickedMealId) ?? null) : null;
+  const saving = setPlan.isPending || clearPlan.isPending;
 
-  const availableRuleSets = useMemo(() => {
-    if (!planningDate) {
-      return [] as MealRuleSet[];
+  function builderFor(request: MealSuggestionRequest): Builder {
+    return { request, meal: meals.find((meal) => meal.id === request.mealId) ?? null };
+  }
+  const linkedRequest = linkedRequestId ? myRequests.find((request) => request.id === linkedRequestId) : undefined;
+  const builder = openedBuilder ?? (linkedRequest ? builderFor(linkedRequest) : null);
+
+  function closeBuilder() {
+    setBuilder(null);
+    if (linkedRequestId) {
+      router.replace("/meals");
     }
-    const birthdayOnDate = birthdaysOnDate(birthdayDates, planningDate);
-    return ruleSets.filter((ruleSet) =>
-      ruleSetAvailableOnDate(ruleSet, planningDate, {
-        birthdayOnDate,
-        granted: (overview.data?.grants ?? []).some(
-          (grant) => grant.ruleSetId === ruleSet.id && grant.date === planningDate,
-        ),
-      }),
-    );
-  }, [birthdayDates, overview.data?.grants, planningDate, ruleSets]);
+  }
 
-  const permissionRuleSets = useMemo(() => {
-    if (!planningDate) {
-      return [] as MealRuleSet[];
+  function availableOn(date: string) {
+    return availableRuleSetsOnDate(ruleSets, date, {
+      birthdayOnDate: birthdaysOnDate(birthdayDates, date),
+      grants,
+    });
+  }
+
+  function selectDate(date: string) {
+    setSelectedDate(date);
+    setPlanError("");
+    requestAnimationFrame(() => {
+      if (!window.matchMedia?.("(min-width: 80rem)").matches) {
+        document.getElementById("meal-day-panel")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
+
+  async function savePlan(date: string, mealId: string, ruleSetId: string | null) {
+    setPlanError("");
+    try {
+      await setPlan.mutateAsync({ date, slot: DEFAULT_MEAL_SLOT, mealId, ruleSetId });
+      setPickedMealId(null);
+      setSelectedDate(date);
+    } catch (caught) {
+      selectDate(date);
+      setPlanError(mealErrorMessage(caught, "Could not save this meal"));
     }
-    const birthdayOnDate = birthdaysOnDate(birthdayDates, planningDate);
-    return ruleSets.filter(
-      (ruleSet) =>
-        ruleSet.requiresPermission &&
-        ruleSetAvailableOnDate(
-          { ...ruleSet, requiresPermission: false },
-          planningDate,
-          { birthdayOnDate, granted: true },
-        ) &&
-        !(overview.data?.grants ?? []).some((grant) => grant.ruleSetId === ruleSet.id && grant.date === planningDate),
-    );
-  }, [birthdayDates, overview.data?.grants, planningDate, ruleSets]);
+  }
 
-  const selectedRuleSet = availableRuleSets.find((set) => set.id === planRuleSetId) ?? availableRuleSets[0] ?? null;
+  function assign(mealId: string, date: string) {
+    setDraggingId(null);
+    const meal = catalog.find((entry) => entry.id === mealId);
+    if (!meal || saving) {
+      return;
+    }
+    const available = availableOn(date);
+    const existing = plans.find((plan) => plan.date === date);
+    const ruleSet = chooseRuleSet(available, ruleChoices[date] ?? meal.ruleSetId ?? existing?.ruleSetId ?? null);
+    if (ruleSets.length > 0 && !ruleSet) {
+      selectDate(date);
+      setPickedMealId(meal.id);
+      setPlanError(`No rule set can be used on this day, so ${meal.name} was not assigned.`);
+      return;
+    }
+    void savePlan(date, meal.id, ruleSet?.id ?? null);
+  }
 
   function reviewRuleSet(meal: Meal) {
     return ruleSets.find((set) => set.id === meal.ruleSetId) ?? ruleSets.find((set) => set.isDefault);
   }
 
-  function openBuilder(meal?: Meal) {
-    setEditing(meal ?? null);
-    setBuilderOpen(true);
-  }
-
-  function openPlanner(date: string) {
-    setPlanningDate(date);
-    setPlanError("");
-    const existing = overview.data?.plans.find((plan) => plan.date === date && plan.slot === slot);
-    setPlanMealId(existing?.mealId ?? "");
-    setPlanRuleSetId(existing?.ruleSetId ?? "");
-  }
-
-  async function savePlan() {
-    if (!planningDate || !planMealId) {
-      return;
-    }
-    setPlanError("");
+  async function review(action: () => Promise<unknown>) {
+    setReviewError("");
     try {
-      await setPlan.mutateAsync({
-        date: planningDate,
-        slot,
-        mealId: planMealId,
-        ruleSetId: selectedRuleSet?.id ?? null,
-      });
-      setPlanningDate(null);
+      await action();
     } catch (caught) {
-      setPlanError(caught instanceof Error ? caught.message : "Could not save this meal");
+      setReviewError(mealErrorMessage(caught, "Could not update this suggestion"));
     }
   }
 
-  if (family.isLoading || overview.isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading meals…</p>;
+  const requestCard = (request: MealSuggestionRequest) => (
+    <MealRequestCard
+      key={request.id}
+      request={request}
+      viewerPersonId={viewerPersonId}
+      canManage={canManage}
+      onRespond={(entry) => setBuilder(builderFor(entry))}
+    />
+  );
+
+  function renderDay(date: string) {
+    const plan = plans.find((entry) => entry.date === date);
+    const available = availableOn(date);
+    const chosen = plan?.ruleSetId
+      ? (ruleSets.find((set) => set.id === plan.ruleSetId) ?? null)
+      : chooseRuleSet(available, ruleChoices[date] ?? assigning?.ruleSetId ?? null);
+    return (
+      <MealDayPanel
+        key={date}
+        familyId={familyId}
+        date={date}
+        canManage={canManage}
+        viewerPersonId={viewerPersonId}
+        plan={plan}
+        meal={plan ? meals.find((meal) => meal.id === plan.mealId) : undefined}
+        ruleSets={ruleSets}
+        availableRuleSets={available}
+        chosenRuleSet={chosen}
+        birthdayOnDate={birthdaysOnDate(birthdayDates, date)}
+        grantedIds={grants.filter((grant) => grant.date === date).map((grant) => grant.ruleSetId)}
+        prepItems={prepItems}
+        requests={requests.filter((request) => request.date === date)}
+        saving={saving}
+        error={planError}
+        onChooseRuleSet={(ruleSetId) => {
+          if (plan) {
+            void savePlan(date, plan.mealId, ruleSetId);
+          } else {
+            setRuleChoices((current) => ({ ...current, [date]: ruleSetId }));
+          }
+        }}
+        onGrant={async (ruleSetId) => {
+          setPlanError("");
+          try {
+            await grantRuleSet.mutateAsync({ ruleSetId, date });
+            if (!plan) {
+              setRuleChoices((current) => ({ ...current, [date]: ruleSetId }));
+            }
+          } catch (caught) {
+            setPlanError(mealErrorMessage(caught, "Could not allow this rule set"));
+          }
+        }}
+        onEdit={(meal) => setBuilder({ meal, request: null })}
+        onClear={async () => {
+          setPlanError("");
+          try {
+            await clearPlan.mutateAsync({ date, slot: DEFAULT_MEAL_SLOT });
+          } catch (caught) {
+            setPlanError(mealErrorMessage(caught, "Could not clear this meal"));
+          }
+        }}
+        onRequest={() => setRequestDate(date)}
+        onRespond={(request) => setBuilder(builderFor(request))}
+      />
+    );
   }
-  if (!family.data) {
-    return <p className="text-sm text-muted-foreground">Create or join a family to plan meals.</p>;
-  }
-  if (overview.isError || !overview.data) {
-    return <p className="text-sm text-destructive">Meals could not be loaded.</p>;
-  }
+
+  const tabs: Array<[Tab, string]> = [
+    ["week", "This week"],
+    ["suggestions", canManage ? `Suggestions${pending.length ? ` (${pending.length})` : ""}` : "My suggestions"],
+  ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">Meals</h1>
-          <p className="text-sm text-muted-foreground">
-            Suggest meals for {family.data.name}. A parent accepts them into the catalog and plans the week.
-          </p>
+    <div className={pageClass}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {tabs.map(([id, label]) => (
+            <Button
+              key={id}
+              type="button"
+              variant={tab === id ? "secondary" : "outline"}
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
-        <Button type="button" onClick={() => openBuilder()}>
-          {canManage ? "Add meal" : "Suggest a meal"}
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ["week", "This week"],
-            ["catalog", "Catalog"],
-            ["suggestions", canManage ? `Suggestions${pending.length ? ` (${pending.length})` : ""}` : "My suggestions"],
-          ] as Array<[Tab, string]>
-        ).map(([id, label]) => (
-          <Button key={id} type="button" variant={tab === id ? "secondary" : "outline"} onClick={() => setTab(id)}>
-            {label}
+        <div className="flex flex-wrap gap-2">
+          {canManage ? (
+            <Button type="button" variant="outline" onClick={() => setRequestDate("")}>
+              Request suggestion
+            </Button>
+          ) : null}
+          <Button type="button" onClick={() => setBuilder({ meal: null, request: null })}>
+            {canManage ? "Add meal" : "Suggest a meal"}
           </Button>
-        ))}
+        </div>
       </div>
 
       {tab === "week" ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Button type="button" size="icon-sm" variant="outline" onClick={() => setCursor(addDays(cursor, -7))} aria-label="Previous week">
-                <HiOutlineChevronLeft />
-              </Button>
-              <p className="text-sm font-medium">
-                {days[0]} – {days[6]}
-              </p>
-              <Button type="button" size="icon-sm" variant="outline" onClick={() => setCursor(addDays(cursor, 7))} aria-label="Next week">
-                <HiOutlineChevronRight />
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {MEAL_SLOTS.map((value) => (
-                <Button
-                  key={value}
-                  type="button"
-                  size="sm"
-                  variant={slot === value ? "secondary" : "outline"}
-                  onClick={() => setSlot(value)}
-                >
-                  {value[0]?.toUpperCase()}
-                  {value.slice(1)}
-                </Button>
-              ))}
-            </div>
+        <>
+          {myRequests.length > 0 ? <div className="flex shrink-0 flex-col gap-2">{myRequests.map(requestCard)}</div> : null}
+          <div className="grid shrink-0 grid-cols-1 items-start gap-6 md:grid-cols-2 xl:min-h-80 xl:flex-1 xl:shrink xl:grid-cols-[repeat(3,minmax(0,500px))] xl:grid-rows-[minmax(0,1fr)] xl:items-stretch">
+            <MealCatalogPanel
+              meals={catalog}
+              hasAcceptedMeals={accepted.length > 0}
+              canManage={canManage}
+              selectedId={assigning?.id ?? null}
+              onSelect={setPickedMealId}
+              onEdit={(meal) => setBuilder({ meal, request: null })}
+              onDragChange={setDraggingId}
+            />
+            <MealWeekPanel
+              days={days}
+              plans={plans}
+              meals={meals}
+              prepItems={prepItems}
+              requests={requests}
+              selectedDate={selectedDate}
+              assigning={assigning}
+              draggingId={draggingId}
+              saving={saving}
+              onShiftWeek={(weeks) => {
+                setCursor(addDays(cursor, weeks * 7));
+                setSelectedDate(null);
+                setPlanError("");
+              }}
+              onSelectDate={selectDate}
+              onAssign={assign}
+            />
+            <section
+              id="meal-day-panel"
+              aria-label="Day details"
+              className={`flex w-full max-w-[500px] min-w-0 scroll-mt-4 flex-col md:col-span-2 xl:col-span-1 xl:-m-1 xl:w-auto xl:max-w-none xl:min-h-0 xl:overflow-y-auto xl:p-1 ${selectedDate ? "" : "max-xl:hidden"}`}
+            >
+              {selectedDate ? (
+                renderDay(selectedDate)
+              ) : (
+                <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                  Select a day to see its schedule and prep.
+                </p>
+              )}
+            </section>
           </div>
-          <div className="grid gap-2 md:grid-cols-7">
-            {days.map((date, index) => {
-              const plan = overview.data.plans.find((entry) => entry.date === date && entry.slot === slot);
-              return (
-                <Card key={date} size="sm">
-                  <CardHeader>
-                    <CardTitle>
-                      {WEEKDAY_LABELS[index]} {date.slice(8)}
-                    </CardTitle>
-                    <CardDescription>{plan?.mealName || "No meal planned"}</CardDescription>
-                  </CardHeader>
-                  {canManage ? (
-                    <CardContent>
-                      <Button type="button" size="sm" variant="outline" onClick={() => openPlanner(date)}>
-                        {plan ? "Change" : "Choose meal"}
-                      </Button>
-                    </CardContent>
-                  ) : null}
-                </Card>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
-      {tab === "catalog" ? (
-        <div className="flex flex-col gap-3">
-          {catalog.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No accepted meals yet.</p>
-          ) : (
-            catalog.map((meal) => (
-              <Card key={meal.id}>
-                <CardHeader>
-                  <CardTitle>{meal.name}</CardTitle>
-                  <CardDescription>
-                    {meal.items.map((item) => item.name).join(", ") || "No items"}
-                    {meal.createdByName ? ` · ${meal.createdByName}` : ""}
-                  </CardDescription>
-                </CardHeader>
-                {canManage ? (
-                  <CardContent>
-                    <Button type="button" size="sm" variant="outline" onClick={() => openBuilder(meal)}>
-                      Edit
-                    </Button>
-                  </CardContent>
-                ) : null}
-              </Card>
-            ))
-          )}
-        </div>
-      ) : null}
-
-      {tab === "suggestions" ? (
-        <div className="flex flex-col gap-3">
-          {suggestions.length === 0 ? (
+        </>
+      ) : (
+        <div className="flex w-full max-w-3xl shrink-0 flex-col gap-3">
+          {reviewError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {reviewError}
+            </p>
+          ) : null}
+          {openRequests.map(requestCard)}
+          {suggestions.length === 0 && openRequests.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {canManage ? "No suggestions waiting." : "You have not suggested a meal yet."}
             </p>
-          ) : (
-            suggestions.map((meal) => (
+          ) : null}
+          {suggestions.map((meal) => {
+            const requestedFor = requests.find((request) => request.mealId === meal.id)?.date;
+            return (
               <Card key={meal.id}>
                 <CardHeader>
                   <CardTitle>{meal.name}</CardTitle>
@@ -274,6 +342,7 @@ export function MealsPanel() {
                     {meal.status}
                     {meal.createdByName ? ` · ${meal.createdByName}` : ""}
                     {meal.items.length ? ` · ${meal.items.map((item) => item.name).join(", ")}` : ""}
+                    {requestedFor ? ` · Requested for ${formatMealDate(requestedFor)}` : ""}
                   </CardDescription>
                 </CardHeader>
                 {canManage && meal.status === "pending" && reviewRuleSet(meal)?.instructions ? (
@@ -283,121 +352,66 @@ export function MealsPanel() {
                 ) : null}
                 <CardContent className="flex flex-wrap gap-2">
                   {meal.status !== "pending" || !canManage ? (
-                    <Button type="button" size="sm" variant="outline" onClick={() => openBuilder(meal)}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => setBuilder({ meal, request: null })}>
                       Edit
                     </Button>
-                  ) : null}
-                  {canManage && meal.status === "pending" ? (
+                  ) : (
                     <>
-                      <Button type="button" size="sm" onClick={() => acceptMeal.mutate(meal.id)}>
+                      <Button type="button" size="sm" onClick={() => void review(() => acceptMeal.mutateAsync(meal.id))}>
                         Accept
                       </Button>
-                      <Button type="button" size="sm" variant="outline" onClick={() => rejectMeal.mutate(meal.id)}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void review(() => rejectMeal.mutateAsync(meal.id))}
+                      >
                         Send back
                       </Button>
                     </>
-                  ) : null}
+                  )}
                 </CardContent>
               </Card>
-            ))
-          )}
+            );
+          })}
         </div>
-      ) : null}
+      )}
 
-      {builderOpen ? (
+      {builder ? (
         <MealBuilderDialog
-          key={editing?.id ?? "new"}
-          open={builderOpen}
-          onOpenChange={setBuilderOpen}
+          key={builder.meal?.id ?? builder.request?.id ?? "new"}
+          open
+          onOpenChange={(open) => !open && closeBuilder()}
           ruleSets={ruleSets}
-          defaultRuleSetId={overview.data.defaultRuleSetId}
+          defaultRuleSetId={defaultRuleSetId}
           canChooseRuleSet={canManage}
-          meal={editing}
+          meal={builder.meal}
+          requestNote={
+            builder.request
+              ? `${mealRequestSummary(builder.request)}.${builder.request.note ? ` ${builder.request.note}` : ""}`
+              : undefined
+          }
           saving={createMeal.isPending || updateMeal.isPending}
           onSave={async (input) => {
-            if (editing) {
-              await updateMeal.mutateAsync({ mealId: editing.id, input });
+            setBuilder(builder);
+            if (builder.meal) {
+              await updateMeal.mutateAsync({ mealId: builder.meal.id, input });
               return;
             }
-            await createMeal.mutateAsync(input);
+            await createMeal.mutateAsync(builder.request ? { ...input, requestId: builder.request.id } : input);
           }}
         />
       ) : null}
 
-      <Dialog open={Boolean(planningDate)} onOpenChange={(open) => !open && setPlanningDate(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              Plan {slot} for {planningDate}
-            </DialogTitle>
-            <DialogDescription>Pick a rule set that can be used today, then any meal from the catalog.</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3">
-            {permissionRuleSets.map((ruleSet) => (
-              <Button
-                key={ruleSet.id}
-                type="button"
-                variant="outline"
-                onClick={() => planningDate && grantRuleSet.mutate({ ruleSetId: ruleSet.id, date: planningDate })}
-              >
-                Allow {ruleSet.name} today
-              </Button>
-            ))}
-            {ruleSets.length > 0 ? (
-              <label className="flex flex-col gap-1.5 text-sm">
-                Rule set
-                <select
-                  className={selectClass}
-                  value={selectedRuleSet?.id ?? ""}
-                  onChange={(event) => setPlanRuleSetId(event.target.value)}
-                >
-                  {availableRuleSets.map((ruleSet) => (
-                    <option key={ruleSet.id} value={ruleSet.id}>
-                      {ruleSet.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            <MealInstructions ruleSet={selectedRuleSet} />
-            {availableRuleSets.length === 0 && ruleSets.length > 0 ? (
-              <p className="text-sm text-muted-foreground">No rule set can be used on this date yet.</p>
-            ) : (
-              <label className="flex flex-col gap-1.5 text-sm">
-                Meal
-                <select className={selectClass} value={planMealId} onChange={(event) => setPlanMealId(event.target.value)}>
-                  <option value="">Choose a meal</option>
-                  {catalog.map((meal) => (
-                    <option key={meal.id} value={meal.id}>
-                      {meal.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {planError ? <p className="text-sm text-destructive">{planError}</p> : null}
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={!planMealId || setPlan.isPending} onClick={() => void savePlan()}>
-                Save
-              </Button>
-              {planningDate && overview.data.plans.some((plan) => plan.date === planningDate && plan.slot === slot) ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    if (!planningDate) {
-                      return;
-                    }
-                    void clearPlan.mutateAsync({ date: planningDate, slot }).then(() => setPlanningDate(null));
-                  }}
-                >
-                  Clear
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {requestDate !== null ? (
+        <MealRequestDialog
+          familyId={familyId}
+          members={members.data ?? []}
+          viewerPersonId={viewerPersonId}
+          initialDate={requestDate}
+          onClose={() => setRequestDate(null)}
+        />
+      ) : null}
     </div>
   );
 }

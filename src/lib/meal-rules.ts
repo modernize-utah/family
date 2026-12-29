@@ -1,3 +1,5 @@
+import { addDays, localDateKey, parseDateKey } from "@/lib/calendar-view";
+
 export const MEAL_SLOTS = ["breakfast", "lunch", "dinner"] as const;
 export type MealSlot = (typeof MEAL_SLOTS)[number];
 
@@ -71,4 +73,75 @@ export function ruleSetAvailableOnDate(
     return false;
   }
   return true;
+}
+
+export const DEFAULT_MEAL_SLOT: MealSlot = "dinner";
+
+export const MEAL_PREP_KINDS = ["prep", "need"] as const;
+export type MealPrepKind = (typeof MEAL_PREP_KINDS)[number];
+export const MEAL_PREP_KIND_LABELS: Record<MealPrepKind, string> = { prep: "Prep step", need: "Need" };
+export const MEAL_PREP_TITLE_MAX_LENGTH = 200;
+export const MEAL_PREP_EVENT_MINUTES = 30;
+export const MEAL_REQUEST_NOTE_MAX_LENGTH = 500;
+
+export const MEAL_REQUEST_STATUSES = ["open", "fulfilled", "declined", "cancelled"] as const;
+export type MealRequestStatus = (typeof MEAL_REQUEST_STATUSES)[number];
+
+export function isMealPrepKind(value: string): value is MealPrepKind {
+  return (MEAL_PREP_KINDS as readonly string[]).includes(value);
+}
+
+export function isMealRequestStatus(value: string): value is MealRequestStatus {
+  return (MEAL_REQUEST_STATUSES as readonly string[]).includes(value);
+}
+
+export function isMealTime(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+/** The Monday through Sunday date keys of the week containing `day`. */
+export function mealWeekKeys(day: Date): string[] {
+  const monday = addDays(day, -((day.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, index) => localDateKey(addDays(monday, index)));
+}
+
+export function formatMealDate(dateKey: string, style: "short" | "long" = "short"): string {
+  const date = parseDateKey(dateKey);
+  if (!date) {
+    return dateKey;
+  }
+  return date.toLocaleDateString(undefined, { weekday: style, month: style, day: "numeric" });
+}
+
+export function formatMealTime(time: string): string {
+  const [hour, minute] = time.split(":").map(Number);
+  return new Date(2000, 0, 1, hour ?? 0, minute ?? 0).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+type ChoosableRuleSet = MealRuleSetAvailability & { id: string; isDefault: boolean };
+
+export function availableRuleSetsOnDate<T extends ChoosableRuleSet>(
+  ruleSets: T[],
+  dateKey: string,
+  options: { birthdayOnDate: boolean; grants: Array<{ ruleSetId: string; date: string }> },
+): T[] {
+  return ruleSets.filter((ruleSet) =>
+    ruleSetAvailableOnDate(ruleSet, dateKey, {
+      birthdayOnDate: options.birthdayOnDate,
+      granted: options.grants.some((grant) => grant.ruleSetId === ruleSet.id && grant.date === dateKey),
+    }),
+  );
+}
+
+/** Prefers the meal's own rule set, then the default, then any available set. */
+export function chooseRuleSet<T extends ChoosableRuleSet>(available: T[], preferredId: string | null): T | null {
+  return (
+    available.find((ruleSet) => ruleSet.id === preferredId) ??
+    available.find((ruleSet) => ruleSet.isDefault) ??
+    available[0] ??
+    null
+  );
 }

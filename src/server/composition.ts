@@ -106,7 +106,7 @@ export function getCanvasService() {
 }
 
 export function getMealsService() {
-  return createMealsService();
+  return createMealsService({ calendar: createCalendarService(), fields: createFieldsService() });
 }
 
 export async function issueSessionToken(actor: Actor) {

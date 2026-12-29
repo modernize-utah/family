@@ -527,8 +527,19 @@ export function createCalendarService() {
         created,
         personId,
       );
+      if (!stored) {
+        return null;
+      }
       const events = await this.listEvents(actor, family.id);
-      return events.find((event) => event.id === stored?.id) ?? events.find((event) => event.sourceId === target.source.id) ?? null;
+      return (
+        events.find((event) => event.id === stored.id) ??
+        redactCalendarEvent(stored, {
+          viewerPersonId: personId,
+          ownerPersonId: target.connection.personId,
+          sourceLabel: target.source.role === "family" ? "Family calendar" : target.source.summary,
+          canEdit: true,
+        })
+      );
     },
 
     async updateEvent(actor: Actor, familyIdOrSlug: string, eventId: string, input: CalendarEventInput) {

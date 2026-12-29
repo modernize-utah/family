@@ -47,4 +47,6 @@ export const FAMILY_TABLES = [
   "meals",
   "meal_items",
   "meal_plans",
+  "meal_prep_items",
+  "meal_suggestion_requests",
 ] as const;

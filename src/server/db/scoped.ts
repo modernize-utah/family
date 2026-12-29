@@ -69,6 +69,8 @@ export type ScopedClient = {
   meal: Delegate;
   mealItem: Delegate;
   mealPlan: Delegate;
+  mealPrepItem: Delegate;
+  mealSuggestionRequest: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 

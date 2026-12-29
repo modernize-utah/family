@@ -7,6 +7,10 @@ import type {
   MealInput,
   MealPlan,
   MealPlanInput,
+  MealPrepItem,
+  MealPrepItemInput,
+  MealSuggestionRequest,
+  MealSuggestionRequestInput,
   MealRuleSet,
   MealRuleSetGrant,
   MealRuleSetInput,
@@ -32,8 +36,93 @@ export function useMealRuleSets(familyId: string) {
   });
 }
 
+const MY_REQUESTS_KEY = ["meals", "my-requests"];
+
 function invalidateMeals(queryClient: ReturnType<typeof useQueryClient>, familyId: string) {
-  return queryClient.invalidateQueries({ queryKey: ["meals", familyId] });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["meals", familyId] }),
+    queryClient.invalidateQueries({ queryKey: MY_REQUESTS_KEY }),
+  ]);
+}
+
+function useMealMutation<TInput, TResult>(
+  familyId: string,
+  mutationFn: (input: TInput) => Promise<TResult>,
+  touchesCalendar = false,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        invalidateMeals(queryClient, familyId),
+        touchesCalendar ? queryClient.invalidateQueries({ queryKey: ["calendar", familyId, "events"] }) : null,
+      ]);
+    },
+  });
+}
+
+export function useMyMealRequests() {
+  return useQuery({
+    queryKey: MY_REQUESTS_KEY,
+    queryFn: async () => {
+      const body = await api<{ requests: MealSuggestionRequest[] }>("/api/v1/meals/requests");
+      return body.requests;
+    },
+    refetchInterval: 30000,
+  });
+}
+
+export function useCreateMealPrepItem(familyId: string) {
+  return useMealMutation(
+    familyId,
+    (input: MealPrepItemInput) =>
+      api<{ item: MealPrepItem }>(`/api/v1/families/${familyId}/meals/prep-items`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    true,
+  );
+}
+
+export function useUpdateMealPrepItem(familyId: string) {
+  return useMealMutation(
+    familyId,
+    ({ itemId, input }: { itemId: string; input: MealPrepItemInput }) =>
+      api<{ item: MealPrepItem }>(`/api/v1/families/${familyId}/meals/prep-items/${itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      }),
+    true,
+  );
+}
+
+export function useDeleteMealPrepItem(familyId: string) {
+  return useMealMutation(
+    familyId,
+    (itemId: string) => api(`/api/v1/families/${familyId}/meals/prep-items/${itemId}`, { method: "DELETE" }),
+    true,
+  );
+}
+
+export function useCreateMealRequest(familyId: string) {
+  return useMealMutation(familyId, (input: MealSuggestionRequestInput) =>
+    api<{ request: MealSuggestionRequest }>(`/api/v1/families/${familyId}/meals/requests`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  );
+}
+
+export function useCloseMealRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ familyId, requestId, action }: { familyId: string; requestId: string; action: "decline" | "cancel" }) =>
+      api(`/api/v1/families/${familyId}/meals/requests/${requestId}/${action}`, { method: "POST" }),
+    onSuccess: async (_result, { familyId }) => {
+      await invalidateMeals(queryClient, familyId);
+    },
+  });
 }
 
 export function useCreateMealRuleSet(familyId: string) {

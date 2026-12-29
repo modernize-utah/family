@@ -202,6 +202,9 @@ model Person {
   mealsAccepted Meal[] @relation("MealAcceptor")
   mealRuleSetGrants MealRuleSetGrant[]
   mealPlans MealPlan[]
+  mealPrepItems MealPrepItem[]
+  mealRequestsSent MealSuggestionRequest[] @relation("MealRequester")
+  mealRequestsReceived MealSuggestionRequest[] @relation("MealRequestRecipient")
 
   @@map("persons")
 }
@@ -252,6 +255,8 @@ model Family {
   meals Meal[]
   mealItems MealItem[]
   mealPlans MealPlan[]
+  mealPrepItems MealPrepItem[]
+  mealSuggestionRequests MealSuggestionRequest[]
 
   @@map("families")
 }
@@ -887,6 +892,7 @@ model CalendarEvent {
   family                  Family               @relation(fields: [familyId], references: [id], onDelete: Cascade)
   source                  GoogleCalendarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   createdBy               Person?              @relation(fields: [createdByPersonId], references: [id], onDelete: SetNull)
+  mealPrepItems           MealPrepItem[]
 
   @@unique([sourceId, googleEventId])
   @@index([familyId, startsAt])
@@ -1124,6 +1130,7 @@ model Meal {
   acceptedBy         Person?                 @relation("MealAcceptor", fields: [acceptedByPersonId], references: [id], onDelete: SetNull)
   items              MealItem[]
   plans              MealPlan[]
+  requests           MealSuggestionRequest[]
 
   @@index([familyId, status])
   @@index([createdByPersonId])
@@ -1163,4 +1170,48 @@ model MealPlan {
   @@unique([familyId, date, slot])
   @@index([familyId, date])
   @@map("meal_plans")
+}
+
+model MealPrepItem {
+  id                String         @id
+  familyId          String         @map("family_id")
+  date              DateTime       @db.Date
+  kind              String         @default("prep")
+  title             String
+  dueDate           DateTime       @map("due_date") @db.Date
+  time              String?
+  timeZone          String         @default("UTC") @map("time_zone")
+  calendarEventId   String?        @map("calendar_event_id")
+  createdByPersonId String?        @map("created_by_person_id")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+  family            Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  calendarEvent     CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  createdBy         Person?        @relation(fields: [createdByPersonId], references: [id], onDelete: SetNull)
+
+  @@index([familyId, date])
+  @@index([calendarEventId])
+  @@map("meal_prep_items")
+}
+
+model MealSuggestionRequest {
+  id                  String    @id
+  familyId            String    @map("family_id")
+  requestedByPersonId String    @map("requested_by_person_id")
+  requestedOfPersonId String    @map("requested_of_person_id")
+  date                DateTime? @db.Date
+  note                String    @default("")
+  status              String    @default("open")
+  mealId              String?   @map("meal_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  family              Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  requestedBy         Person    @relation("MealRequester", fields: [requestedByPersonId], references: [id], onDelete: Cascade)
+  requestedOf         Person    @relation("MealRequestRecipient", fields: [requestedOfPersonId], references: [id], onDelete: Cascade)
+  meal                Meal?     @relation(fields: [mealId], references: [id], onDelete: SetNull)
+
+  @@index([familyId, status])
+  @@index([requestedOfPersonId])
+  @@index([mealId])
+  @@map("meal_suggestion_requests")
 }

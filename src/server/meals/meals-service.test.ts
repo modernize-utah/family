@@ -1,7 +1,7 @@
 import type { Actor } from "@/server/auth/actor";
 import { createMealsService } from "@/server/meals/meals-service";
 import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
-import { findFamilyForUser, getFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
+import { getDefaultFamilyForUser, findFamilyForUser, getFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 import {
   createMealForUser,
   createMealRuleSetForUser,
@@ -14,16 +14,28 @@ import {
   updateMealRuleSetForUser,
   upsertMealPlanForUser,
 } from "@/server/db/meal-records";
+import * as records from "@/server/db/meal-records";
 
 jest.mock("../db/family-records", () => ({
   findFamilyForUser: jest.fn(),
   getFamilyForUser: jest.fn(),
+  getDefaultFamilyForUser: jest.fn(),
   getMembershipForUser: jest.fn(),
   listFamilyMembers: jest.fn(),
 }));
 
 jest.mock("../db/meal-records", () => ({
   createMealForUser: jest.fn(),
+  createMealPrepItemForUser: jest.fn(),
+  createMealRequestForUser: jest.fn(),
+  deleteMealPrepItemForUser: jest.fn(),
+  findMealRequestForUser: jest.fn(),
+  getMealPrepItemForUser: jest.fn(),
+  listActiveMealRequestsForUser: jest.fn(),
+  listMealPrepItemsForUser: jest.fn(),
+  listOpenMealRequestsForPerson: jest.fn(),
+  updateMealPrepItemForUser: jest.fn(),
+  updateOpenMealRequestForUser: jest.fn(),
   createMealRuleSetForUser: jest.fn(),
   currentMealPerson: jest.fn(),
   deleteMealForUser: jest.fn(),
@@ -101,7 +113,13 @@ describe("meals service", () => {
   const service = createMealsService();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
+    (records.listMealPlansForUser as jest.Mock).mockResolvedValue([]);
+    (records.listMealPrepItemsForUser as jest.Mock).mockResolvedValue([]);
+    (records.listActiveMealRequestsForUser as jest.Mock).mockResolvedValue([]);
+    (records.listOpenMealRequestsForPerson as jest.Mock).mockResolvedValue([]);
+    (records.findMealRequestForUser as jest.Mock).mockResolvedValue(null);
+    (records.updateOpenMealRequestForUser as jest.Mock).mockResolvedValue(true);
     (findFamilyForUser as jest.Mock).mockResolvedValue(family);
     (getFamilyForUser as jest.Mock).mockResolvedValue(family);
     (listMealRuleSetsForUser as jest.Mock).mockResolvedValue([weekday]);
@@ -192,5 +210,162 @@ describe("meals service", () => {
       "family_1",
       expect.objectContaining({ status: "pending", ruleSetId: "mrset_weekday" }),
     );
+  });
+
+  function signIn(kinship: "mother" | "son") {
+    const personId = kinship === "mother" ? "person_mom" : "person_child";
+    (getMembershipForUser as jest.Mock).mockResolvedValue(membership(kinship, personId));
+    (currentMealPerson as jest.Mock).mockResolvedValue({ id: personId });
+  }
+  const mock = (fn: unknown) => fn as jest.Mock;
+
+  describe("prep items", () => {
+    const calendar = { createEvent: jest.fn(), updateEvent: jest.fn(), deleteEvent: jest.fn() };
+    const withCalendar = createMealsService({ calendar });
+    const input = { date: "2026-12-29", kind: "prep", title: "Thaw beef", dueDate: "2026-12-28", time: "20:00", timeZone: "America/Denver" };
+    const stored = { ...input, id: "mprep_1", familyId: "family_1", calendarEventId: "event_1", createdByPersonId: "person_mom" };
+
+    beforeEach(() => {
+      signIn("mother");
+      calendar.createEvent.mockResolvedValue({ id: "event_1" });
+      mock(records.getMealPrepItemForUser).mockResolvedValue(stored);
+      mock(records.updateMealPrepItemForUser).mockResolvedValue(stored);
+    });
+
+    it("creates a 30 minute calendar event and links it", async () => {
+      await withCalendar.createPrepItem(actor, "family_1", { ...input, addToCalendar: true, destination: "family" });
+      expect(calendar.createEvent).toHaveBeenCalledWith(
+        actor,
+        "family_1",
+        expect.objectContaining({
+          title: "Thaw beef",
+          startsAt: "2026-12-29T03:00:00.000Z",
+          endsAt: "2026-12-29T03:30:00.000Z",
+          destination: "family",
+        }),
+      );
+      expect(records.createMealPrepItemForUser).toHaveBeenCalledWith(
+        "user_1",
+        "family_1",
+        expect.objectContaining({ date: "2026-12-29", dueDate: "2026-12-28", calendarEventId: "event_1" }),
+      );
+    });
+
+    it("saves untimed items and refuses to put them on the calendar", async () => {
+      await withCalendar.createPrepItem(actor, "family_1", { date: "2026-12-29", kind: "need", title: "Tortillas" });
+      expect(records.createMealPrepItemForUser).toHaveBeenCalledWith(
+        "user_1",
+        "family_1",
+        expect.objectContaining({ dueDate: "2026-12-29", time: null, calendarEventId: null }),
+      );
+      await expect(
+        withCalendar.createPrepItem(actor, "family_1", { ...input, time: null, addToCalendar: true }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(calendar.createEvent).not.toHaveBeenCalled();
+    });
+
+    it("keeps the linked event in sync", async () => {
+      await withCalendar.updatePrepItem(actor, "family_1", "mprep_1", { ...input, time: "21:00" });
+      expect(calendar.updateEvent).toHaveBeenCalledWith(
+        actor,
+        "family_1",
+        "event_1",
+        expect.objectContaining({ startsAt: "2026-12-29T04:00:00.000Z" }),
+      );
+      await withCalendar.updatePrepItem(actor, "family_1", "mprep_1", { ...input, addToCalendar: false });
+      expect(calendar.deleteEvent).toHaveBeenCalledTimes(1);
+      await withCalendar.deletePrepItem(actor, "family_1", "mprep_1");
+      expect(calendar.deleteEvent).toHaveBeenCalledTimes(2);
+      expect(records.deleteMealPrepItemForUser).toHaveBeenCalledWith("user_1", "family_1", "mprep_1");
+    });
+
+    it("does not let a child manage prep items", async () => {
+      signIn("son");
+      await expect(withCalendar.createPrepItem(actor, "family_1", input)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(withCalendar.deletePrepItem(actor, "family_1", "mprep_1")).rejects.toBeInstanceOf(ForbiddenError);
+    });
+  });
+
+  describe("suggestion requests", () => {
+    const request = {
+      id: "mreq_1",
+      familyId: "family_1",
+      requestedByPersonId: "person_mom",
+      requestedOfPersonId: "person_child",
+      date: "2026-12-29",
+      status: "open",
+      mealId: null,
+    };
+    const fulfilled = { ...request, status: "fulfilled", mealId: "meal_tacos" };
+
+    beforeEach(() => {
+      mock(listFamilyMembers).mockResolvedValue([membership("mother", "person_mom"), membership("son", "person_child")]);
+    });
+
+    it("only lets a parent request from another member", async () => {
+      signIn("son");
+      await expect(service.createRequest(actor, "family_1", { personId: "person_mom" })).rejects.toBeInstanceOf(ForbiddenError);
+      signIn("mother");
+      await expect(service.createRequest(actor, "family_1", { personId: "person_mom" })).rejects.toBeInstanceOf(ValidationError);
+      await service.createRequest(actor, "family_1", { personId: "person_child", date: "2026-12-29", note: " Pick one " });
+      expect(records.createMealRequestForUser).toHaveBeenCalledWith("user_1", "family_1", {
+        requestedByPersonId: "person_mom",
+        requestedOfPersonId: "person_child",
+        date: "2026-12-29",
+        note: "Pick one",
+      });
+    });
+
+    it("closes the request when the member submits a suggestion", async () => {
+      signIn("son");
+      mock(getDefaultFamilyForUser).mockResolvedValue(family);
+      mock(records.listOpenMealRequestsForPerson).mockResolvedValue([request]);
+      await expect(service.listMyRequests(actor)).resolves.toEqual([request]);
+      mock(records.findMealRequestForUser).mockResolvedValue(request);
+      mock(createMealForUser).mockResolvedValue(pendingMeal);
+      await service.createMeal(actor, "family_1", { name: "Tacos", items: pendingMeal.items, submit: true, requestId: "mreq_1" });
+      expect(records.updateOpenMealRequestForUser).toHaveBeenCalledWith("user_1", "family_1", "mreq_1", {
+        status: "fulfilled",
+        mealId: "meal_tacos",
+      });
+    });
+
+    it("lets the member decline and a parent cancel", async () => {
+      mock(records.findMealRequestForUser).mockResolvedValue(request);
+      signIn("son");
+      await expect(service.cancelRequest(actor, "family_1", "mreq_1")).rejects.toBeInstanceOf(ForbiddenError);
+      await service.declineRequest(actor, "family_1", "mreq_1");
+      signIn("mother");
+      await expect(service.declineRequest(actor, "family_1", "mreq_1")).rejects.toBeInstanceOf(ForbiddenError);
+      await service.cancelRequest(actor, "family_1", "mreq_1");
+      expect(mock(records.updateOpenMealRequestForUser).mock.calls.map((call) => call[3].status)).toEqual(["declined", "cancelled"]);
+    });
+
+    it("plans an accepted suggestion only when the requested day is open", async () => {
+      signIn("mother");
+      mock(getMealForUser).mockResolvedValue(pendingMeal);
+      mock(updateMealForUser).mockResolvedValue({ ...pendingMeal, status: "accepted", acceptedByPersonId: "person_mom" });
+      mock(records.findMealRequestForUser).mockResolvedValue(fulfilled);
+      await service.acceptMeal(actor, "family_1", "meal_tacos");
+      expect(upsertMealPlanForUser).toHaveBeenCalledWith(
+        "user_1",
+        "family_1",
+        expect.objectContaining({ date: "2026-12-29", slot: "dinner", mealId: "meal_tacos", ruleSetId: "mrset_weekday" }),
+      );
+      mock(upsertMealPlanForUser).mockClear();
+      mock(records.listMealPlansForUser).mockResolvedValue([{ slot: "dinner" }]);
+      await service.acceptMeal(actor, "family_1", "meal_tacos");
+      expect(upsertMealPlanForUser).not.toHaveBeenCalled();
+    });
+
+    it("returns visible avatars and only the viewer's own requests", async () => {
+      signIn("son");
+      mock(records.listMealsForUser).mockResolvedValue([{ ...pendingMeal, status: "accepted" }]);
+      mock(records.listActiveMealRequestsForUser).mockResolvedValue([request, { ...request, id: "mreq_2", requestedOfPersonId: "other" }]);
+      const fields = { visibleImages: jest.fn().mockResolvedValue(new Map([["person_child", "https://img/kid.png"]])) };
+      const overview = await createMealsService({ fields }).overview(actor, "family_1", { from: "2026-12-28", to: "2027-01-03" });
+      expect(overview.meals[0]?.createdByImage).toBe("https://img/kid.png");
+      expect(overview.requests).toEqual([request]);
+    });
   });
 });
