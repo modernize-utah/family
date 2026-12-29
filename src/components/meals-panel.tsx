@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { HiOutlineChevronLeft, HiOutlineChevronRight } from "react-icons/hi2";
 import { MealBuilderDialog } from "@/components/meal-builder-dialog";
+import { MealInstructions } from "@/components/meal-instructions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,7 +26,6 @@ import {
 } from "@/lib/calendar-view";
 import {
   birthdaysOnDate,
-  mealSatisfiesRuleSet,
   MEAL_SLOTS,
   ruleSetAvailableOnDate,
   type MealSlot,
@@ -105,7 +105,10 @@ export function MealsPanel() {
   }, [birthdayDates, overview.data?.grants, planningDate, ruleSets]);
 
   const selectedRuleSet = availableRuleSets.find((set) => set.id === planRuleSetId) ?? availableRuleSets[0] ?? null;
-  const planChoices = catalog.filter((meal) => !selectedRuleSet || mealSatisfiesRuleSet(meal, selectedRuleSet.rules));
+
+  function reviewRuleSet(meal: Meal) {
+    return ruleSets.find((set) => set.id === meal.ruleSetId) ?? ruleSets.find((set) => set.isDefault);
+  }
 
   function openBuilder(meal?: Meal) {
     setEditing(meal ?? null);
@@ -273,6 +276,11 @@ export function MealsPanel() {
                     {meal.items.length ? ` · ${meal.items.map((item) => item.name).join(", ")}` : ""}
                   </CardDescription>
                 </CardHeader>
+                {canManage && meal.status === "pending" && reviewRuleSet(meal)?.instructions ? (
+                  <CardContent>
+                    <MealInstructions ruleSet={reviewRuleSet(meal)} />
+                  </CardContent>
+                ) : null}
                 <CardContent className="flex flex-wrap gap-2">
                   {meal.status !== "pending" || !canManage ? (
                     <Button type="button" size="sm" variant="outline" onClick={() => openBuilder(meal)}>
@@ -322,7 +330,7 @@ export function MealsPanel() {
             <DialogTitle>
               Plan {slot} for {planningDate}
             </DialogTitle>
-            <DialogDescription>Pick a rule set that can be used today, then a catalog meal that meets it.</DialogDescription>
+            <DialogDescription>Pick a rule set that can be used today, then any meal from the catalog.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             {permissionRuleSets.map((ruleSet) => (
@@ -341,10 +349,7 @@ export function MealsPanel() {
                 <select
                   className={selectClass}
                   value={selectedRuleSet?.id ?? ""}
-                  onChange={(event) => {
-                    setPlanRuleSetId(event.target.value);
-                    setPlanMealId("");
-                  }}
+                  onChange={(event) => setPlanRuleSetId(event.target.value)}
                 >
                   {availableRuleSets.map((ruleSet) => (
                     <option key={ruleSet.id} value={ruleSet.id}>
@@ -354,6 +359,7 @@ export function MealsPanel() {
                 </select>
               </label>
             ) : null}
+            <MealInstructions ruleSet={selectedRuleSet} />
             {availableRuleSets.length === 0 && ruleSets.length > 0 ? (
               <p className="text-sm text-muted-foreground">No rule set can be used on this date yet.</p>
             ) : (
@@ -361,7 +367,7 @@ export function MealsPanel() {
                 Meal
                 <select className={selectClass} value={planMealId} onChange={(event) => setPlanMealId(event.target.value)}>
                   <option value="">Choose a meal</option>
-                  {planChoices.map((meal) => (
+                  {catalog.map((meal) => (
                     <option key={meal.id} value={meal.id}>
                       {meal.name}
                     </option>

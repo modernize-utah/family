@@ -1,12 +1,11 @@
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { asBoolean, asDateOnly, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { createId, withScope, type ScopedClient } from "@/server/db/scoped";
-import { isMealRuleKind, isMealSlot, isMealStatus, type MealSlot } from "@/lib/meal-rules";
+import { isMealSlot, isMealStatus, type MealSlot } from "@/lib/meal-rules";
 import type {
   Meal,
   MealItem,
   MealPlan,
-  MealRule,
   MealRuleSet,
   MealRuleSetGrant,
 } from "@/server/meals/types";
@@ -19,18 +18,7 @@ function asIntArray(value: unknown): number[] {
   return value.filter((entry): entry is number => typeof entry === "number" && Number.isInteger(entry));
 }
 
-function mapRule(row: Record<string, unknown>): MealRule {
-  const kind = asString(row.kind);
-  return {
-    id: asString(row.id),
-    familyId: asString(row.familyId),
-    ruleSetId: asString(row.ruleSetId),
-    kind: isMealRuleKind(kind) ? kind : "require",
-    label: asString(row.label),
-  };
-}
-
-function mapRuleSet(row: Record<string, unknown>, rules: MealRule[]): MealRuleSet {
+function mapRuleSet(row: Record<string, unknown>): MealRuleSet {
   return {
     id: asString(row.id),
     familyId: asString(row.familyId),
@@ -39,7 +27,7 @@ function mapRuleSet(row: Record<string, unknown>, rules: MealRule[]): MealRuleSe
     daysOfWeek: asIntArray(row.daysOfWeek),
     requiresPermission: asBoolean(row.requiresPermission),
     birthdayOnly: asBoolean(row.birthdayOnly),
-    rules,
+    instructions: asString(row.instructions),
   };
 }
 
@@ -48,14 +36,12 @@ function mapItem(row: Record<string, unknown>): MealItem {
     id: asString(row.id),
     mealId: asString(row.mealId),
     name: asString(row.name),
-    requirementLabel: asString(row.requirementLabel),
   };
 }
 
 function mapMeal(
   row: Record<string, unknown>,
   items: MealItem[],
-  forbidChecks: string[],
   createdByName: string,
 ): Meal {
   const status = asString(row.status, "draft");
@@ -70,7 +56,6 @@ function mapMeal(
     acceptedByPersonId: asStringOrNull(row.acceptedByPersonId),
     acceptedAt: asIso(row.acceptedAt),
     items,
-    forbidChecks,
     createdAt: asIso(row.createdAt) ?? "",
     updatedAt: asIso(row.updatedAt) ?? "",
   };
@@ -120,18 +105,7 @@ async function loadRuleSets(db: ScopedClient, familyId: string): Promise<MealRul
     where: { familyId },
     orderBy: { createdAt: "asc" },
   });
-  const rules = await db.mealRule.findMany({
-    where: { familyId },
-    orderBy: { createdAt: "asc" },
-  });
-  const rulesBySet = new Map<string, MealRule[]>();
-  for (const row of rules) {
-    const rule = mapRule(row);
-    const list = rulesBySet.get(rule.ruleSetId) ?? [];
-    list.push(rule);
-    rulesBySet.set(rule.ruleSetId, list);
-  }
-  return sets.map((row) => mapRuleSet(row, rulesBySet.get(asString(row.id)) ?? []));
+  return sets.map(mapRuleSet);
 }
 
 async function loadMeals(db: ScopedClient, familyId: string): Promise<Meal[]> {
@@ -143,23 +117,12 @@ async function loadMeals(db: ScopedClient, familyId: string): Promise<Meal[]> {
     where: { familyId },
     orderBy: { createdAt: "asc" },
   });
-  const checks = await db.mealRequirementCheck.findMany({
-    where: { familyId },
-    orderBy: { createdAt: "asc" },
-  });
   const itemsByMeal = new Map<string, MealItem[]>();
   for (const row of items) {
     const item = mapItem(row);
     const list = itemsByMeal.get(item.mealId) ?? [];
     list.push(item);
     itemsByMeal.set(item.mealId, list);
-  }
-  const checksByMeal = new Map<string, string[]>();
-  for (const row of checks) {
-    const mealId = asString(row.mealId);
-    const list = checksByMeal.get(mealId) ?? [];
-    list.push(asString(row.label));
-    checksByMeal.set(mealId, list);
   }
   const names = new Map<string, string>();
   const meals: Meal[] = [];
@@ -169,12 +132,7 @@ async function loadMeals(db: ScopedClient, familyId: string): Promise<Meal[]> {
       names.set(createdByPersonId, await personName(db, createdByPersonId));
     }
     meals.push(
-      mapMeal(
-        row,
-        itemsByMeal.get(asString(row.id)) ?? [],
-        checksByMeal.get(asString(row.id)) ?? [],
-        names.get(createdByPersonId) ?? "",
-      ),
+      mapMeal(row, itemsByMeal.get(asString(row.id)) ?? [], names.get(createdByPersonId) ?? ""),
     );
   }
   return meals;
@@ -209,7 +167,7 @@ export async function createMealRuleSetForUser(
     daysOfWeek: number[];
     requiresPermission: boolean;
     birthdayOnly: boolean;
-    rules: Array<{ kind: string; label: string }>;
+    instructions: string;
   },
 ): Promise<MealRuleSet> {
   const id = createId("mrset");
@@ -226,21 +184,10 @@ export async function createMealRuleSetForUser(
         daysOfWeek: input.daysOfWeek,
         requiresPermission: input.requiresPermission,
         birthdayOnly: input.birthdayOnly,
+        instructions: input.instructions,
         updatedAt: new Date(),
       },
     });
-    for (const rule of input.rules) {
-      await db.mealRule.create({
-        data: {
-          id: createId("mrule"),
-          familyId,
-          ruleSetId: id,
-          kind: rule.kind,
-          label: rule.label,
-          updatedAt: new Date(),
-        },
-      });
-    }
   });
   const created = await getMealRuleSetForUser(userId, familyId, id);
   if (!created) {
@@ -259,7 +206,7 @@ export async function updateMealRuleSetForUser(
     daysOfWeek: number[];
     requiresPermission: boolean;
     birthdayOnly: boolean;
-    rules: Array<{ kind: string; label: string }>;
+    instructions: string;
   },
 ): Promise<MealRuleSet | null> {
   const existing = await getMealRuleSetForUser(userId, familyId, ruleSetId);
@@ -278,21 +225,9 @@ export async function updateMealRuleSetForUser(
         daysOfWeek: input.daysOfWeek,
         requiresPermission: input.requiresPermission,
         birthdayOnly: input.birthdayOnly,
+        instructions: input.instructions,
       },
     });
-    await db.mealRule.deleteMany({ where: { familyId, ruleSetId } });
-    for (const rule of input.rules) {
-      await db.mealRule.create({
-        data: {
-          id: createId("mrule"),
-          familyId,
-          ruleSetId,
-          kind: rule.kind,
-          label: rule.label,
-          updatedAt: new Date(),
-        },
-      });
-    }
   });
   return getMealRuleSetForUser(userId, familyId, ruleSetId);
 }
@@ -317,11 +252,9 @@ async function replaceMealContents(
   db: ScopedClient,
   familyId: string,
   mealId: string,
-  items: Array<{ name: string; requirementLabel: string }>,
-  forbidChecks: string[],
+  items: Array<{ name: string }>,
 ) {
   await db.mealItem.deleteMany({ where: { familyId, mealId } });
-  await db.mealRequirementCheck.deleteMany({ where: { familyId, mealId } });
   for (const item of items) {
     await db.mealItem.create({
       data: {
@@ -329,18 +262,7 @@ async function replaceMealContents(
         familyId,
         mealId,
         name: item.name,
-        requirementLabel: item.requirementLabel,
         updatedAt: new Date(),
-      },
-    });
-  }
-  for (const label of forbidChecks) {
-    await db.mealRequirementCheck.create({
-      data: {
-        id: createId("mcheck"),
-        familyId,
-        mealId,
-        label,
       },
     });
   }
@@ -356,8 +278,7 @@ export async function createMealForUser(
     createdByPersonId: string;
     acceptedByPersonId: string | null;
     acceptedAt: Date | null;
-    items: Array<{ name: string; requirementLabel: string }>;
-    forbidChecks: string[];
+    items: Array<{ name: string }>;
   },
 ): Promise<Meal> {
   const id = createId("meal");
@@ -375,7 +296,7 @@ export async function createMealForUser(
         updatedAt: new Date(),
       },
     });
-    await replaceMealContents(db, familyId, id, input.items, input.forbidChecks);
+    await replaceMealContents(db, familyId, id, input.items);
   });
   const created = await getMealForUser(userId, familyId, id);
   if (!created) {
@@ -394,8 +315,7 @@ export async function updateMealForUser(
     ruleSetId: string | null;
     acceptedByPersonId: string | null;
     acceptedAt: Date | null;
-    items: Array<{ name: string; requirementLabel: string }>;
-    forbidChecks: string[];
+    items: Array<{ name: string }>;
   },
 ): Promise<Meal | null> {
   const existing = await getMealForUser(userId, familyId, mealId);
@@ -413,7 +333,7 @@ export async function updateMealForUser(
         acceptedAt: input.acceptedAt,
       },
     });
-    await replaceMealContents(db, familyId, mealId, input.items, input.forbidChecks);
+    await replaceMealContents(db, familyId, mealId, input.items);
   });
   return getMealForUser(userId, familyId, mealId);
 }

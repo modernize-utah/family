@@ -63,14 +63,13 @@ const mealRuleSetInput = z.object({
   daysOfWeek: z.array(z.number().int()).optional(),
   requiresPermission: z.boolean().optional(),
   birthdayOnly: z.boolean().optional(),
-  rules: z.array(z.object({ kind: z.string(), label: z.string() })).optional(),
+  instructions: z.string().optional(),
 });
 
 const mealInput = z.object({
   name: z.string(),
   ruleSetId: z.string().nullable().optional(),
-  items: z.array(z.object({ name: z.string(), requirementLabel: z.string().optional() })).optional(),
-  forbidChecks: z.array(z.string()).optional(),
+  items: z.array(z.object({ name: z.string() })).optional(),
   submit: z.boolean().optional(),
 });
 

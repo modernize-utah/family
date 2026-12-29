@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MealBuilderDialog } from "./meal-builder-dialog";
 
 const weekday = {
@@ -12,14 +12,12 @@ const weekday = {
   daysOfWeek: [1, 2, 3, 4, 5],
   requiresPermission: false,
   birthdayOnly: false,
-  rules: [
-    { id: "r1", familyId: "family_1", ruleSetId: "mrset_weekday", kind: "require" as const, label: "protein source" },
-    { id: "r2", familyId: "family_1", ruleSetId: "mrset_weekday", kind: "forbid" as const, label: "dessert" },
-  ],
+  instructions: "Include a protein and a vegetable.",
 };
 
 describe("MealBuilderDialog", () => {
-  it("keeps submit disabled until requirements are met", () => {
+  it("shows the instructions and lets any meal with an item be submitted", async () => {
+    const onSave = jest.fn(async () => undefined);
     render(
       <MealBuilderDialog
         open
@@ -28,12 +26,48 @@ describe("MealBuilderDialog", () => {
         defaultRuleSetId={weekday.id}
         canChooseRuleSet={false}
         saving={false}
+        onSave={onSave}
+      />,
+    );
+
+    expect(screen.getByText("Weekday instructions")).toBeInTheDocument();
+    expect(screen.getByText(weekday.instructions)).toBeInTheDocument();
+
+    const submit = screen.getByRole("button", { name: "Submit suggestion" });
+    fireEvent.change(screen.getByLabelText("Meal name"), { target: { value: "Dessert night" } });
+    expect(submit).toBeDisabled();
+
+    const item = screen.getByLabelText("Add to this meal");
+    fireEvent.change(item, { target: { value: "Cake" } });
+    fireEvent.keyDown(item, { key: "Enter" });
+    expect(screen.getByText("Cake")).toBeInTheDocument();
+    fireEvent.change(item, { target: { value: "Ice cream" } });
+
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        name: "Dessert night",
+        ruleSetId: weekday.id,
+        items: [{ name: "Cake" }, { name: "Ice cream" }],
+        submit: true,
+      }),
+    );
+  });
+
+  it("hides the instructions box when the rule set has none", () => {
+    render(
+      <MealBuilderDialog
+        open
+        onOpenChange={() => undefined}
+        ruleSets={[{ ...weekday, instructions: "" }]}
+        defaultRuleSetId={weekday.id}
+        canChooseRuleSet={false}
+        saving={false}
         onSave={async () => undefined}
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Submit suggestion" })).toBeDisabled();
-    expect(screen.getByText("Must include")).toBeInTheDocument();
-    expect(screen.getAllByText("protein source").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Weekday instructions")).not.toBeInTheDocument();
   });
 });

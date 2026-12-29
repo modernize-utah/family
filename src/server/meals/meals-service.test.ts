@@ -4,11 +4,14 @@ import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 import { findFamilyForUser, getFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 import {
   createMealForUser,
+  createMealRuleSetForUser,
   currentMealPerson,
   getMealForUser,
+  getMealRuleSetForUser,
   listMealRuleSetGrantsForUser,
   listMealRuleSetsForUser,
   updateMealForUser,
+  updateMealRuleSetForUser,
   upsertMealPlanForUser,
 } from "@/server/db/meal-records";
 
@@ -60,11 +63,7 @@ const weekday = {
   daysOfWeek: [1, 2, 3, 4, 5],
   requiresPermission: false,
   birthdayOnly: false,
-  rules: [
-    { id: "r1", familyId: "family_1", ruleSetId: "mrset_weekday", kind: "require" as const, label: "protein source" },
-    { id: "r2", familyId: "family_1", ruleSetId: "mrset_weekday", kind: "require" as const, label: "vegetable source" },
-    { id: "r3", familyId: "family_1", ruleSetId: "mrset_weekday", kind: "forbid" as const, label: "dessert" },
-  ],
+  instructions: "Include a protein and a vegetable.\nNo dessert.",
 };
 
 const pendingMeal = {
@@ -78,10 +77,9 @@ const pendingMeal = {
   acceptedByPersonId: null,
   acceptedAt: null,
   items: [
-    { id: "i1", mealId: "meal_tacos", name: "Beef", requirementLabel: "protein source" },
-    { id: "i2", mealId: "meal_tacos", name: "Lettuce", requirementLabel: "vegetable source" },
+    { id: "i1", mealId: "meal_tacos", name: "Beef" },
+    { id: "i2", mealId: "meal_tacos", name: "Lettuce" },
   ],
-  forbidChecks: ["dessert"],
   createdAt: "2026-12-28T00:00:00.000Z",
   updatedAt: "2026-12-28T00:00:00.000Z",
 };
@@ -131,26 +129,53 @@ describe("meals service", () => {
     );
   });
 
-  it("rejects planning a catalog meal that fails the chosen rule set", async () => {
+  it("plans any catalog meal under an available rule set", async () => {
     (getMembershipForUser as jest.Mock).mockResolvedValue(membership("mother", "person_mom"));
     (getMealForUser as jest.Mock).mockResolvedValue({
       ...pendingMeal,
       status: "accepted",
-      items: [{ id: "i1", mealId: "meal_tacos", name: "Cake", requirementLabel: "" }],
-      forbidChecks: [],
+      items: [{ id: "i1", mealId: "meal_tacos", name: "Cake" }],
     });
-    await expect(
-      service.setPlan(actor, "family_1", {
-        date: "2026-12-28",
-        slot: "dinner",
-        mealId: "meal_tacos",
-        ruleSetId: "mrset_weekday",
-      }),
-    ).rejects.toBeInstanceOf(ValidationError);
-    expect(upsertMealPlanForUser).not.toHaveBeenCalled();
+    const plan = { date: "2026-12-28", slot: "dinner", mealId: "meal_tacos", ruleSetId: "mrset_weekday" };
+    await service.setPlan(actor, "family_1", plan);
+    expect(upsertMealPlanForUser).toHaveBeenCalledWith("user_1", "family_1", expect.objectContaining(plan));
+
+    await expect(service.setPlan(actor, "family_1", { ...plan, date: "2026-12-27" })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
   });
 
-  it("creates a member suggestion as pending when requirements are met", async () => {
+  it("saves plain text instructions and keeps them when an update omits them", async () => {
+    (getMembershipForUser as jest.Mock).mockResolvedValue(membership("mother", "person_mom"));
+    await service.createRuleSet(actor, "family_1", { name: "Weekend", instructions: "  Have fun.\nNo soda.  " });
+    expect(createMealRuleSetForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ instructions: "Have fun.\nNo soda." }),
+    );
+
+    (getMealRuleSetForUser as jest.Mock).mockResolvedValue(weekday);
+    (updateMealRuleSetForUser as jest.Mock).mockResolvedValue(weekday);
+    await service.updateRuleSet(actor, "family_1", weekday.id, { name: "School nights" });
+    expect(updateMealRuleSetForUser).toHaveBeenLastCalledWith(
+      "user_1",
+      "family_1",
+      weekday.id,
+      expect.objectContaining({ instructions: weekday.instructions }),
+    );
+    await service.updateRuleSet(actor, "family_1", weekday.id, { name: "Weekday", instructions: "" });
+    expect(updateMealRuleSetForUser).toHaveBeenLastCalledWith(
+      "user_1",
+      "family_1",
+      weekday.id,
+      expect.objectContaining({ instructions: "" }),
+    );
+    await expect(
+      service.createRuleSet(actor, "family_1", { name: "Long", instructions: "a".repeat(4001) }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("creates a member suggestion as pending under the default rule set", async () => {
     (getMembershipForUser as jest.Mock).mockResolvedValue(membership("son", "person_child"));
     (currentMealPerson as jest.Mock).mockResolvedValue({ id: "person_child" });
     (createMealForUser as jest.Mock).mockImplementation(async (_userId, _familyId, input) => ({
@@ -160,7 +185,6 @@ describe("meals service", () => {
     await service.createMeal(actor, "family_1", {
       name: "Tacos",
       items: pendingMeal.items,
-      forbidChecks: ["dessert"],
       submit: true,
     });
     expect(createMealForUser).toHaveBeenCalledWith(

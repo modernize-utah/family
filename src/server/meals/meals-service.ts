@@ -23,10 +23,8 @@ import { canManageMeals } from "@/server/family/constants";
 import type { Family, FamilyMember } from "@/server/family/types";
 import {
   birthdaysOnDate,
-  isMealRuleKind,
   isMealSlot,
-  mealSatisfiesRuleSet,
-  normalizeMealLabel,
+  MEAL_INSTRUCTIONS_MAX_LENGTH,
   ruleSetAvailableOnDate,
   weekdayFromDateKey,
   type MealSlot,
@@ -100,37 +98,16 @@ function normalizeDays(days: number[] | undefined): number[] {
   return unique;
 }
 
-function normalizeRules(rules: Array<{ kind: string; label: string }> | undefined) {
-  return (rules ?? []).map((rule) => {
-    if (!isMealRuleKind(rule.kind)) {
-      throw new ValidationError("Each rule must require or forbid something");
-    }
-    return { kind: rule.kind, label: normalizeName(rule.label, "Rule") };
-  });
-}
-
-function normalizeItems(items: Array<{ name: string; requirementLabel?: string }> | undefined) {
-  return (items ?? [])
-    .map((item) => ({
-      name: item.name.trim(),
-      requirementLabel: (item.requirementLabel ?? "").trim(),
-    }))
-    .filter((item) => item.name);
-}
-
-function normalizeChecks(checks: string[] | undefined) {
-  const seen = new Set<string>();
-  const labels: string[] = [];
-  for (const check of checks ?? []) {
-    const label = check.trim();
-    const key = normalizeMealLabel(label);
-    if (!label || seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    labels.push(label);
+function normalizeInstructions(value: string | undefined): string {
+  const instructions = (value ?? "").trim();
+  if (instructions.length > MEAL_INSTRUCTIONS_MAX_LENGTH) {
+    throw new ValidationError(`Instructions must be ${MEAL_INSTRUCTIONS_MAX_LENGTH} characters or fewer`);
   }
-  return labels;
+  return instructions;
+}
+
+function normalizeItems(items: Array<{ name: string }> | undefined) {
+  return (items ?? []).map((item) => ({ name: item.name.trim() })).filter((item) => item.name);
 }
 
 function defaultRuleSet(sets: MealRuleSet[]): MealRuleSet | null {
@@ -144,12 +121,9 @@ function visibleMeals(meals: Meal[], personId: string, canManage: boolean): Meal
   return meals.filter((meal) => meal.status === "accepted" || meal.createdByPersonId === personId);
 }
 
-function assertMealReady(meal: { items: Array<{ name: string; requirementLabel?: string }>; forbidChecks: string[] }, rules: MealRuleSet | null) {
-  if (!meal.items.length) {
+function assertMealReady(items: Array<{ name: string }>) {
+  if (!items.length) {
     throw new ValidationError("Add at least one thing to the meal");
-  }
-  if (rules && !mealSatisfiesRuleSet(meal, rules.rules)) {
-    throw new ValidationError("Meet every meal requirement before submitting");
   }
 }
 
@@ -205,7 +179,7 @@ export function createMealsService() {
         daysOfWeek: normalizeDays(input.daysOfWeek),
         requiresPermission: Boolean(input.requiresPermission),
         birthdayOnly: Boolean(input.birthdayOnly),
-        rules: normalizeRules(input.rules),
+        instructions: normalizeInstructions(input.instructions),
       });
     },
 
@@ -228,7 +202,7 @@ export function createMealsService() {
         daysOfWeek: normalizeDays(input.daysOfWeek ?? existing.daysOfWeek),
         requiresPermission: input.requiresPermission ?? existing.requiresPermission,
         birthdayOnly: input.birthdayOnly ?? existing.birthdayOnly,
-        rules: input.rules ? normalizeRules(input.rules) : existing.rules.map((rule) => ({ kind: rule.kind, label: rule.label })),
+        instructions: input.instructions === undefined ? existing.instructions : normalizeInstructions(input.instructions),
       });
       if (!updated) {
         throw new NotFoundError("Rule set not found");
@@ -262,10 +236,9 @@ export function createMealsService() {
       }
       const ruleSet = canManage ? (requested ?? defaultRuleSet(ruleSets)) : defaultRuleSet(ruleSets);
       const items = normalizeItems(input.items);
-      const forbidChecks = normalizeChecks(input.forbidChecks);
       const submit = Boolean(input.submit);
       if (submit) {
-        assertMealReady({ items, forbidChecks }, ruleSet);
+        assertMealReady(items);
       }
       const accepted = canManage && submit;
       return createMealForUser(userId, family.id, {
@@ -276,7 +249,6 @@ export function createMealsService() {
         acceptedByPersonId: accepted ? person.id : null,
         acceptedAt: accepted ? new Date() : null,
         items,
-        forbidChecks,
       });
     },
 
@@ -308,11 +280,10 @@ export function createMealsService() {
       const ruleSet = canManage
         ? (requested ?? ruleSets.find((set) => set.id === meal.ruleSetId) ?? defaultRuleSet(ruleSets))
         : defaultRuleSet(ruleSets);
-      const items = input.items ? normalizeItems(input.items) : meal.items.map((item) => ({ name: item.name, requirementLabel: item.requirementLabel }));
-      const forbidChecks = input.forbidChecks ? normalizeChecks(input.forbidChecks) : meal.forbidChecks;
+      const items = input.items ? normalizeItems(input.items) : meal.items.map((item) => ({ name: item.name }));
       const submit = Boolean(input.submit);
       if (submit) {
-        assertMealReady({ items, forbidChecks }, ruleSet);
+        assertMealReady(items);
       }
       let status = meal.status;
       let acceptedByPersonId = meal.acceptedByPersonId;
@@ -335,7 +306,6 @@ export function createMealsService() {
         acceptedByPersonId,
         acceptedAt,
         items,
-        forbidChecks,
       });
       if (!updated) {
         throw new NotFoundError("Meal not found");
@@ -353,7 +323,6 @@ export function createMealsService() {
       return createMealsService().updateMeal(actor, familyIdOrSlug, mealId, {
         name: meal.name,
         items: meal.items,
-        forbidChecks: meal.forbidChecks,
         submit: true,
       });
     },
@@ -369,17 +338,14 @@ export function createMealsService() {
       if (meal.status !== "pending" && meal.status !== "draft") {
         throw new ValidationError("Only a suggestion can be accepted");
       }
-      const ruleSets = await listMealRuleSetsForUser(userId, family.id);
-      const ruleSet = ruleSets.find((set) => set.id === meal.ruleSetId) ?? defaultRuleSet(ruleSets);
-      assertMealReady(meal, ruleSet);
+      assertMealReady(meal.items);
       const updated = await updateMealForUser(userId, family.id, mealId, {
         name: meal.name,
         status: "accepted",
         ruleSetId: meal.ruleSetId,
         acceptedByPersonId: membership.personId,
         acceptedAt: new Date(),
-        items: meal.items.map((item) => ({ name: item.name, requirementLabel: item.requirementLabel })),
-        forbidChecks: meal.forbidChecks,
+        items: meal.items.map((item) => ({ name: item.name })),
       });
       if (!updated) {
         throw new NotFoundError("Meal not found");
@@ -404,8 +370,7 @@ export function createMealsService() {
         ruleSetId: meal.ruleSetId,
         acceptedByPersonId: null,
         acceptedAt: null,
-        items: meal.items.map((item) => ({ name: item.name, requirementLabel: item.requirementLabel })),
-        forbidChecks: meal.forbidChecks,
+        items: meal.items.map((item) => ({ name: item.name })),
       });
       if (!updated) {
         throw new NotFoundError("Meal not found");
@@ -459,9 +424,6 @@ export function createMealsService() {
         const granted = grants.some((grant) => grant.ruleSetId === ruleSet?.id && grant.date === date);
         if (!ruleSetAvailableOnDate(ruleSet, date, { birthdayOnDate, granted })) {
           throw new ValidationError("That rule set cannot be used on this date");
-        }
-        if (!mealSatisfiesRuleSet(meal, ruleSet.rules)) {
-          throw new ValidationError("That meal does not meet this rule set");
         }
       } else if (ruleSets.length > 0) {
         throw new ValidationError("Choose a rule set for this meal");

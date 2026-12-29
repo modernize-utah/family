@@ -4,23 +4,7 @@ export type MealSlot = (typeof MEAL_SLOTS)[number];
 export const MEAL_STATUSES = ["draft", "pending", "accepted", "rejected"] as const;
 export type MealStatus = (typeof MEAL_STATUSES)[number];
 
-export const MEAL_RULE_KINDS = ["require", "forbid"] as const;
-export type MealRuleKind = (typeof MEAL_RULE_KINDS)[number];
-
-export type MealRuleLike = {
-  kind: string;
-  label: string;
-};
-
-export type MealItemLike = {
-  name: string;
-  requirementLabel?: string | null;
-};
-
-export type MealLike = {
-  items: MealItemLike[];
-  forbidChecks: string[];
-};
+export const MEAL_INSTRUCTIONS_MAX_LENGTH = 4000;
 
 export type MealRuleSetAvailability = {
   daysOfWeek: number[];
@@ -34,36 +18,6 @@ export function isMealSlot(value: string): value is MealSlot {
 
 export function isMealStatus(value: string): value is MealStatus {
   return (MEAL_STATUSES as readonly string[]).includes(value);
-}
-
-export function isMealRuleKind(value: string): value is MealRuleKind {
-  return (MEAL_RULE_KINDS as readonly string[]).includes(value);
-}
-
-export function normalizeMealLabel(value: string): string {
-  return value.trim().toLowerCase();
-}
-
-export function mealSatisfiesRuleSet(meal: MealLike, rules: MealRuleLike[]): boolean {
-  const tagged = new Set(
-    meal.items
-      .map((item) => normalizeMealLabel(item.requirementLabel ?? ""))
-      .filter(Boolean),
-  );
-  const checks = new Set(meal.forbidChecks.map((label) => normalizeMealLabel(label)).filter(Boolean));
-  for (const rule of rules) {
-    const label = normalizeMealLabel(rule.label);
-    if (!label) {
-      continue;
-    }
-    if (rule.kind === "require" && !tagged.has(label)) {
-      return false;
-    }
-    if (rule.kind === "forbid" && !checks.has(label)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 export function weekdayFromDateKey(dateKey: string): number | null {

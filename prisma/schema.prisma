@@ -246,11 +246,9 @@ model Family {
   canvasCalendarFeeds CanvasCalendarFeed[]
   canvasCalendarEvents CanvasCalendarEvent[]
   mealRuleSets MealRuleSet[]
-  mealRules MealRule[]
   mealRuleSetGrants MealRuleSetGrant[]
   meals Meal[]
   mealItems MealItem[]
-  mealRequirementChecks MealRequirementCheck[]
   mealPlans MealPlan[]
 
   @@map("families")
@@ -1075,6 +1073,7 @@ model MealRuleSet {
   id                 String             @id
   familyId           String             @map("family_id")
   name               String
+  instructions       String             @default("")
   isDefault          Boolean            @default(false) @map("is_default")
   daysOfWeek         Int[]              @default([]) @map("days_of_week")
   requiresPermission Boolean            @default(false) @map("requires_permission")
@@ -1082,29 +1081,12 @@ model MealRuleSet {
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
   family             Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  rules              MealRule[]
   grants             MealRuleSetGrant[]
   meals              Meal[]
   plans              MealPlan[]
 
   @@index([familyId])
   @@map("meal_rule_sets")
-}
-
-model MealRule {
-  id        String      @id
-  familyId  String      @map("family_id")
-  ruleSetId String      @map("rule_set_id")
-  kind      String
-  label     String
-  createdAt DateTime    @default(now()) @map("created_at")
-  updatedAt DateTime    @updatedAt @map("updated_at")
-  family    Family      @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  ruleSet   MealRuleSet @relation(fields: [ruleSetId], references: [id], onDelete: Cascade)
-
-  @@index([familyId])
-  @@index([ruleSetId])
-  @@map("meal_rules")
 }
 
 model MealRuleSetGrant {
@@ -1139,7 +1121,6 @@ model Meal {
   createdBy          Person                  @relation("MealCreator", fields: [createdByPersonId], references: [id], onDelete: Cascade)
   acceptedBy         Person?                 @relation("MealAcceptor", fields: [acceptedByPersonId], references: [id], onDelete: SetNull)
   items              MealItem[]
-  requirementChecks  MealRequirementCheck[]
   plans              MealPlan[]
 
   @@index([familyId, status])
@@ -1152,7 +1133,6 @@ model MealItem {
   familyId          String   @map("family_id")
   mealId            String   @map("meal_id")
   name              String
-  requirementLabel  String   @default("") @map("requirement_label")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
   family            Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
@@ -1161,20 +1141,6 @@ model MealItem {
   @@index([familyId])
   @@index([mealId])
   @@map("meal_items")
-}
-
-model MealRequirementCheck {
-  id        String   @id
-  familyId  String   @map("family_id")
-  mealId    String   @map("meal_id")
-  label     String
-  createdAt DateTime @default(now()) @map("created_at")
-  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  meal      Meal     @relation(fields: [mealId], references: [id], onDelete: Cascade)
-
-  @@unique([mealId, label])
-  @@index([familyId])
-  @@map("meal_requirement_checks")
 }
 
 model MealPlan {

@@ -1,12 +1,4 @@
-import type { MealRuleKind, MealSlot, MealStatus } from "@/lib/meal-rules";
-
-export type MealRule = {
-  id: string;
-  familyId: string;
-  ruleSetId: string;
-  kind: MealRuleKind;
-  label: string;
-};
+import type { MealSlot, MealStatus } from "@/lib/meal-rules";
 
 export type MealRuleSet = {
   id: string;
@@ -16,14 +8,13 @@ export type MealRuleSet = {
   daysOfWeek: number[];
   requiresPermission: boolean;
   birthdayOnly: boolean;
-  rules: MealRule[];
+  instructions: string;
 };
 
 export type MealItem = {
   id: string;
   mealId: string;
   name: string;
-  requirementLabel: string;
 };
 
 export type Meal = {
@@ -37,7 +28,6 @@ export type Meal = {
   acceptedByPersonId: string | null;
   acceptedAt: string | null;
   items: MealItem[];
-  forbidChecks: string[];
   createdAt: string;
   updatedAt: string;
 };
@@ -67,14 +57,13 @@ export type MealRuleSetInput = {
   daysOfWeek?: number[];
   requiresPermission?: boolean;
   birthdayOnly?: boolean;
-  rules?: Array<{ kind: string; label: string }>;
+  instructions?: string;
 };
 
 export type MealInput = {
   name: string;
   ruleSetId?: string | null;
-  items?: Array<{ name: string; requirementLabel?: string }>;
-  forbidChecks?: string[];
+  items?: Array<{ name: string }>;
   submit?: boolean;
 };
 

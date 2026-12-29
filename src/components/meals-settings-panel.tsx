@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useDefaultFamily, useFamilyMembers } from "@/hooks/use-families";
 import {
   useCreateMealRuleSet,
@@ -13,6 +14,7 @@ import {
   useUpdateMealRuleSet,
 } from "@/hooks/use-meals";
 import { useMe } from "@/hooks/use-me";
+import { MEAL_INSTRUCTIONS_MAX_LENGTH } from "@/lib/meal-rules";
 import { canManageMeals } from "@/server/family/constants";
 import type { MealRuleSet } from "@/server/meals/types";
 
@@ -26,27 +28,25 @@ const WEEKDAYS = [
   { id: 6, label: "Sat" },
 ];
 
-type RuleDraft = { kind: "require" | "forbid"; label: string };
-
 function emptyDraft() {
   return {
     name: "",
+    instructions: "",
     isDefault: false,
     daysOfWeek: [] as number[],
     requiresPermission: false,
     birthdayOnly: false,
-    rules: [] as RuleDraft[],
   };
 }
 
 function draftFromSet(ruleSet: MealRuleSet) {
   return {
     name: ruleSet.name,
+    instructions: ruleSet.instructions,
     isDefault: ruleSet.isDefault,
     daysOfWeek: ruleSet.daysOfWeek,
     requiresPermission: ruleSet.requiresPermission,
     birthdayOnly: ruleSet.birthdayOnly,
-    rules: ruleSet.rules.map((rule) => ({ kind: rule.kind, label: rule.label })),
   };
 }
 
@@ -63,23 +63,12 @@ export function MealsSettingsPanel() {
   const deleteRuleSet = useDeleteMealRuleSet(familyId);
   const [draft, setDraft] = useState(emptyDraft);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [ruleKind, setRuleKind] = useState<"require" | "forbid">("require");
-  const [ruleLabel, setRuleLabel] = useState("");
   const [error, setError] = useState("");
 
   function startEdit(ruleSet: MealRuleSet) {
     setEditingId(ruleSet.id);
     setDraft(draftFromSet(ruleSet));
     setError("");
-  }
-
-  function addRule() {
-    const label = ruleLabel.trim();
-    if (!label) {
-      return;
-    }
-    setDraft((current) => ({ ...current, rules: [...current.rules, { kind: ruleKind, label }] }));
-    setRuleLabel("");
   }
 
   async function onSubmit(event: FormEvent) {
@@ -118,7 +107,7 @@ export function MealsSettingsPanel() {
       <div>
         <h2 className="text-xl font-semibold">Meal rules</h2>
         <p className="text-sm text-muted-foreground">
-          Named rule sets for {family.data.name}. Member suggestions use the default set.
+          Write instructions for {family.data.name} to follow when planning meals. Member suggestions show the default set.
         </p>
       </div>
       {(ruleSets.data ?? []).map((ruleSet) => (
@@ -128,10 +117,8 @@ export function MealsSettingsPanel() {
               {ruleSet.name}
               {ruleSet.isDefault ? " · Default" : ""}
             </CardTitle>
-            <CardDescription>
-              {ruleSet.rules.length === 0
-                ? "No rules"
-                : ruleSet.rules.map((rule) => `${rule.kind === "forbid" ? "Cannot include" : "Must have"} ${rule.label}`).join(" · ")}
+            <CardDescription className="break-words whitespace-pre-wrap">
+              {ruleSet.instructions || "No instructions"}
             </CardDescription>
           </CardHeader>
           {canManage ? (
@@ -167,6 +154,21 @@ export function MealsSettingsPanel() {
                   onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
                   required
                 />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="rule-set-instructions">Instructions</Label>
+                <Textarea
+                  id="rule-set-instructions"
+                  className="min-h-28"
+                  value={draft.instructions}
+                  maxLength={MEAL_INSTRUCTIONS_MAX_LENGTH}
+                  onChange={(event) => setDraft((current) => ({ ...current, instructions: event.target.value }))}
+                  placeholder={"Include a protein and a vegetable.\nNo dessert on school nights."}
+                  aria-describedby="rule-set-instructions-help"
+                />
+                <p id="rule-set-instructions-help" className="text-sm text-muted-foreground">
+                  These show up when someone adds or plans a meal with this set.
+                </p>
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -219,50 +221,6 @@ export function MealsSettingsPanel() {
                 />
                 Only on a family birthday
               </label>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="rule-label">Add a rule</Label>
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
-                    value={ruleKind}
-                    onChange={(event) => setRuleKind(event.target.value as "require" | "forbid")}
-                  >
-                    <option value="require">Must have</option>
-                    <option value="forbid">Cannot include</option>
-                  </select>
-                  <Input
-                    id="rule-label"
-                    value={ruleLabel}
-                    onChange={(event) => setRuleLabel(event.target.value)}
-                    placeholder="protein source"
-                  />
-                  <Button type="button" variant="outline" onClick={addRule}>
-                    Add rule
-                  </Button>
-                </div>
-                <ul className="flex flex-col gap-1 text-sm">
-                  {draft.rules.map((rule, index) => (
-                    <li key={`${rule.kind}-${rule.label}-${index}`} className="flex items-center justify-between gap-2">
-                      <span>
-                        {rule.kind === "forbid" ? "Cannot include" : "Must have"} {rule.label}
-                      </span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setDraft((current) => ({
-                            ...current,
-                            rules: current.rules.filter((_, ruleIndex) => ruleIndex !== index),
-                          }))
-                        }
-                      >
-                        Remove
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
               {error ? <p className="text-sm text-destructive">{error}</p> : null}
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={createRuleSet.isPending || updateRuleSet.isPending}>
