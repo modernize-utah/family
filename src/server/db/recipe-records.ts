@@ -8,7 +8,7 @@ type Row = Record<string, unknown>;
 /** The viewer's family and the families connected to it. */
 export type RecipeAudience = { familyId: string; connectedFamilyIds: string[] };
 
-export type RecipeSource = { sourceUrl: string | null; sourceImageUrls: string[] };
+export type RecipeSource = { sourceUrl: string | null; sourceImageUrls: string[]; imageUrl?: string };
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];

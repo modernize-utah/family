@@ -44,6 +44,8 @@ export type RecipeInput = {
   instructions?: string[];
   visibility?: RecipeVisibility;
   sourceToken?: string | null;
+  /** Leaves out the photo that came with an imported page. */
+  skipImportedImage?: boolean;
 };
 
 export type RecipeDraft = {
@@ -67,6 +69,8 @@ export type RecipePreview = {
   sourceToken: string;
   sourceUrl: string | null;
   sourceImageUrls: string[];
+  /** The main photo of an imported page, saved as the dish photo unless skipped. */
+  imageUrl: string | null;
 };
 
 export class RecipeInputError extends Error {}

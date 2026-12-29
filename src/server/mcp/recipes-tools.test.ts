@@ -2,7 +2,7 @@ import sharp from "sharp";
 import type { RecipeRecord } from "@/lib/recipes";
 import type { Actor } from "@/server/auth/actor";
 import * as records from "@/server/db/recipe-records";
-import { downloadPage } from "@/server/favorites/image-download";
+import { downloadImage, downloadPage } from "@/server/favorites/image-download";
 import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
 import { createFamilyMcpServer } from "@/server/mcp/create-family-server";
 import { createRegistryServer } from "@/server/mcp/registry-server";
@@ -40,6 +40,7 @@ jest.mock("../recipes/image-store", () => ({
 jest.mock("../favorites/image-download", () => ({
   ...jest.requireActual("../favorites/image-download"),
   downloadPage: jest.fn(),
+  downloadImage: jest.fn(),
 }));
 
 const db = jest.mocked(records);
@@ -56,7 +57,8 @@ const extraction: Extraction = {
 const extract = jest.fn();
 const available = jest.fn();
 const childSafe = jest.fn();
-const service = createRecipesService({ extract, available, childSafe });
+const childSafeImage = jest.fn();
+const service = createRecipesService({ extract, available, childSafe, childSafeImage });
 let rows: RecipeRecord[] = [];
 let png: string;
 
@@ -88,7 +90,7 @@ beforeEach(() => {
       familyName: owner.familyId,
       createdByPersonId: owner.personId,
       ingredients: draft.ingredients.map((i, n) => ({ ...i, id: `i${n}` })),
-      imageUrl: null,
+      imageUrl: source.imageUrl ?? null,
       createdAt: "",
       updatedAt: "",
     };
@@ -166,6 +168,21 @@ describe.each(servers)("%s server", (_name, build) => {
     expect((await call("recipes_list", { query: "grandma" })).structuredContent.recipes).toHaveLength(1);
     const scaled = (await call("recipes_get", { recipeId: saved.recipe.id, servings: 6 })).structuredContent.recipe;
     expect(scaled.ingredients[0]).toMatchObject({ amount: "2 1/4", unit: "cups", display: "2 1/4 cups flour" });
+  });
+
+  it("saves the page's photo unless told to skip it", async () => {
+    jest.mocked(downloadPage).mockResolvedValue({
+      html: `<meta property="og:image" content="/dish.jpg"><p>${"1 1/2 cups flour. ".repeat(10)}</p>`,
+      url: new URL("https://example.com/pancakes"),
+    });
+    jest.mocked(downloadImage).mockResolvedValue(
+      await sharp({ create: { width: 300, height: 200, channels: 3, background: "#fff" } }).png().toBuffer(),
+    );
+    const { structuredContent: preview } = await call("recipes_import_preview", { url: "https://example.com/pancakes" });
+    expect(preview.imageUrl).toBe("temp");
+    const args = { ...preview.draft, sourceToken: preview.sourceToken, confirmed: true };
+    expect((await call("recipes_create", args)).structuredContent.recipe.imageUrl).toBe("kept:temp");
+    expect((await call("recipes_create", { ...args, skipImportedImage: true })).structuredContent.recipe.imageUrl).toBeNull();
   });
 
   it("imports photos sent directly or through an upload link", async () => {

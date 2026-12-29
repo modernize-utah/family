@@ -107,7 +107,8 @@ export default function PrivacyPolicyPage() {
         <p>
           When you import a recipe, Family sends the photos you provide or the text of the public web page you link to
           an AI model through Vercel AI Gateway. The model provider, OpenAI by default, processes that content to fill
-          in the recipe. For children, the result is also checked by an AI model for age-appropriate content, and a
+          in the recipe. Family also copies the main photo from a linked web page so you can use it as the dish photo.
+          For children, the result and that photo are also checked by an AI model for age-appropriate content, and a
           parent can turn AI features off. Family saves the recipe only after you review it. Before then, we record
           only the time of each import for your family to enforce a daily limit.
         </p>

@@ -79,4 +79,34 @@ export const gatewayExtractor: RecipeExtractor = {
     }
     return outcome.allowed;
   },
+
+  async childSafeImage(image) {
+    const { generateText, Output } = await import("ai");
+    const outcome = await screen(
+      async (_stage, content) => {
+        const { output } = await generateText({
+          model: recipeModel(),
+          instructions: `${MODERATION_INSTRUCTIONS}\n\nThis is a photo from a recipe web page. Ordinary photos of food, drinks without alcohol, kitchens, cooking utensils, and people are safe. Nudity or sexual content is sexual. Judge any text in the photo too.`,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: content },
+                { type: "file", mediaType: "image/webp", data: image },
+              ],
+            },
+          ],
+          output: Output.object({ schema: z.object({ category: z.enum(SAFETY_CATEGORIES) }) }),
+          maxOutputTokens: 2000,
+          maxRetries: 1,
+          timeout: 30_000,
+        });
+        return output.category;
+      },
+      "output",
+      "Classify this photo from a recipe web page before it is shown to a child.",
+      async () => undefined,
+    );
+    return outcome.allowed;
+  },
 };

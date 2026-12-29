@@ -2,7 +2,7 @@ import sharp from "sharp";
 import type { RecipeRecord } from "@/lib/recipes";
 import type { Actor } from "@/server/auth/actor";
 import * as records from "@/server/db/recipe-records";
-import { downloadPage } from "@/server/favorites/image-download";
+import { downloadImage, downloadPage } from "@/server/favorites/image-download";
 import { canEditRecipe, connectedFamilyIds } from "@/server/recipes/access";
 import type { Extraction } from "@/server/recipes/extraction";
 import * as store from "@/server/recipes/image-store";
@@ -36,6 +36,7 @@ jest.mock("./image-store", () => ({
 jest.mock("../favorites/image-download", () => ({
   ...jest.requireActual("../favorites/image-download"),
   downloadPage: jest.fn(),
+  downloadImage: jest.fn(),
 }));
 
 const db = jest.mocked(records);
@@ -52,7 +53,8 @@ const extraction: Extraction = {
 const extract = jest.fn();
 const available = jest.fn();
 const childSafe = jest.fn();
-const service = createRecipesService({ extract, available, childSafe });
+const childSafeImage = jest.fn();
+const service = createRecipesService({ extract, available, childSafe, childSafeImage });
 let rows: RecipeRecord[] = [];
 let png: string;
 
@@ -84,7 +86,7 @@ beforeEach(() => {
       familyName: owner.familyId,
       createdByPersonId: owner.personId,
       ingredients: draft.ingredients.map((i, n) => ({ ...i, id: `i${n}` })),
-      imageUrl: null,
+      imageUrl: source.imageUrl ?? null,
       createdAt: "",
       updatedAt: "",
     };
@@ -164,9 +166,9 @@ describe("import", () => {
   });
 
   it("applies child AI rules", async () => {
-    const off = createRecipesService({ extract, available, childSafe }, async () => ({ child: true, enabled: false }));
+    const off = createRecipesService({ extract, available, childSafe, childSafeImage }, async () => ({ child: true, enabled: false }));
     await expect(off.preview(as("kid"), { images: [{ base64: png }] })).rejects.toBeInstanceOf(ForbiddenError);
-    const on = createRecipesService({ extract, available, childSafe }, async () => ({ child: true, enabled: true }));
+    const on = createRecipesService({ extract, available, childSafe, childSafeImage }, async () => ({ child: true, enabled: true }));
     childSafe.mockResolvedValue(false);
     await expect(on.preview(as("kid"), { images: [{ base64: png }] })).rejects.toThrow("parent");
     childSafe.mockResolvedValue(true);
@@ -179,6 +181,75 @@ describe("import", () => {
     available.mockReturnValue(false);
     await expect(service.preview(as("mom"), { images: [{ base64: png }] })).rejects.toThrow("unavailable");
     expect(extract).not.toHaveBeenCalled();
+  });
+});
+
+describe("photo from an imported page", () => {
+  const url = "https://example.com/pancakes";
+  const photo = (size: number) => sharp({ create: { width: size, height: size, channels: 3, background: "#c84" } }).jpeg().toBuffer();
+  const download = jest.mocked(downloadImage);
+
+  beforeEach(async () => {
+    jest.mocked(downloadPage).mockResolvedValue({
+      html: `<meta property="og:image" content="/one.jpg"><meta name="twitter:image" content="/two.jpg"><p>${"1 1/2 cups flour. ".repeat(10)}</p>`,
+      url: new URL(url),
+    });
+    download.mockResolvedValue(await photo(300));
+    blobs.putTemporaryImage.mockResolvedValue("dish");
+  });
+
+  it("stages the photo and keeps it as the dish photo on save", async () => {
+    const preview = await service.preview(as("mom"), { url });
+    expect(download).toHaveBeenCalledWith("https://example.com/one.jpg");
+    expect(preview).toMatchObject({ imageUrl: "dish", sourceImageUrls: [] });
+    expect(blobs.keepTemporaryImages).not.toHaveBeenCalled();
+    const saved = await service.create(as("mom"), { ...input, sourceToken: preview.sourceToken });
+    expect(saved).toMatchObject({ imageUrl: "kept:dish", sourceImageUrls: [], sourceUrl: url });
+    expect(blobs.deleteRecipeImages).toHaveBeenCalledWith(["dish"]);
+  });
+
+  it("leaves the photo out when asked", async () => {
+    const { sourceToken } = await service.preview(as("mom"), { url });
+    const saved = await service.create(as("mom"), { ...input, sourceToken, skipImportedImage: true });
+    expect(saved).toMatchObject({ imageUrl: null, sourceUrl: url });
+    expect(blobs.deleteRecipeImages).toHaveBeenCalledWith(["dish"]);
+  });
+
+  it("tries the next photo and carries on without one", async () => {
+    download.mockResolvedValueOnce(await photo(20));
+    await expect(service.preview(as("mom"), { url })).resolves.toMatchObject({ imageUrl: "dish" });
+    expect(download).toHaveBeenLastCalledWith("https://example.com/two.jpg");
+
+    download.mockRejectedValue(new ValidationError("blocked"));
+    await expect(service.preview(as("mom"), { url })).resolves.toMatchObject({ imageUrl: null, sourceUrl: url });
+
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    download.mockResolvedValue(await photo(300));
+    const { sourceToken } = await service.preview(as("mom"), { url });
+    blobs.keepTemporaryImages.mockImplementation(async (_f, urls) => {
+      if (urls.length) throw new ValidationError("expired");
+      return [];
+    });
+    await expect(service.create(as("mom"), { ...input, sourceToken })).resolves.toMatchObject({ imageUrl: null, sourceUrl: url });
+    blobs.putTemporaryImage.mockRejectedValue(new ValidationError("Image storage is not configured"));
+    await expect(service.preview(as("mom"), { url })).resolves.toMatchObject({ imageUrl: null });
+  });
+
+  it("removes the kept photo when saving fails", async () => {
+    const { sourceToken } = await service.preview(as("mom"), { url });
+    db.createRecipe.mockRejectedValue(new Error("db down"));
+    await expect(service.create(as("mom"), { ...input, sourceToken })).rejects.toThrow("db down");
+    expect(blobs.deleteRecipeImages).toHaveBeenCalledWith(["kept:dish"]);
+  });
+
+  it("shows children only photos that pass screening", async () => {
+    const on = createRecipesService({ extract, available, childSafe, childSafeImage }, async () => ({ child: true, enabled: true }));
+    childSafe.mockResolvedValue(true);
+    childSafeImage.mockResolvedValue(false);
+    await expect(on.preview(as("kid"), { url })).resolves.toMatchObject({ imageUrl: null });
+    expect(blobs.putTemporaryImage).not.toHaveBeenCalled();
+    childSafeImage.mockResolvedValue(true);
+    await expect(on.preview(as("kid"), { url })).resolves.toMatchObject({ imageUrl: "dish" });
   });
 });
 

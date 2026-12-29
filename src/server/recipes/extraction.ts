@@ -39,6 +39,8 @@ export type RecipeExtractor = {
   extract: (input: ExtractionInput) => Promise<Extraction>;
   /** True when the text is suitable for a child. */
   childSafe: (text: string) => Promise<boolean>;
+  /** True when a WebP photo from a web page is suitable for a child. */
+  childSafeImage: (image: Buffer) => Promise<boolean>;
 };
 
 export const EXTRACTION_INSTRUCTIONS = `You transcribe one recipe from the provided source into structured fields.

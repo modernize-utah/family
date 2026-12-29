@@ -78,9 +78,9 @@ Recipe import from photos and web pages calls a model through Vercel AI Gateway.
 - `AI_GATEWAY_MODEL` overrides the default model, `openai/gpt-5.4-nano`. Choose a model from the [AI Gateway catalog](https://vercel.com/ai-gateway/models) that supports images and structured output. Some models require paid AI Gateway credits.
 - `RECIPE_DAILY_IMPORT_LIMIT` caps imports per family in any 24 hours. The default is 30.
 
-Recipe photos use the same Vercel Blob store as profile photos. Photos uploaded for an import are stored under `recipe-imports/` and expire after one day. Saving the recipe copies them to `recipes/`. Import tokens and photo upload links are signed with `AUTH_SECRET`, and upload links use `AUTH_URL` as their origin.
+Recipe photos use the same Vercel Blob store as profile photos. Photos uploaded for an import, and the main photo taken from an imported web page, are stored under `recipe-imports/` and expire after one day. Saving the recipe copies them to `recipes/`. Import tokens and photo upload links are signed with `AUTH_SECRET`, and upload links use `AUTH_URL` as their origin.
 
-Children can import recipes only while their AI access is on, and imported text is screened before it is shown to them.
+Children can import recipes only while their AI access is on, and imported text is screened before it is shown to them. A photo taken from a web page is screened too and left out if it does not pass.
 
 ## Push notifications
 

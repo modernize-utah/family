@@ -19,7 +19,8 @@ function matches(left: string, right: string) {
 }
 
 export type TokenOwner = { personId: string; familyId: string };
-export type SignedSource = { kind: "source" | "photo"; url: string | null; images: string[] };
+/** `dish` is a temporary photo taken from the source page. */
+export type SignedSource = { kind: "source" | "photo"; url: string | null; images: string[]; dish?: string };
 
 type Payload = SignedSource & TokenOwner & { exp: number };
 
@@ -46,7 +47,7 @@ export function readSource(owner: TokenOwner, token: unknown, kind: SignedSource
   if (payload.exp < now) {
     throw new ValidationError(EXPIRED);
   }
-  return { kind, url: payload.url, images: payload.images };
+  return { kind, url: payload.url, images: payload.images, ...(payload.dish ? { dish: payload.dish } : {}) };
 }
 
 /** A short ID for an upload link, bound to the person who asked for it. */

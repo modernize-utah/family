@@ -82,7 +82,7 @@ npx tsx scripts/create-api-key.ts <tenantId> [name]
 
 Favorites tools return plain content because favorites have no secret option. They change only the favorites of the person the API key belongs to. To manage a child's favorites, use an API key issued for that child.
 
-Recipe import takes two steps. `recipes_import_preview` accepts a page URL, photos as https URLs or base64 data, or the `uploadId` from `recipes_photo_upload_link`, and returns the extracted fields with a `sourceToken`. The assistant shows those fields to the user, then calls `recipes_create` with the reviewed fields, the same `sourceToken`, and `confirmed: true`. The token keeps the original link or photos with the recipe for up to 12 hours. Children's accounts can list, read, and create recipes but cannot import them through MCP.
+Recipe import takes two steps. `recipes_import_preview` accepts a page URL, photos as https URLs or base64 data, or the `uploadId` from `recipes_photo_upload_link`, and returns the extracted fields with a `sourceToken`. The assistant shows those fields to the user, then calls `recipes_create` with the reviewed fields, the same `sourceToken`, and `confirmed: true`. The token keeps the original link or photos with the recipe for up to 12 hours. For a page URL, the preview also returns the page's main photo as `imageUrl`, and saving with the token makes it the recipe's photo unless `skipImportedImage` is `true`. Children's accounts can list, read, and create recipes but cannot import them through MCP.
 
 ```json
 {

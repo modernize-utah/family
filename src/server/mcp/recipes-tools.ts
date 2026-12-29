@@ -119,7 +119,7 @@ export function recipesTools(actor: Actor, recipes: RecipesService, child = fals
     {
       title: "Preview a recipe import",
       description:
-        "Read a recipe from a public web page or photos without saving it. Provide exactly one of url, uploadId, imageUrls, or imagesBase64. Show the result to the user and let them make changes before calling recipes_create.",
+        "Read a recipe from a public web page or photos without saving it. Provide exactly one of url, uploadId, imageUrls, or imagesBase64. Show the result to the user and let them make changes before calling recipes_create. When a page has a main photo, imageUrl holds it and recipes_create saves it as the recipe's photo.",
       risk: "read",
       routes: ["POST /recipes/import/preview"],
     },
@@ -184,7 +184,11 @@ export function recipesTools(actor: Actor, recipes: RecipesService, child = fals
       sourceToken: z
         .string()
         .optional()
-        .describe("sourceToken from recipes_import_preview. Include it to keep the original link or photos."),
+        .describe("sourceToken from recipes_import_preview. Include it to keep the original link or photos and the page's main photo."),
+      skipImportedImage: z
+        .boolean()
+        .optional()
+        .describe("True to leave out the photo found on the imported page. Defaults to false."),
     },
     async ({ confirmed, ...input }) => {
       if (confirmed !== true) {

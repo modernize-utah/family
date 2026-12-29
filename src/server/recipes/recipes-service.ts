@@ -28,7 +28,7 @@ import { downloadPage, parsePageUrl } from "@/server/favorites/image-download";
 import { canEditRecipe, loadRecipeAudience } from "@/server/recipes/access";
 import { IMPORT_UNAVAILABLE, toPreviewDraft, type ExtractionInput, type RecipeExtractor } from "@/server/recipes/extraction";
 import { gatewayExtractor } from "@/server/recipes/extractor";
-import { processRecipeImage, readRecipeImage, type RecipeImageSource } from "@/server/recipes/image";
+import { downloadPageImage, processRecipeImage, readRecipeImage, type RecipeImageSource } from "@/server/recipes/image";
 import {
   deleteRecipeImages,
   keepTemporaryImages,
@@ -37,8 +37,8 @@ import {
   putTemporaryImage,
   readTemporaryImage,
 } from "@/server/recipes/image-store";
-import { extractPageContent, looksLikeLogin } from "@/server/recipes/page-content";
-import { createUploadId, readSource, readUploadId, signSource } from "@/server/recipes/source-token";
+import { extractPageContent, extractPageImages, looksLikeLogin } from "@/server/recipes/page-content";
+import { createUploadId, readSource, readUploadId, signSource, type SignedSource } from "@/server/recipes/source-token";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
 export const RECIPE_DAILY_IMPORT_LIMIT = 30;
@@ -137,6 +137,14 @@ function normalizeUrl(value: unknown): string {
   return url.toString();
 }
 
+async function findPageImage(page: { html: string; url: URL }): Promise<Buffer | null> {
+  try {
+    return await downloadPageImage(extractPageImages(page.html, page.url));
+  } catch {
+    return null;
+  }
+}
+
 /** Whether the caller is a child and whether a parent allows them to use AI. */
 export type ImportPolicy = (actor: Actor) => Promise<{ child: boolean; enabled: boolean }>;
 
@@ -159,6 +167,22 @@ export function createRecipesService(
   async function claimImport(viewer: Viewer) {
     if (!(await claimRecipeImport(viewer.userId, viewer.familyId, importLimit()))) {
       throw new ValidationError("Your family has reached today's recipe import limit. Try again tomorrow or enter the recipe yourself.");
+    }
+  }
+
+  /** Stages the main photo of a page. The import goes on without one if anything fails. */
+  async function stagePageImage(viewer: Viewer & { child: boolean }, data: Buffer | null): Promise<string | null> {
+    if (!data) {
+      return null;
+    }
+    try {
+      if (viewer.child && !(await extractor.childSafeImage(data))) {
+        return null;
+      }
+      return await putTemporaryImage(viewer.personId, data);
+    } catch (error) {
+      console.error("Imported recipe photo was skipped", error instanceof Error ? error.message : error);
+      return null;
     }
   }
 
@@ -187,16 +211,29 @@ export function createRecipesService(
     async create(actor: Actor, input: RecipeInput) {
       const viewer = await requireViewer(actor);
       const draft = validate(input);
-      const source = input.sourceToken ? readSource(viewer, input.sourceToken, "source") : { url: null, images: [] };
+      const source: Omit<SignedSource, "kind"> = input.sourceToken
+        ? readSource(viewer, input.sourceToken, "source")
+        : { url: null, images: [] };
       const kept = await keepTemporaryImages(viewer.familyId, source.images);
+      let dish: string | undefined;
+      if (source.dish && input.skipImportedImage !== true) {
+        [dish] = await keepTemporaryImages(viewer.familyId, [source.dish]).catch((error: unknown) => {
+          console.error("Imported recipe photo was not kept", error instanceof Error ? error.message : error);
+          return [];
+        });
+      }
       let recipe: RecipeRecord;
       try {
-        recipe = await createRecipe(viewer.userId, viewer, draft, { sourceUrl: source.url, sourceImageUrls: kept });
+        recipe = await createRecipe(viewer.userId, viewer, draft, {
+          sourceUrl: source.url,
+          sourceImageUrls: kept,
+          ...(dish ? { imageUrl: dish } : {}),
+        });
       } catch (error) {
-        await deleteRecipeImages(kept);
+        await deleteRecipeImages(dish ? [...kept, dish] : kept);
         throw error;
       }
-      await deleteRecipeImages(source.images);
+      await deleteRecipeImages(source.dish ? [...source.images, source.dish] : source.images);
       return present(viewer, recipe);
     },
 
@@ -293,6 +330,7 @@ export function createRecipesService(
       let sourceUrl: string | null = null;
       let staged: string[] = [];
       let fresh: Buffer[] = [];
+      let fetched: { html: string; url: URL } | null = null;
 
       if ("url" in source) {
         sourceUrl = normalizeUrl(source.url);
@@ -305,6 +343,7 @@ export function createRecipesService(
           throw new ValidationError("That page had no readable recipe. Try uploading a screenshot of the recipe instead.");
         }
         input = { page: content };
+        fetched = page;
       } else if ("images" in source) {
         checkImageCount(source.images.length);
         fresh = await Promise.all(
@@ -325,6 +364,8 @@ export function createRecipesService(
       }
 
       await claimImport(viewer);
+      // The photo downloads while the model reads the recipe.
+      const pageImage = fetched ? findPageImage(fetched) : null;
       const result = toPreviewDraft(await extractor.extract(input));
       if (viewer.child && !(await extractor.childSafe(JSON.stringify([result.draft, result.warnings])))) {
         throw new ValidationError("That recipe can't be imported. Ask a parent for help.");
@@ -332,11 +373,13 @@ export function createRecipesService(
       if (fresh.length > 0) {
         staged = await Promise.all(fresh.map((data) => putTemporaryImage(viewer.personId, data)));
       }
+      const dish = pageImage ? await stagePageImage(viewer, await pageImage) : null;
       return {
         ...result,
-        sourceToken: signSource(viewer, { kind: "source", url: sourceUrl, images: staged }),
+        sourceToken: signSource(viewer, { kind: "source", url: sourceUrl, images: staged, ...(dish ? { dish } : {}) }),
         sourceUrl,
         sourceImageUrls: staged,
+        imageUrl: dish,
       };
     },
   };

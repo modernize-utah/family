@@ -76,7 +76,8 @@ export function RecipeForm({
   );
   const [shared, setShared] = useState(recipe?.visibility === "extended");
   const [image, setImage] = useState<RecipeImageEdit>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(recipe?.imageUrl ?? null);
+  const importedImage = preview?.imageUrl ?? null;
+  const [imagePreview, setImagePreview] = useState<string | null>(recipe?.imageUrl ?? importedImage);
   const [error, setError] = useState("");
 
   const sourceUrl = recipe?.sourceUrl ?? preview?.sourceUrl ?? null;
@@ -115,7 +116,12 @@ export function RecipeForm({
       ingredients: rows.filter((row) => !isBlank(row)).map(({ name, amount, unit, note }) => ({ name, amount, unit, note })),
       instructions: steps.map((step) => step.text.trim()).filter(Boolean),
       visibility: shared ? "extended" : "immediate",
-      ...(savedId || !preview ? {} : { sourceToken: preview.sourceToken }),
+      ...(savedId || !preview
+        ? {}
+        : {
+            sourceToken: preview.sourceToken,
+            ...(importedImage && imagePreview !== importedImage ? { skipImportedImage: true } : {}),
+          }),
     };
     try {
       normalizeRecipe(input);
