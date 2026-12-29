@@ -3,6 +3,7 @@
 import { CheckField, SelectField, WidgetBody, WidgetMessage, WidgetQuery, WidgetRow, type SettingsProps, type WidgetProps } from "@/components/dashboard/widget-kit";
 import { Badge } from "@/components/ui/badge";
 import { useConversations } from "@/hooks/use-chat";
+import { messagePreview } from "@/lib/message-attachments";
 
 export default function MessagesWidget({ settings }: WidgetProps<"messages">) {
   const query = useConversations();
@@ -24,7 +25,7 @@ export default function MessagesWidget({ settings }: WidgetProps<"messages">) {
                   key={item.id}
                   href={`/messages/${item.id}`}
                   title={item.title}
-                  detail={item.lastMessage ? `${item.lastMessage.senderName}: ${item.lastMessage.body}` : "No messages yet"}
+                  detail={item.lastMessage ? `${item.lastMessage.senderName}: ${messagePreview(item.lastMessage)}` : "No messages yet"}
                   aside={item.unreadCount > 0 ? <Badge aria-label={`${item.unreadCount} unread`}>{item.unreadCount}</Badge> : null}
                 />
               ))}

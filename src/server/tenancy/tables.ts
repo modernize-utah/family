@@ -12,6 +12,7 @@ export const FAMILY_TABLES = [
   "conversations",
   "conversation_members",
   "messages",
+  "message_attachments",
   "person_field_visibilities",
   "custom_field_templates",
   "custom_fields",

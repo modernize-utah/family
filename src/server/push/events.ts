@@ -1,3 +1,4 @@
+import { messagePreview } from "@/lib/message-attachments";
 import { mealRequestSummary } from "@/lib/meal-rules";
 import type { ChatMessage } from "@/server/chat/types";
 import { getConversationForUser, getMessageForUser } from "@/server/db/chat-records";
@@ -25,7 +26,7 @@ export function pushChatMessage(senderUserId: string, message: ChatMessage): voi
       }
       return {
         title: view.kind === "dm" ? seen.senderName : `${seen.senderName} in ${view.title}`,
-        body: seen.body,
+        body: messagePreview(seen),
         url: `/messages/${encodeURIComponent(message.conversationId)}`,
         tag: `conversation:${message.conversationId}`,
         skipWhenOpen: true,

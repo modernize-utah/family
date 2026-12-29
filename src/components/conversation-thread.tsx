@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
+import { AttachmentList } from "@/components/attachments";
+import { DropHint, MessageComposer, useMessageDraft } from "@/components/message-composer";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { useConversation, useConversationMessages, useMarkConversationRead, useSendMessage } from "@/hooks/use-chat";
 import { useMe } from "@/hooks/use-me";
 import type { ChatMessage } from "@/server/chat/types";
@@ -34,19 +35,23 @@ function groupedMessages(messages: ChatMessage[]) {
   return groups;
 }
 
-export function ConversationThread({
-  conversationId,
-  showBack = false,
-}: {
+type ThreadProps = {
   conversationId: string;
   showBack?: boolean;
-}) {
+};
+
+/** Keyed so a draft and its attachments never carry over to another conversation. */
+export function ConversationThread(props: ThreadProps) {
+  return <Thread key={props.conversationId} {...props} />;
+}
+
+function Thread({ conversationId, showBack = false }: ThreadProps) {
   const conversation = useConversation(conversationId);
   const messages = useConversationMessages(conversationId);
   const send = useSendMessage(conversationId);
   const markRead = useMarkConversationRead(conversationId);
   const me = useMe();
-  const [body, setBody] = useState("");
+  const draft = useMessageDraft();
   const bottomRef = useRef<HTMLDivElement>(null);
   const groups = useMemo(() => groupedMessages(messages.data ?? []), [messages.data]);
 
@@ -61,27 +66,6 @@ export function ConversationThread({
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [messages.data?.length]);
-
-  async function sendMessage() {
-    const text = body.trim();
-    if (!text) {
-      return;
-    }
-    await send.mutateAsync(text);
-    setBody("");
-  }
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await sendMessage();
-  }
-
-  function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      void sendMessage();
-    }
-  }
 
   if (conversation.isLoading || messages.isLoading) {
     return <p className="p-6 text-sm text-muted-foreground">Loading conversation…</p>;
@@ -102,7 +86,8 @@ export function ConversationThread({
         : "Direct message";
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col" {...draft.paneProps}>
+      <DropHint draft={draft} />
       <header className="flex h-12 items-center justify-between gap-3 border-b border-border px-4">
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold">{heading}</h2>
@@ -136,11 +121,18 @@ export function ConversationThread({
                     <span className="font-semibold">{name}</span>{" "}
                     <span className="text-xs text-muted-foreground">{formatTime(group.items[0]?.createdAt ?? "")}</span>
                   </p>
-                  {group.items.map((message) => (
-                    <p key={message.id} className="text-sm whitespace-pre-wrap">
-                      {message.body}
-                    </p>
-                  ))}
+                  {group.items.map((message) =>
+                    message.attachments?.length ? (
+                      <div key={message.id} className="flex flex-col gap-1.5 py-1.5">
+                        <AttachmentList files={message.attachments} />
+                        {message.body ? <p className="text-sm whitespace-pre-wrap">{message.body}</p> : null}
+                      </div>
+                    ) : (
+                      <p key={message.id} className="text-sm whitespace-pre-wrap">
+                        {message.body}
+                      </p>
+                    ),
+                  )}
                 </div>
               </article>
             );
@@ -148,21 +140,12 @@ export function ConversationThread({
         </div>
         <div ref={bottomRef} />
       </div>
-      <form className="border-t border-border p-4" onSubmit={onSubmit}>
-        <Textarea
-          aria-label="Message"
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          onKeyDown={onComposerKeyDown}
-          placeholder={`Message ${heading}`}
-        />
-        {send.isError ? <p className="mt-2 text-sm text-destructive">{send.error.message}</p> : null}
-        <div className="mt-2 flex justify-end">
-          <Button type="submit" disabled={send.isPending || !body.trim()}>
-            Send
-          </Button>
-        </div>
-      </form>
+      <MessageComposer
+        draft={draft}
+        placeholder={`Message ${heading}`}
+        error={send.isError ? send.error.message : null}
+        onSend={() => void draft.submit((body, attachmentIds) => send.mutateAsync({ body, attachmentIds }))}
+      />
     </div>
   );
 }

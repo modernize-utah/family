@@ -10,7 +10,15 @@ import {
   listMessagesForUser,
 } from "@/server/db/chat-records";
 
+import { createMessageAttachment, deletePendingMessageAttachment, findMessageAttachment } from "@/server/db/message-attachment-records";
 import { pushChatMessage } from "@/server/push/events";
+import type { ConversationDetail } from "@/server/chat/types";
+
+jest.mock("../db/message-attachment-records", () => ({
+  createMessageAttachment: jest.fn(),
+  deletePendingMessageAttachment: jest.fn(),
+  findMessageAttachment: jest.fn(),
+}));
 
 jest.mock("../push/events", () => ({ pushChatMessage: jest.fn() }));
 
@@ -102,6 +110,47 @@ describe("chat service", () => {
     await expect(chat.send(actor, "conv_1", " Hello ")).resolves.toMatchObject({ body: "Hello" });
     expect(createMessageForUser).toHaveBeenCalledWith("user_1", "conv_1", "Hello");
     expect(pushChatMessage).toHaveBeenCalledWith("user_1", expect.objectContaining({ body: "Hello" }));
+  });
+
+  it("sends a message that has only attachments", async () => {
+    jest.mocked(createMessageForUser).mockResolvedValue({
+      id: "msg_2",
+      conversationId: "conv_1",
+      senderPersonId: "person_1",
+      senderName: "Ada",
+      body: "",
+      createdAt: "2026-12-23T00:00:00.000Z",
+    });
+    const chat = createChatService();
+    await chat.send(actor, "conv_1", " ", ["a", "b", "a"]);
+    expect(createMessageForUser).toHaveBeenCalledWith("user_1", "conv_1", "", ["a", "b"]);
+    await expect(chat.send(actor, "conv_1", "Hi", ["1", "2", "3", "4", "5", "6"])).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("stores valid uploads and reports full storage", async () => {
+    const chat = createChatService();
+    const saved = { id: "a", filename: "a.txt", mediaType: "text/plain", size: 2, url: "/api/v1/messages/attachments/a" };
+    jest.mocked(createMessageAttachment).mockResolvedValueOnce(saved).mockResolvedValueOnce(null);
+    await expect(chat.uploadAttachment(actor, new File(["hi"], "a.txt"))).resolves.toEqual(saved);
+    await expect(chat.uploadAttachment(actor, new File(["hi"], "a.txt"))).rejects.toThrow("storage is full");
+    await expect(chat.uploadAttachment(actor, new File(["MZ"], "a.exe"))).rejects.toBeInstanceOf(ValidationError);
+    await expect(chat.uploadAttachment({ tenantId: "t", userId: null, method: "api-key" }, new File(["hi"], "a.txt"))).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+  });
+
+  it("serves sent attachments only while the conversation is visible", async () => {
+    const chat = createChatService();
+    const file = { conversationId: "conv_1", filename: "a.txt", mediaType: "text/plain", data: Buffer.from("hi") };
+    jest.mocked(findMessageAttachment).mockResolvedValue(file);
+    jest.mocked(getConversationForUser).mockResolvedValueOnce(null);
+    await expect(chat.readAttachment(actor, "a")).rejects.toBeInstanceOf(NotFoundError);
+    jest.mocked(getConversationForUser).mockResolvedValueOnce({ id: "conv_1" } as ConversationDetail);
+    expect(await (await chat.readAttachment(actor, "a")).text()).toBe("hi");
+    jest.mocked(findMessageAttachment).mockResolvedValueOnce({ ...file, conversationId: null });
+    expect((await chat.readAttachment(actor, "a")).status).toBe(200);
+    jest.mocked(deletePendingMessageAttachment).mockResolvedValueOnce(false);
+    await expect(chat.removeAttachment(actor, "a")).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("opens a direct message with a shared family member", async () => {

@@ -1,4 +1,8 @@
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TOO_LARGE, ATTACHMENTS_PER_MESSAGE } from "@/lib/agent-attachments";
+import type { MessageAttachment } from "@/lib/message-attachments";
 import type { Actor } from "@/server/auth/actor";
+import { messageAttachmentResponse, processMessageAttachment } from "@/server/chat/attachment-processing";
+import { createMessageAttachment, deletePendingMessageAttachment, findMessageAttachment } from "@/server/db/message-attachment-records";
 import {
   createMessageForUser,
   ensureFamilyConversation,
@@ -15,7 +19,10 @@ import { findCurrentPerson } from "@/server/db/profile-records";
 import type { ChatMessage, ConversationDetail, ConversationSummary } from "@/server/chat/types";
 import type { createFieldsService } from "@/server/privacy/fields-service";
 import { pushChatMessage } from "@/server/push/events";
-import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
+
+const STORAGE_LIMITS = { maxPending: 20, maxBytes: 500 * 1024 * 1024 };
+const PENDING_MS = 24 * 60 * 60_000;
 
 function requireUser(actor: Actor): string {
   if (!actor.userId) {
@@ -57,21 +64,59 @@ export function createChatService(
       return listMessagesForUser(userId, conversationId);
     },
 
-    async send(actor: Actor, conversationId: string, body: string): Promise<ChatMessage> {
+    async send(actor: Actor, conversationId: string, body: string, attachmentIds: string[] = []): Promise<ChatMessage> {
       const userId = requireUser(actor);
       const text = body.trim();
-      if (!text) {
+      const ids = [...new Set(attachmentIds)];
+      if (!text && !ids.length) {
         throw new ValidationError("Message is required");
       }
       if (text.length > 4000) {
         throw new ValidationError("Message must be 4000 characters or fewer");
       }
-      const message = await createMessageForUser(userId, conversationId, text);
+      if (ids.length > ATTACHMENTS_PER_MESSAGE) {
+        throw new ValidationError(`You can attach up to ${ATTACHMENTS_PER_MESSAGE} files at a time.`);
+      }
+      const message = ids.length
+        ? await createMessageForUser(userId, conversationId, text, ids)
+        : await createMessageForUser(userId, conversationId, text);
       if (!message) {
         throw new NotFoundError("Conversation not found");
       }
       pushChatMessage(userId, message);
       return message;
+    },
+
+    async uploadAttachment(actor: Actor, file: File): Promise<MessageAttachment> {
+      const userId = requireUser(actor);
+      if (file.size > ATTACHMENT_MAX_BYTES) {
+        throw new ValidationError(ATTACHMENT_TOO_LARGE);
+      }
+      const processed = await processMessageAttachment(file.name, Buffer.from(await file.arrayBuffer()));
+      const saved = await createMessageAttachment(userId, processed, {
+        ...STORAGE_LIMITS,
+        pendingSince: new Date(Date.now() - PENDING_MS),
+      });
+      if (!saved) {
+        throw new ConflictError("Your attachment storage is full.");
+      }
+      return saved;
+    },
+
+    async readAttachment(actor: Actor, id: string): Promise<Response> {
+      const userId = requireUser(actor);
+      const file = await findMessageAttachment(userId, id);
+      // Membership alone is not enough; the conversation must still be visible to this person.
+      if (!file || (file.conversationId && !(await getConversationForUser(userId, file.conversationId)))) {
+        throw new NotFoundError("Attachment not found");
+      }
+      return messageAttachmentResponse(file);
+    },
+
+    async removeAttachment(actor: Actor, id: string): Promise<void> {
+      if (!(await deletePendingMessageAttachment(requireUser(actor), id))) {
+        throw new NotFoundError("Attachment not found");
+      }
     },
 
     async markRead(actor: Actor, conversationId: string): Promise<void> {

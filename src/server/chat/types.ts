@@ -1,3 +1,5 @@
+import type { MessageAttachment } from "@/lib/message-attachments";
+
 export type ConversationKind = "family_group" | "dm" | "group";
 
 export type ConversationSummary = {
@@ -15,8 +17,10 @@ export type ChatMessage = {
   conversationId: string;
   senderPersonId: string;
   senderName: string;
+  /** Empty when the message has only attachments. */
   body: string;
   createdAt: string;
+  attachments?: MessageAttachment[];
 };
 
 export type ConversationDetail = ConversationSummary & {

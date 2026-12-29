@@ -72,6 +72,43 @@ export function attachmentKind(mediaType: string): AttachmentKind {
   return mediaType.startsWith("image/") ? "image" : mediaType === "application/pdf" ? "pdf" : "text";
 }
 
+type Clipboard = Pick<DataTransfer, "files" | "items" | "getData">;
+
+/** Clipboard images can arrive without an extension, which is how attachments are recognized. */
+function withImageExtension(file: File): File {
+  if (attachmentTypeFor(file.name) || attachmentKind(file.type) !== "image") return file;
+  const extension = Object.keys(ATTACHMENT_TYPES).find((key) => ATTACHMENT_TYPES[key] === file.type);
+  return extension ? new File([file], `${file.name || "image"}.${extension}`, { type: file.type }) : file;
+}
+
+const isImageFile = (file: File) => attachmentKind(attachmentTypeFor(file.name) ?? file.type) === "image";
+
+/** Whether copied HTML holds pictures and no readable text. */
+function htmlIsOnlyImages(html: string) {
+  const body = html.replace(/<!--[\s\S]*?-->|<(head|style|script|title)\b[\s\S]*?<\/\1>/gi, "");
+  return /<img\b/i.test(body) && !body.replace(/<[^>]*>|&nbsp;|&#160;/gi, "").trim();
+}
+
+/** The files to attach from a paste, or none when the paste should stay text. */
+export function pastedFiles(clipboard: Clipboard): File[] {
+  let files = [...(clipboard.files ?? [])];
+  if (!files.length) {
+    files = [...(clipboard.items ?? [])].flatMap((item) => (item.kind === "file" ? (item.getAsFile() ?? []) : []));
+  }
+  if (!files.length) return [];
+  const text = clipboard.getData("text/plain").trim().normalize();
+  if (text) {
+    // Copying a file or picture can also put its name or address on the clipboard.
+    const names = new Set(files.map((file) => file.name.normalize()));
+    const onlyNames = text.split(/[\r\n]+/).every((line) => names.has(line.trim()));
+    const onlyLink = /^(https?|file|data|blob):\S*$/i.test(text);
+    // Copying from a document or spreadsheet can put both its text and a picture of it on the clipboard.
+    const picture = files.every(isImageFile) && (onlyLink || htmlIsOnlyImages(clipboard.getData("text/html")));
+    if (!onlyNames && !picture) return [];
+  }
+  return files.map(withImageExtension);
+}
+
 export type AgentAttachment = { id: string; filename: string; mediaType: string; size: number; url: string };
 
 const ATTACHMENT_PATH = "/api/agent/attachments/";

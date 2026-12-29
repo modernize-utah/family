@@ -47,17 +47,25 @@ export function useFamilyConversation(familyId: string) {
   });
 }
 
+export type OutgoingMessage = { body: string; attachmentIds: string[] };
+
+export function sendMessage(conversationId: string, { body, attachmentIds }: OutgoingMessage) {
+  return api<{ message: ChatMessage }>(`/api/v1/conversations/${conversationId}/messages`, {
+    method: "POST",
+    body: JSON.stringify(attachmentIds.length ? { body, attachmentIds } : { body }),
+  });
+}
+
 export function useSendMessage(conversationId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: string) =>
-      api<{ message: ChatMessage }>(`/api/v1/conversations/${conversationId}/messages`, {
-        method: "POST",
-        body: JSON.stringify({ body }),
-      }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      await queryClient.invalidateQueries({ queryKey: ["conversations", conversationId, "messages"] });
+    mutationFn: (message: OutgoingMessage) => sendMessage(conversationId, message),
+    onSuccess: ({ message }) => {
+      // Show the sent message at once, so the draft can clear without waiting for a refetch.
+      queryClient.setQueryData<ChatMessage[]>(["conversations", conversationId, "messages"], (current) =>
+        current && !current.some((item) => item.id === message.id) ? [...current, message] : current,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
     },
   });
 }

@@ -2,6 +2,8 @@ import type { Person } from "@/server/profile/types";
 import { householdName } from "@/lib/person-name";
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { createId, withScope } from "@/server/db/scoped";
+import { attachmentsByMessage, attachToMessage } from "@/server/db/message-attachment-records";
+import type { MessageAttachment } from "@/lib/message-attachments";
 import { asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import { listAcceptedExtendedPersonIds } from "@/server/db/connection-records";
@@ -79,6 +81,7 @@ async function mapMessage(
   db: { person: { findFirst: (args?: object) => Promise<Record<string, unknown> | null> } },
   row: Record<string, unknown>,
   householdIds: Set<string>,
+  attachments?: MessageAttachment[],
 ): Promise<ChatMessage> {
   const sender = await db.person.findFirst({ where: { id: asString(row.senderPersonId) } });
   const person = sender ? mapPerson(sender) : null;
@@ -89,6 +92,7 @@ async function mapMessage(
     senderName: personLabel(person, householdIds),
     body: asString(row.body),
     createdAt: asIso(row.createdAt) ?? "",
+    ...(attachments?.length ? { attachments } : {}),
   };
 }
 
@@ -96,6 +100,7 @@ async function summarizeConversation(
   db: {
     conversationMember: { findMany: (args?: object) => Promise<Record<string, unknown>[]> };
     message: { findMany: (args?: object) => Promise<Record<string, unknown>[]> };
+    messageAttachment: { findMany: (args?: object) => Promise<Record<string, unknown>[]> };
     family: { findFirst: (args?: object) => Promise<Record<string, unknown> | null> };
     person: { findFirst: (args?: object) => Promise<Record<string, unknown> | null> };
   },
@@ -111,7 +116,9 @@ async function summarizeConversation(
     where: { conversationId },
     orderBy: { createdAt: "desc" },
   });
-  const last = messages[0] ? await mapMessage(db, messages[0], householdIds) : null;
+  const lastId = messages[0] ? asString(messages[0].id) : null;
+  const lastFiles = lastId ? (await attachmentsByMessage(db, { messageId: lastId })).get(lastId) : undefined;
+  const last = messages[0] ? await mapMessage(db, messages[0], householdIds, lastFiles) : null;
   const unreadCount = messages.filter((message) => {
     if (asString(message.senderPersonId) === selfPersonId) {
       return false;
@@ -313,9 +320,10 @@ export async function listMessagesForUser(userId: string, conversationId: string
       where: { conversationId },
       orderBy: { createdAt: "asc" },
     });
+    const files = await attachmentsByMessage(db, { conversationId });
     const messages: ChatMessage[] = [];
     for (const row of rows) {
-      messages.push(await mapMessage(db, row, scope.memberIds));
+      messages.push(await mapMessage(db, row, scope.memberIds, files.get(asString(row.id))));
     }
     return messages;
   });
@@ -325,6 +333,7 @@ export async function createMessageForUser(
   userId: string,
   conversationId: string,
   body: string,
+  attachmentIds: string[] = [],
 ): Promise<ChatMessage | null> {
   return withScope({ type: "user", userId }, async (db) => {
     const person = await currentPerson(db, userId);
@@ -353,6 +362,9 @@ export async function createMessageForUser(
         body,
       },
     });
+    const files = attachmentIds.length
+      ? await attachToMessage(db, attachmentIds, { personId: person.id, conversationId, messageId: asString(created.id) })
+      : undefined;
     await db.conversation.updateMany({
       where: { id: conversationId },
       data: { updatedAt: new Date() },
@@ -361,7 +373,7 @@ export async function createMessageForUser(
       where: { conversationId, personId: person.id },
       data: { lastReadAt: new Date() },
     });
-    return mapMessage(db, created, scope.memberIds);
+    return mapMessage(db, created, scope.memberIds, files);
   });
 }
 
@@ -371,7 +383,11 @@ export async function getMessageForUser(userId: string, messageId: string): Prom
     const person = await currentPerson(db, userId);
     const scope = person ? await defaultFamilyScope(db, person.id) : null;
     const row = scope ? await db.message.findFirst({ where: { id: messageId } }) : null;
-    return row && scope ? mapMessage(db, row, scope.memberIds) : null;
+    if (!row || !scope) {
+      return null;
+    }
+    const files = await attachmentsByMessage(db, { messageId });
+    return mapMessage(db, row, scope.memberIds, files.get(messageId));
   });
 }
 

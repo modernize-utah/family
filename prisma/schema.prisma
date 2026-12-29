@@ -175,6 +175,7 @@ model Person {
   relationshipsTo   Relationship[]    @relation("RelationshipTo")
   conversationMembers ConversationMember[]
   sentMessages    Message[]
+  messageAttachments MessageAttachment[]
   fieldVisibilities PersonFieldVisibility[]
   customFields    CustomField[]
   favoriteThings  FavoriteThing[]
@@ -411,10 +412,34 @@ model Message {
   createdAt      DateTime     @default(now()) @map("created_at")
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         Person       @relation(fields: [senderPersonId], references: [id], onDelete: Cascade)
+  attachments    MessageAttachment[]
 
+  @@unique([id, conversationId, senderPersonId])
   @@index([conversationId, createdAt])
   @@index([familyId])
   @@map("messages")
+}
+
+model MessageAttachment {
+  id             String   @id
+  personId       String   @map("person_id")
+  conversationId String?  @map("conversation_id")
+  messageId      String?  @map("message_id")
+  position       Int      @default(0)
+  filename       String
+  mediaType      String   @map("media_type")
+  size           Int
+  width          Int?
+  height         Int?
+  data           Bytes
+  createdAt      DateTime @default(now()) @map("created_at")
+  person         Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  message        Message? @relation(fields: [messageId, conversationId, personId], references: [id, conversationId, senderPersonId], onDelete: Cascade)
+
+  @@index([personId, createdAt])
+  @@index([conversationId])
+  @@index([messageId, conversationId, personId])
+  @@map("message_attachments")
 }
 
 model PersonFieldVisibility {

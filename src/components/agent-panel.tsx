@@ -11,14 +11,14 @@ import {
   type UIMessage,
 } from "ai";
 import { Check, ChevronDown, History, Loader2, Minus, Paperclip, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import { AgentApprovalFields } from "@/components/agent-approval-fields";
 import { fileParts, PendingAttachments, SentAttachments, sentKinds, useAttachments } from "@/components/agent-attachments";
 import { AgentFieldToken, useAgentFields } from "@/components/agent-fields";
 import { AgentMarkdown } from "@/components/agent-markdown";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ATTACHMENT_ACCEPT, attachmentIdFromUrl, modelFitsAttachments, modelForAttachments, type AttachmentKind } from "@/lib/agent-attachments";
+import { ATTACHMENT_ACCEPT, attachmentIdFromUrl, modelFitsAttachments, modelForAttachments, pastedFiles, type AttachmentKind } from "@/lib/agent-attachments";
 import { collectNames, errorMessage, humanize } from "@/lib/agent-view";
 import {
   AGENT_MESSAGE_MAX,
@@ -115,6 +115,7 @@ function ToolActivity({
 function Conversation({
   id,
   initial,
+  visible,
   status,
   modelId,
   switchedTo,
@@ -126,6 +127,7 @@ function Conversation({
   switchedTo: string | null;
   onKinds: (kinds: string) => void;
   id: string;
+  visible: boolean;
   familyName: string;
   initial: UIMessage[];
   status: AgentStatus;
@@ -166,6 +168,8 @@ function Conversation({
   const busy = state === "submitted" || state === "streaming";
   const attachments = useAttachments(status.personId, status.models, setNotice);
   const picker = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = () => composer.current?.focus();
   const [dragging, setDragging] = useState(false);
   const kinds = [...attachments.kinds, ...sentKinds(messages)].join(",");
   useEffect(() => onKinds(kinds), [kinds, onKinds]);
@@ -185,6 +189,38 @@ function Conversation({
     const element = scroller.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [messages, state]);
+
+  const onPaste = useEffectEvent((event: ClipboardEvent) => {
+    const files = event.clipboardData && !event.defaultPrevented ? pastedFiles(event.clipboardData) : [];
+    if (!files.length) return;
+    event.preventDefault();
+    attachments.add(files);
+    focusComposer();
+  });
+  // A paste anywhere in the assistant reaches the composer. Clicking the conversation leaves focus on the page body.
+  useEffect(() => {
+    if (!visible) return;
+    const panel = composer.current?.closest("#agent-panel");
+    if (!panel) return;
+    // Right after opening, focus is still on the button that opened the assistant.
+    const inPanel = (target: EventTarget | null) =>
+      target instanceof Element && (panel.contains(target) || target.closest('[aria-controls="agent-panel"]') !== null);
+    let engaged = document.activeElement === document.body || inPanel(document.activeElement);
+    const track = (event: Event) => {
+      engaged = inPanel(event.target);
+    };
+    const paste = (event: ClipboardEvent) => {
+      if (inPanel(event.target) || (engaged && event.target === document.body)) onPaste(event);
+    };
+    document.addEventListener("pointerdown", track, true);
+    document.addEventListener("focusin", track, true);
+    document.addEventListener("paste", paste);
+    return () => {
+      document.removeEventListener("pointerdown", track, true);
+      document.removeEventListener("focusin", track, true);
+      document.removeEventListener("paste", paste);
+    };
+  }, [visible]);
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -306,31 +342,31 @@ function Conversation({
             Switched to {switchedTo} so the assistant can read your attachments.
           </p>
         ) : null}
-        <PendingAttachments attachments={attachments} />
-        <Textarea
-          aria-label="Message the assistant"
-          onPaste={(event) => {
-            const files = [...event.clipboardData.files];
-            // Copying from a document can put both its text and a picture of it on the clipboard.
-            if (!files.length || event.clipboardData.getData("text/plain")) return;
-            event.preventDefault();
-            attachments.add(files);
-          }}
-          placeholder="Ask the assistant…"
-          className="max-h-40 min-h-16 resize-none"
-          maxLength={AGENT_MESSAGE_MAX}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setNotice(null);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              submit();
-            }
-          }}
-        />
+        <div className="rounded-lg border border-input transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
+          {attachments.pending.length ? (
+            <div className="px-2 pt-2">
+              <PendingAttachments attachments={attachments} onRemoved={focusComposer} />
+            </div>
+          ) : null}
+          <Textarea
+            ref={composer}
+            aria-label="Message the assistant"
+            placeholder="Ask the assistant…"
+            className="max-h-40 min-h-16 resize-none border-0 focus-visible:ring-0 dark:bg-transparent"
+            maxLength={AGENT_MESSAGE_MAX}
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setNotice(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+          />
+        </div>
         <div className="flex items-center justify-between gap-2">
           <input
             ref={picker}
@@ -497,7 +533,7 @@ export default function AgentPanel({
         </div>
       ) : null}
       <div className={cn("min-h-0 flex-1 flex-col", showHistory ? "hidden" : "flex")}>
-        <Conversation key={chat.id} id={chat.id} initial={chat.messages} status={status} modelId={modelId} switchedTo={active && active.id !== wanted?.id ? active.displayName : null} onKinds={onKinds} familyId={familyId} familyName={familyName} page={page} />
+        <Conversation key={chat.id} id={chat.id} visible={open && !showHistory} initial={chat.messages} status={status} modelId={modelId} switchedTo={active && active.id !== wanted?.id ? active.displayName : null} onKinds={onKinds} familyId={familyId} familyName={familyName} page={page} />
       </div>
     </aside>
   );

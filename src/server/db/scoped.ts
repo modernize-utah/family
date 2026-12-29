@@ -32,6 +32,7 @@ export type ScopedClient = {
   conversation: Delegate;
   conversationMember: Delegate;
   message: Delegate;
+  messageAttachment: Delegate;
   user: Delegate;
   personFieldVisibility: Delegate;
   customFieldTemplate: Delegate;

@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { apiError } from "@/server/api/errors";
+import { ATTACHMENTS_PER_MESSAGE } from "@/lib/agent-attachments";
+import { registerMessageAttachmentRoutes } from "@/server/api/message-attachment-routes";
 import { registerDashboardRoutes } from "@/server/api/dashboard-routes";
 import { registerPaletteRoutes } from "@/server/api/palette-routes";
 import type { PaletteService } from "@/server/palette/palette-service";
@@ -164,7 +166,8 @@ const memberPatch = z.object({
 });
 
 const messageInput = z.object({
-  body: z.string(),
+  body: z.string().default(""),
+  attachmentIds: z.array(z.string().min(1).max(64)).max(ATTACHMENTS_PER_MESSAGE).optional(),
 });
 
 const dmInput = z.object({
@@ -962,7 +965,7 @@ export function createApi(deps: {
     }
     try {
       return c.json(
-        { message: await deps.chat.send(c.get("actor"), c.req.param("conversationId"), parsed.data.body) },
+        { message: await deps.chat.send(c.get("actor"), c.req.param("conversationId"), parsed.data.body, parsed.data.attachmentIds) },
         201,
       );
     } catch (error) {
@@ -984,6 +987,7 @@ export function createApi(deps: {
     }
   });
 
+  registerMessageAttachmentRoutes(app, deps.chat);
   registerFavoritesRoutes(app, deps.favorites);
   registerRecipesRoutes(app, deps.recipes);
   registerDashboardRoutes(app, deps.dashboard, deps.weather);

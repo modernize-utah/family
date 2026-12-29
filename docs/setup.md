@@ -31,6 +31,12 @@ Set `CRON_SECRET` so `/api/cron/responsibility-reminders` can send due responsib
 
 Set `APP_ADMIN_EMAILS` to a comma-separated list of Modernize Utah emails. Those accounts can open Settings → App and store encrypted Canvas school URLs and developer keys.
 
+## Message attachments
+
+Apply the `20261230060000_message_attachments` migration. People can attach up to five images or documents to a message, each up to 4 MB and 10 MB in total, using the paperclip, drag and drop, or paste. The accepted file types match the AI assistant's. Images are re-encoded, which removes location and other metadata. Documents are stored as uploaded.
+
+Files are stored privately in the database. Only the uploader can open an unsent file, and only people who can see the conversation can open a sent one. Each person can keep 500 MB of message attachments. Uploads that are never sent expire after a day. Agent tools see the names of attached files but cannot upload or open them.
+
 ## AI assistant and MCP
 
 Apply the `20261229220000_ai_agent_and_mcp_oauth` and `20261229231000_ai_openrouter` migrations. They seed a starter model catalog.

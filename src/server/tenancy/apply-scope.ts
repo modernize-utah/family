@@ -91,7 +91,7 @@ const USER_MODELS = new Set([
   "RecipeIngredient",
   "RecipeImportEvent",
 ]);
-const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
+const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message", "MessageAttachment"]);
 const FAMILY_MODELS = new Set([
   "Family",
   "FamilyMembership",

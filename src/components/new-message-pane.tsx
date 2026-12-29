@@ -1,19 +1,17 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HiOutlineXMark } from "react-icons/hi2";
+import { DropHint, MessageComposer, useMessageDraft } from "@/components/message-composer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { useOpenThread } from "@/hooks/use-chat";
+import { sendMessage, useOpenThread } from "@/hooks/use-chat";
 import { useMessageablePeople } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
-import { api } from "@/lib/api";
 import { visiblePersonName } from "@/lib/person-name";
 import { personFullName } from "@/lib/slug";
-import type { ChatMessage } from "@/server/chat/types";
 import type { FamilyMember } from "@/server/family/types";
 
 function memberName(member: FamilyMember) {
@@ -27,8 +25,7 @@ export function NewMessagePane() {
   const openThread = useOpenThread();
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [body, setBody] = useState("");
-  const [sending, setSending] = useState(false);
+  const draft = useMessageDraft({ disabled: selectedIds.length === 0 });
   const [error, setError] = useState<string | null>(null);
 
   const people = useMemo(() => {
@@ -61,37 +58,18 @@ export function NewMessagePane() {
     setSelectedIds((current) => current.filter((id) => id !== personId));
   }
 
-  async function sendMessage() {
-    const text = body.trim();
-    if (selectedIds.length === 0 || !text || sending) {
-      return;
-    }
-    setSending(true);
-    setError(null);
-    try {
-      const conversation = await openThread.mutateAsync(selectedIds);
-      await api<{ message: ChatMessage }>(`/api/v1/conversations/${conversation.id}/messages`, {
-        method: "POST",
-        body: JSON.stringify({ body: text }),
-      });
-      router.push(`/messages/${conversation.id}`);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Message could not be sent.");
-    } finally {
-      setSending(false);
-    }
-  }
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await sendMessage();
-  }
-
-  function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      void sendMessage();
-    }
+  async function send() {
+    await draft.submit(async (body, attachmentIds) => {
+      setError(null);
+      try {
+        const conversation = await openThread.mutateAsync(selectedIds);
+        await sendMessage(conversation.id, { body, attachmentIds });
+        router.push(`/messages/${conversation.id}`);
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "Message could not be sent.");
+        throw caught;
+      }
+    });
   }
 
   if (me.isLoading || members.isLoading) {
@@ -102,7 +80,8 @@ export function NewMessagePane() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col" {...draft.paneProps}>
+      <DropHint draft={draft} />
       <header className="flex h-12 items-center justify-between gap-3 border-b border-border px-4">
         <div>
           <h2 className="text-sm font-semibold">New message</h2>
@@ -171,22 +150,13 @@ export function NewMessagePane() {
           </p>
         )}
       </div>
-      <form className="border-t border-border p-4" onSubmit={onSubmit}>
-        <Textarea
-          aria-label="Message"
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          onKeyDown={onComposerKeyDown}
-          placeholder={selected.length === 0 ? "Add people first" : "Write a message"}
-          disabled={selected.length === 0 || sending}
-        />
-        {error ? <p className="mt-2 text-sm text-destructive">{error}</p> : null}
-        <div className="mt-2 flex justify-end">
-          <Button type="submit" disabled={selected.length === 0 || !body.trim() || sending}>
-            Send
-          </Button>
-        </div>
-      </form>
+      <MessageComposer
+        draft={draft}
+        placeholder={selected.length === 0 ? "Add people first" : "Write a message"}
+        error={error}
+        disableWhileSending
+        onSend={() => void send()}
+      />
     </div>
   );
 }
