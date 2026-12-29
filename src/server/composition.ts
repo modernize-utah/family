@@ -8,6 +8,7 @@ import { createProxyService } from "@/server/family/proxy-service";
 import { createNotesService } from "@/server/notes/notes-service";
 import { createProfileService } from "@/server/profile/profile-service";
 import { createFieldsService } from "@/server/privacy/fields-service";
+import { createFavoritesService } from "@/server/favorites/favorites-service";
 import { createTurnService } from "@/server/turns/turn-service";
 import { createCalendarService } from "@/server/calendar/calendar-service";
 import { createTasksService } from "@/server/tasks/tasks-service";
@@ -87,6 +88,10 @@ export function getProxyService() {
 
 export function getFieldsService() {
   return createFieldsService();
+}
+
+export function getFavoritesService() {
+  return createFavoritesService();
 }
 
 export function getTurnService() {

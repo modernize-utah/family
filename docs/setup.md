@@ -19,7 +19,7 @@ Set `RESEND_API_KEY` and `FROM_EMAIL` to send family invite emails through Resen
 
 Set `FIELD_ENCRYPTION_KEY` to encrypt secret custom fields. If it is missing, the app derives a key from `AUTH_SECRET`.
 
-Profile photos are stored in the public Vercel Blob store `family-avatars`. Connecting that store to the Vercel project adds `BLOB_READ_WRITE_TOKEN` (and `BLOB_STORE_ID` when OIDC is used). Pull development values with `vercel env pull .env.local --yes` after the store is connected.
+Profile photos and favorite item images are stored in the public Vercel Blob store `family-avatars`. Connecting that store to the Vercel project adds `BLOB_READ_WRITE_TOKEN` (and `BLOB_STORE_ID` when OIDC is used). Pull development values with `vercel env pull .env.local --yes` after the store is connected.
 
 Secret unlock and Switch Member accept a 6-digit pincode. Pincode checks call `POST /api/auth/authenticate-pincode` with the stored OAuth access token. Settings can save the pincode with create or update pincode routes.
 

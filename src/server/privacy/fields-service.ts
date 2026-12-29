@@ -1,4 +1,7 @@
-import { householdName } from "@/lib/person-name";
+import { householdName, visiblePersonName } from "@/lib/person-name";
+import type { Favorite } from "@/lib/favorites";
+import { listPublicFavorites } from "@/server/db/favorite-records";
+import { listVisibleFavorites } from "@/server/favorites/access";
 import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
 import {
@@ -81,6 +84,7 @@ export type VisiblePersonPayload = {
   families: Family[];
   relationships: Relationship[];
   customFields: PublicCustomField[];
+  favorites: Favorite[];
   visibilities?: Record<BuiltinFieldKey, Visibility>;
   unlocked: boolean;
 };
@@ -278,9 +282,37 @@ export function createFieldsService() {
         families,
         relationships,
         customFields: fields,
+        // The MCP profile tool tokenizes and does not include favorites.
+        favorites: options?.tokenize ? [] : await listVisibleFavorites(userId, person.id, index),
         visibilities: own ? visibilities : undefined,
         unlocked,
       };
+    },
+
+    /** The viewer and their linked family, named only as the viewer may see them. */
+    async visiblePeople(actor: Actor) {
+      const userId = requireUser(actor);
+      const index = await loadRelationshipIndex(userId);
+      if (!index.viewerPersonId) {
+        throw new NotFoundError("Person not found");
+      }
+      const people: Array<{ personId: string; name: string; displayName: string; self: boolean }> = [];
+      for (const personId of new Set([index.viewerPersonId, ...index.extended, ...index.parentedChildren])) {
+        const person = await findPersonById(userId, personId);
+        if (!person) {
+          continue;
+        }
+        const visibilities = await listVisibilities(userId, person.id);
+        const extras = person.userId && !person.preferredName ? await findProfileByUserId(userId, person.userId) : null;
+        const redacted = redactPerson(person, visibilities, index, { preferredName: extras?.preferredName });
+        people.push({
+          personId: person.id,
+          name: visiblePersonName(redacted.person),
+          displayName: visiblePersonName({ ...redacted.person, householdName: "" }),
+          self: person.id === index.viewerPersonId,
+        });
+      }
+      return people.sort((a, b) => Number(b.self) - Number(a.self) || a.name.localeCompare(b.name));
     },
 
     /** Profile images for the given people, limited to those the viewer may see. */
@@ -341,6 +373,7 @@ export function createFieldsService() {
         email: show("email") ? person.email : null,
         image: null,
         customFields: fields,
+        favorites: await listPublicFavorites(slug, person.id),
       };
     },
 

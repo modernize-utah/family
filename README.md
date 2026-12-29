@@ -59,8 +59,23 @@ npx tsx scripts/create-api-key.ts <tenantId> [name]
 | MCP | `notes_create` | API key | `{ note }` |
 | MCP | `profile_get` | user-bound API key | tokenized custom fields; secrets never returned |
 | MCP | `profile_interpolate` | user-bound API key | non-secret token values only |
+| MCP | `favorites_people` | user-bound API key | caller and linked family members with `personId` |
+| MCP | `favorites_list` | user-bound API key | visible favorites for a person, filterable by status and text |
+| MCP | `favorites_get` | user-bound API key | one favorite with items, links, images, and preference |
+| MCP | `favorites_create` | user-bound API key | create a favorite on the caller's profile |
+| MCP | `favorites_update` | user-bound API key | change a favorite; provided lists replace existing ones |
+| MCP | `favorites_add_item` | user-bound API key | add one liked or disliked item |
+| MCP | `favorites_update_item` | user-bound API key | edit, reorder, or switch one item |
+| MCP | `favorites_remove_item` | user-bound API key | remove one item |
+| MCP | `favorites_retire` | user-bound API key | mark a favorite as retired |
+| MCP | `favorites_restore` | user-bound API key | make a retired favorite active |
+| MCP | `favorites_delete` | user-bound API key | permanently delete a favorite |
+| MCP | `favorites_set_item_image` | user-bound API key | attach an image from an https URL or base64 data |
+| MCP | `favorites_remove_item_image` | user-bound API key | remove an item's image |
 | `GET` | `/p/:slug` | none | public profile page |
-| `GET` | `/api/public/profiles/:slug` | none | public non-secret fields |
+| `GET` | `/api/public/profiles/:slug` | none | public non-secret fields and favorites |
+
+Favorites tools return plain content because favorites have no secret option. They change only the favorites of the person the API key belongs to. To manage a child's favorites, use an API key issued for that child.
 
 ```json
 {

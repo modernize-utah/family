@@ -15,6 +15,8 @@ export const FAMILY_TABLES = [
   "person_field_visibilities",
   "custom_field_templates",
   "custom_fields",
+  "favorite_things",
+  "favorite_thing_items",
   "person_secret_pins",
   "secret_access_events",
   "assignments",

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CustomFieldValueDisplay } from "@/components/custom-field-value";
+import { FavoritesList } from "@/components/favorites-list";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
@@ -38,7 +39,7 @@ export function PersonCard({ personId }: { personId: string }) {
     return <p className="text-sm text-destructive">Person could not be loaded.</p>;
   }
 
-  const { person: record, profile, families, relationships, customFields } = person.data;
+  const { person: record, profile, families, relationships, customFields, favorites } = person.data;
   const name = visiblePersonName(record);
   const fullName = [record.givenName, record.middleName, record.familyName].filter(Boolean).join(" ");
   const showFullName = Boolean(record.householdName && fullName && fullName !== name);
@@ -103,6 +104,16 @@ export function PersonCard({ personId }: { personId: string }) {
           </CardHeader>
           <CardContent>
             <BiographyHtml html={profile.bio} />
+          </CardContent>
+        </Card>
+      ) : null}
+      {favorites && favorites.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Favorite things</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <FavoritesList favorites={favorites} />
           </CardContent>
         </Card>
       ) : null}

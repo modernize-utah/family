@@ -35,6 +35,8 @@ const USER_MODELS = new Set([
   "User",
   "PersonFieldVisibility",
   "CustomField",
+  "FavoriteThing",
+  "FavoriteThingItem",
   "PersonSecretPin",
   "SecretAccessEvent",
   "CustomFieldTemplate",
@@ -389,7 +391,12 @@ export function applyScope(
       throw new TenantScopeError("Invalid public profile slug");
     }
     if (
-      (model !== "Person" && model !== "PersonFieldVisibility" && model !== "CustomField" && model !== "Profile") ||
+      (model !== "Person" &&
+        model !== "PersonFieldVisibility" &&
+        model !== "CustomField" &&
+        model !== "FavoriteThing" &&
+        model !== "FavoriteThingItem" &&
+        model !== "Profile") ||
       (operation !== "findFirst" && operation !== "findMany")
     ) {
       throw new TenantScopeError("Public profile lookup can only read a public profile");

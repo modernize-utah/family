@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { apiError } from "@/server/api/errors";
+import { registerFavoritesRoutes } from "@/server/api/favorites-routes";
+import type { FavoritesService } from "@/server/favorites/favorites-service";
 import type { Actor } from "@/server/auth/actor";
 import { isProxying } from "@/server/auth/actor";
 import { cookieMutationAllowed } from "@/server/auth/origin";
@@ -280,6 +282,7 @@ export function createApi(deps: {
   chat?: ChatService;
   proxy?: ProxyService;
   fields?: FieldsService;
+  favorites?: FavoritesService;
   turns?: TurnService;
   calendar?: CalendarService;
   canvas?: CanvasService;
@@ -967,6 +970,8 @@ export function createApi(deps: {
       return c.json(mapped.body, mapped.status);
     }
   });
+
+  registerFavoritesRoutes(app, deps.favorites);
 
   app.get("/profile/fields", async (c) => {
     if (!deps.fields) {

@@ -172,6 +172,7 @@ model Person {
   sentMessages    Message[]
   fieldVisibilities PersonFieldVisibility[]
   customFields    CustomField[]
+  favoriteThings  FavoriteThing[]
   secretPin       PersonSecretPin?
   secretAccessOwned SecretAccessEvent[] @relation("SecretAccessOwner")
   secretAccessViewed SecretAccessEvent[] @relation("SecretAccessViewer")
@@ -451,6 +452,42 @@ model CustomField {
   @@index([personId])
   @@index([templateId])
   @@map("custom_fields")
+}
+
+model FavoriteThing {
+  id         String              @id
+  personId   String              @map("person_id")
+  title      String
+  kind       String              @default("unranked")
+  visibility String              @default("immediate")
+  preference String              @default("")
+  retiredAt  DateTime?           @map("retired_at")
+  createdAt  DateTime            @default(now()) @map("created_at")
+  updatedAt  DateTime            @updatedAt @map("updated_at")
+  person     Person              @relation(fields: [personId], references: [id], onDelete: Cascade)
+  items      FavoriteThingItem[]
+
+  @@unique([id, personId])
+  @@index([personId])
+  @@map("favorite_things")
+}
+
+model FavoriteThingItem {
+  id         String        @id
+  favoriteId String        @map("favorite_id")
+  personId   String        @map("person_id")
+  sentiment  String        @default("like")
+  name       String
+  position   Int           @default(0)
+  link       String?
+  imageUrl   String?       @map("image_url")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+  favorite   FavoriteThing @relation(fields: [favoriteId, personId], references: [id, personId], onDelete: Cascade)
+
+  @@index([favoriteId, personId])
+  @@index([personId])
+  @@map("favorite_thing_items")
 }
 
 model PersonSecretPin {

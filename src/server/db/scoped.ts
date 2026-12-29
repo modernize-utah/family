@@ -36,6 +36,8 @@ export type ScopedClient = {
   personFieldVisibility: Delegate;
   customFieldTemplate: Delegate;
   customField: Delegate;
+  favoriteThing: Delegate;
+  favoriteThingItem: Delegate;
   personSecretPin: Delegate;
   secretAccessEvent: Delegate;
   assignment: Delegate;

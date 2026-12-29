@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { Favorite } from "@/lib/favorites";
 import type {
   Family,
   FamilyConnection,
@@ -117,6 +118,7 @@ export function usePerson(personId: string) {
           secret: boolean;
           locked: boolean;
         }>;
+        favorites?: Favorite[];
         unlocked: boolean;
       }>(`/api/v1/people/${personId}`),
     enabled: Boolean(personId),
