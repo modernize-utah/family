@@ -809,3 +809,124 @@ describe("canvas API", () => {
     expect(body.items[0]?.title).toBe("Lab");
   });
 });
+
+describe("profile avatar API", () => {
+  const profile = {
+    id: "profile_ada",
+    userId: "user_ada",
+    givenName: "Ada",
+    middleName: "",
+    familyName: "Lovelace",
+    preferredName: "Ada",
+    displayName: "Ada Lovelace",
+    bio: "",
+    birthDate: null,
+    sex: null,
+    phone: "",
+    altEmail: "",
+    image: "https://example.public.blob.vercel-storage.com/avatars/user_ada/photo.jpg",
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  function avatarApp() {
+    return createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_ada", userId: "user_ada", method: "session" }),
+      profiles: {
+        uploadAvatar: async (_actor: unknown, file: File) => {
+          if (file.type !== "image/jpeg") {
+            throw new Error("unexpected type");
+          }
+          return profile;
+        },
+        deleteAvatar: async () => ({ ...profile, image: null }),
+      } as never,
+    });
+  }
+
+  it("rejects an avatar upload without a file", async () => {
+    const response = await avatarApp().request("http://localhost/api/v1/profile/avatar", {
+      method: "POST",
+      headers: { origin: "http://localhost" },
+      body: new FormData(),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("saves a cropped JPEG avatar", async () => {
+    const body = new FormData();
+    body.set("file", new File(["jpeg-bytes"], "avatar.jpg", { type: "image/jpeg" }));
+    const response = await avatarApp().request("http://localhost/api/v1/profile/avatar", {
+      method: "POST",
+      headers: { origin: "http://localhost" },
+      body,
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ profile: { image: profile.image } });
+  });
+});
+
+describe("meals API", () => {
+  it("returns the meals overview for a family member", async () => {
+    const app = createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      meals: {
+        async overview() {
+          return {
+            canManage: true,
+            defaultRuleSetId: "mrset_weekday",
+            ruleSets: [],
+            meals: [],
+            plans: [],
+            grants: [],
+          };
+        },
+      } as never,
+    });
+    const response = await app.request("http://localhost/api/v1/families/family_1/meals?from=2026-12-27&to=2027-01-02", {
+      headers: { origin: "http://localhost" },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ canManage: true, defaultRuleSetId: "mrset_weekday" });
+  });
+
+  it("forbids a child from accepting a meal", async () => {
+    const { ForbiddenError } = await import("@/server/tenancy/errors");
+    const app = createApi({
+      notes: createNotesService({
+        async list() {
+          return [];
+        },
+        async create() {
+          throw new Error("unused");
+        },
+      }),
+      authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
+      meals: {
+        async acceptMeal() {
+          throw new ForbiddenError("Only a parent or guardian can do that");
+        },
+      } as never,
+    });
+    const response = await app.request("http://localhost/api/v1/families/family_1/meals/meal_tacos/accept", {
+      method: "POST",
+      headers: { origin: "http://localhost" },
+    });
+    expect(response.status).toBe(403);
+  });
+});

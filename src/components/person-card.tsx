@@ -7,6 +7,7 @@ import { CustomFieldValueDisplay } from "@/components/custom-field-value";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { BiographyHtml } from "@/components/biography-html";
 import { OpenFamilyLink } from "@/components/open-family-link";
 import { canonicalGender } from "@/server/family/person-fields";
@@ -47,7 +48,19 @@ export function PersonCard({ personId }: { personId: string }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="flex items-start gap-3">
+          <Avatar className="size-14" size="lg">
+            {profile?.image ? <AvatarImage src={profile.image} alt="" /> : null}
+            <AvatarFallback>
+              {(record.displayName || record.givenName || "A")
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase() ?? "")
+                .join("")}
+            </AvatarFallback>
+          </Avatar>
+          <div>
           <h1 className="text-2xl font-semibold">
             {record.displayName || `${record.givenName} ${record.middleName} ${record.familyName}`.replace(/\s+/g, " ").trim()}
           </h1>
@@ -55,6 +68,7 @@ export function PersonCard({ personId }: { personId: string }) {
             {record.userId ? "Claimed account" : "No account yet"}
             {record.email ? ` · ${record.email}` : ""}
           </p>
+          </div>
         </div>
         {canMessage ? (
           <Button type="button" onClick={onMessage} disabled={openDm.isPending}>

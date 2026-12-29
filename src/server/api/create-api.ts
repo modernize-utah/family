@@ -15,6 +15,7 @@ import type { TurnService } from "@/server/turns/turn-service";
 import type { CalendarService } from "@/server/calendar/calendar-service";
 import type { TasksService } from "@/server/tasks/tasks-service";
 import type { CanvasService } from "@/server/canvas/canvas-service";
+import type { MealsService } from "@/server/meals/meals-service";
 import { unlockCookie } from "@/server/privacy/unlock";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -54,6 +55,34 @@ const familyPatch = z.object({
   name: z.string().optional(),
   description: z.string().optional(),
   slug: z.string().optional(),
+});
+
+const mealRuleSetInput = z.object({
+  name: z.string(),
+  isDefault: z.boolean().optional(),
+  daysOfWeek: z.array(z.number().int()).optional(),
+  requiresPermission: z.boolean().optional(),
+  birthdayOnly: z.boolean().optional(),
+  rules: z.array(z.object({ kind: z.string(), label: z.string() })).optional(),
+});
+
+const mealInput = z.object({
+  name: z.string(),
+  ruleSetId: z.string().nullable().optional(),
+  items: z.array(z.object({ name: z.string(), requirementLabel: z.string().optional() })).optional(),
+  forbidChecks: z.array(z.string()).optional(),
+  submit: z.boolean().optional(),
+});
+
+const mealPlanInput = z.object({
+  date: z.string(),
+  slot: z.string(),
+  mealId: z.string(),
+  ruleSetId: z.string().nullable().optional(),
+});
+
+const mealGrantInput = z.object({
+  date: z.string(),
 });
 
 const memberInput = z.object({
@@ -235,6 +264,7 @@ export function createApi(deps: {
   calendar?: CalendarService;
   canvas?: CanvasService;
   tasks?: TasksService;
+  meals?: MealsService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -359,6 +389,35 @@ export function createApi(deps: {
     }
     try {
       return c.json({ profile: await deps.profiles.update(c.get("actor"), parsed.data) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/profile/avatar", async (c) => {
+    if (!deps.profiles) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const body = await c.req.parseBody().catch(() => null);
+    const file = body && typeof body === "object" ? body.file : null;
+    if (!(file instanceof File)) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ profile: await deps.profiles.uploadAvatar(c.get("actor"), file) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/profile/avatar", async (c) => {
+    if (!deps.profiles) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ profile: await deps.profiles.deleteAvatar(c.get("actor")) });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);
@@ -2105,6 +2164,245 @@ export function createApi(deps: {
     }
     try {
       return c.json(await deps.canvas.removeHost(c.get("actor"), c.req.param("hostId")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/meals", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const from = c.req.query("from") ?? "";
+    const to = c.req.query("to") ?? "";
+    try {
+      return c.json(await deps.meals.overview(c.get("actor"), c.req.param("familyId"), { from, to }));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/meals/rule-sets", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({ ruleSets: await deps.meals.listRuleSets(c.get("actor"), c.req.param("familyId")) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/rule-sets", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealRuleSetInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const ruleSet = await deps.meals.createRuleSet(c.get("actor"), c.req.param("familyId"), parsed.data);
+      return c.json({ ruleSet }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/meals/rule-sets/:ruleSetId", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealRuleSetInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        ruleSet: await deps.meals.updateRuleSet(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("ruleSetId"),
+          parsed.data,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/meals/rule-sets/:ruleSetId", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.meals.deleteRuleSet(c.get("actor"), c.req.param("familyId"), c.req.param("ruleSetId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/rule-sets/:ruleSetId/grants", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealGrantInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const grant = await deps.meals.grantRuleSet(
+        c.get("actor"),
+        c.req.param("familyId"),
+        c.req.param("ruleSetId"),
+        parsed.data.date,
+      );
+      return c.json({ grant }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/meals/rule-sets/:ruleSetId/grants", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const date = c.req.query("date") ?? "";
+    try {
+      await deps.meals.revokeGrant(c.get("actor"), c.req.param("familyId"), c.req.param("ruleSetId"), date);
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const meal = await deps.meals.createMeal(c.get("actor"), c.req.param("familyId"), parsed.data);
+      return c.json({ meal }, 201);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.put("/families/:familyId/meals/plans", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealPlanInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({ plan: await deps.meals.setPlan(c.get("actor"), c.req.param("familyId"), parsed.data) });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/meals/plans", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.meals.clearPlan(
+        c.get("actor"),
+        c.req.param("familyId"),
+        c.req.query("date") ?? "",
+        c.req.query("slot") ?? "",
+      );
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.patch("/families/:familyId/meals/:mealId", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = mealInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        meal: await deps.meals.updateMeal(c.get("actor"), c.req.param("familyId"), c.req.param("mealId"), parsed.data),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.delete("/families/:familyId/meals/:mealId", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      await deps.meals.deleteMeal(c.get("actor"), c.req.param("familyId"), c.req.param("mealId"));
+      return c.body(null, 204);
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/:mealId/submit", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        meal: await deps.meals.submitMeal(c.get("actor"), c.req.param("familyId"), c.req.param("mealId")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/:mealId/accept", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        meal: await deps.meals.acceptMeal(c.get("actor"), c.req.param("familyId"), c.req.param("mealId")),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/meals/:mealId/reject", async (c) => {
+    if (!deps.meals) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      return c.json({
+        meal: await deps.meals.rejectMeal(c.get("actor"), c.req.param("familyId"), c.req.param("mealId")),
+      });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

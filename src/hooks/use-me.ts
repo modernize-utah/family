@@ -47,6 +47,38 @@ export function useUpdateProfile() {
   });
 }
 
+export function useUploadAvatar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: Blob) => {
+      const body = new FormData();
+      body.set("file", file, "avatar.jpg");
+      return api<{ profile: Profile }>("/api/v1/profile/avatar", {
+        method: "POST",
+        body,
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["profile"] });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+}
+
+export function useDeleteAvatar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api<{ profile: Profile }>("/api/v1/profile/avatar", {
+        method: "DELETE",
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["profile"] });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+}
+
 export function useCompleteOnboarding() {
   const queryClient = useQueryClient();
   return useMutation({

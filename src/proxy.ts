@@ -10,6 +10,7 @@ const protectedPrefixes = [
   "/lists",
   "/tasks",
   "/responsibilities",
+  "/meals",
   "/people",
   "/profile",
   "/onboarding",

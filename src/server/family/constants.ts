@@ -28,6 +28,7 @@ export const CONNECTION_RELATIONSHIPS = [
 export const ACCESS_ROLES = ["owner", "editor", "viewer"] as const;
 
 export const PARENT_KINSHIPS = new Set(["mother", "father", "parent", "guardian", "step_parent", "spouse", "partner", "other"]);
+export const MEAL_PARENT_KINSHIPS = new Set(["mother", "father", "parent", "guardian", "step_parent"]);
 export const CHILD_KINSHIPS = new Set(["child", "son", "daughter"]);
 export const COUPLE_KINSHIPS = new Set(["spouse", "partner", "mother", "father"]);
 export const PARTNER_KINSHIPS = new Set(["spouse", "partner"]);
@@ -89,6 +90,13 @@ export function canManageFamilyMembers(member: {
   person?: { username?: string | null } | null;
 }): boolean {
   return canEditFamily(member.accessRole) && !isChildMember(member);
+}
+
+export function canManageMeals(member: {
+  kinship: string;
+  person?: { username?: string | null } | null;
+}): boolean {
+  return MEAL_PARENT_KINSHIPS.has(member.kinship) && !isChildMember(member);
 }
 
 export function parentSubtype(kinship: string): string {

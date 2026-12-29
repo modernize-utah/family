@@ -19,8 +19,15 @@ jest.mock("../hooks/use-chat", () => ({
   useConversations: () => ({ data: { unreadCount: 0 } }),
 }));
 
+const meState = {
+  data: {
+    person: { id: "person_ada" },
+    profile: { image: null as string | null },
+  },
+};
+
 jest.mock("../hooks/use-me", () => ({
-  useMe: () => ({ data: { person: { id: "person_ada" } } }),
+  useMe: () => meState,
 }));
 
 jest.mock("../hooks/use-turns", () => ({
@@ -40,6 +47,10 @@ jest.mock("../server/auth/actions", () => ({
 }));
 
 describe("AppShell sidebar brand", () => {
+  beforeEach(() => {
+    meState.data.profile.image = null;
+  });
+
   it("keeps the small icon when collapsed and shows Family is Life when open", () => {
     render(
       <AppShell user={{ name: "Ada Lovelace", email: "ada@example.com" }}>
@@ -64,5 +75,39 @@ describe("AppShell sidebar brand", () => {
       expect.stringContaining("icon-logo.png"),
     );
     expect(screen.getByText("Family is Life")).toBeInTheDocument();
+  });
+
+  it("keeps the open sidebar compact and puts the collapse control on the right", () => {
+    render(
+      <AppShell user={{ name: "Ada Lovelace", email: "ada@example.com" }}>
+        <p>Workspace</p>
+      </AppShell>,
+    );
+
+    const sidebar = screen.getByRole("navigation", { name: "App" }).closest("aside");
+    expect(sidebar).toHaveClass("w-52");
+
+    const collapse = screen.getByRole("button", { name: "Collapse sidebar" });
+    expect(collapse.parentElement).toHaveClass("justify-end");
+
+    fireEvent.click(collapse);
+
+    const expand = screen.getByRole("button", { name: "Expand sidebar" });
+    expect(expand.parentElement).toHaveClass("justify-center");
+    expect(screen.getByRole("navigation", { name: "App" }).closest("aside")).toHaveClass("w-16");
+  });
+
+  it("uses the saved profile photo for the account avatar", () => {
+    meState.data.profile.image = "https://example.public.blob.vercel-storage.com/avatars/user_ada/photo.jpg";
+    render(
+      <AppShell user={{ name: "Ada Lovelace", email: "ada@example.com", image: "https://example.com/oauth.png" }}>
+        <p>Workspace</p>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole("button", { name: "Account menu" }).querySelector("img")).toHaveAttribute(
+      "src",
+      "https://example.public.blob.vercel-storage.com/avatars/user_ada/photo.jpg",
+    );
   });
 });

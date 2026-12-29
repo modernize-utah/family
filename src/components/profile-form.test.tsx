@@ -1,0 +1,55 @@
+/**
+ * @jest-environment jsdom
+ */
+import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ProfileForm } from "./profile-form";
+
+jest.mock("../hooks/use-me", () => ({
+  useProfile: () => ({
+    isLoading: false,
+    isError: false,
+    data: {
+      id: "profile_ada",
+      userId: "user_ada",
+      givenName: "Ada",
+      middleName: "",
+      familyName: "Lovelace",
+      preferredName: "Ada",
+      displayName: "Ada Lovelace",
+      bio: "",
+      birthDate: null,
+      sex: null,
+      phone: "",
+      altEmail: "",
+      image: "https://example.public.blob.vercel-storage.com/avatars/user_ada/photo.jpg",
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    },
+  }),
+  useMe: () => ({
+    isLoading: false,
+    data: { person: { slug: "ada-lovelace", userId: "user_ada" } },
+  }),
+  useUpdateProfile: () => ({ mutateAsync: jest.fn(), isPending: false, isError: false, isSuccess: false }),
+  useUploadAvatar: () => ({ mutateAsync: jest.fn(), isPending: false }),
+  useDeleteAvatar: () => ({ mutateAsync: jest.fn(), isPending: false, isError: false }),
+}));
+
+jest.mock("./gender-select", () => ({
+  GenderSelect: () => <select aria-label="Gender" />,
+}));
+
+describe("profile details avatar", () => {
+  it("shows an Avatar item with the current photo", () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ProfileForm />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("Avatar")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change photo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  });
+});

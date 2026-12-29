@@ -6,10 +6,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
+import { ProfilePicUploader } from "@/components/profile-pic-uploader";
 import { useMe, useProfile, useUpdateProfile } from "@/hooks/use-me";
 import type { Profile } from "@/server/profile/types";
 
-function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
+function ProfileFields({
+  profile,
+  slug,
+  canSavePhoto,
+}: {
+  profile: Profile;
+  slug: string;
+  canSavePhoto: boolean;
+}) {
   const update = useUpdateProfile();
   const [givenName, setGivenName] = useState(profile.givenName);
   const [middleName, setMiddleName] = useState(profile.middleName);
@@ -42,7 +51,12 @@ function ProfileFields({ profile, slug }: { profile: Profile; slug: string }) {
         <CardTitle>Details</CardTitle>
         <CardDescription>These details are used on your person record in each family.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-4">
+        <ProfilePicUploader
+          image={profile.image}
+          name={profile.displayName || `${profile.givenName} ${profile.familyName}`.trim() || "A"}
+          disabled={!canSavePhoto}
+        />
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
           <div className="grid gap-3 md:grid-cols-3">
             <div className="flex flex-col gap-1.5">
@@ -108,5 +122,12 @@ export function ProfileForm() {
     return <p className="text-sm text-destructive">Profile could not be loaded.</p>;
   }
 
-  return <ProfileFields key={profile.data.id} profile={profile.data} slug={me.data?.person.slug ?? ""} />;
+  return (
+    <ProfileFields
+      key={profile.data.id}
+      profile={profile.data}
+      slug={me.data?.person.slug ?? ""}
+      canSavePhoto={Boolean(me.data?.person.userId)}
+    />
+  );
 }

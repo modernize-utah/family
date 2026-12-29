@@ -13,6 +13,7 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   "extensions",
   "settings",
   "calendar",
+  "meals",
   "lists",
   "tasks",
   "new",

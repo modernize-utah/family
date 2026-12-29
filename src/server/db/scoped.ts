@@ -64,6 +64,13 @@ export type ScopedClient = {
   canvasPlannerItem: Delegate;
   canvasCalendarFeed: Delegate;
   canvasCalendarEvent: Delegate;
+  mealRuleSet: Delegate;
+  mealRule: Delegate;
+  mealRuleSetGrant: Delegate;
+  meal: Delegate;
+  mealItem: Delegate;
+  mealRequirementCheck: Delegate;
+  mealPlan: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 

@@ -42,4 +42,11 @@ export const FAMILY_TABLES = [
   "canvas_planner_items",
   "canvas_calendar_feeds",
   "canvas_calendar_events",
+  "meal_rule_sets",
+  "meal_rules",
+  "meal_rule_set_grants",
+  "meals",
+  "meal_items",
+  "meal_requirement_checks",
+  "meal_plans",
 ] as const;

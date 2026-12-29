@@ -29,6 +29,7 @@
     "@tiptap/pm": "^3.35.3",
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
+    "@vercel/blob": "^3.0.1",
     "@vercel/config": "^0.15.0",
     "@vercel/functions": "^4.0.8",
     "class-variance-authority": "^0.7.1",

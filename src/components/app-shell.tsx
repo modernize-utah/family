@@ -11,6 +11,7 @@ import {
   HiOutlineCalendarDays,
   HiOutlineAcademicCap,
   HiOutlineClipboardDocumentList,
+  HiOutlineCake,
   HiOutlineBars3,
   HiOutlineUser,
   HiOutlineCog6Tooth,
@@ -51,7 +52,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const me = useMe();
   const acting = me.data?.proxy?.active ? me.data.proxy.actingPerson : null;
   const displayName = acting?.displayName || acting?.givenName || user.name;
-  const displayImage = acting ? null : user.image;
+  const displayImage = acting ? null : (me.data?.profile.image ?? user.image);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const defaultFamily = families.data?.find((family) => family.default) ?? families.data?.[0] ?? null;
@@ -81,7 +82,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
       <aside
         className={cn(
           "flex h-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground",
-          compact ? "w-16" : "w-64",
+          compact ? "w-16" : "w-52",
         )}
       >
         <div className={cn("flex items-center gap-2 px-3 py-3", compact ? "justify-center" : "")}>
@@ -163,6 +164,20 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             {compact ? <span className="sr-only">Lists</span> : <span>Lists</span>}
           </Link>
           <Link
+            href="/meals"
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-2 py-2 text-sm",
+              compact ? "justify-center" : "",
+              pathname.startsWith("/meals")
+                ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <HiOutlineCake className="size-5 shrink-0" aria-hidden />
+            {compact ? <span className="sr-only">Meals</span> : <span>Meals</span>}
+          </Link>
+          <Link
             href="/responsibilities"
             onClick={() => setMobileOpen(false)}
             className={cn(
@@ -177,7 +192,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             {compact ? <span className="sr-only">Responsibilities</span> : <span>Responsibilities</span>}
           </Link>
         </nav>
-        <div className={cn("mt-auto hidden px-2 py-3 md:flex", compact ? "justify-center" : "")}>
+        <div className={cn("mt-auto hidden px-2 py-3 md:flex", compact ? "justify-center" : "justify-end")}>
           <Button
             type="button"
             variant="ghost"
@@ -203,7 +218,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             aria-label="Close sidebar"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="relative z-50 h-full w-64">{sidebar(false)}</div>
+          <div className="relative z-50 h-full w-52">{sidebar(false)}</div>
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">

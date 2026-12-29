@@ -185,6 +185,19 @@ export async function ensurePersonForUser(user: {
   throw lastError;
 }
 
+export async function updateProfileImage(userId: string, image: string | null): Promise<Profile> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const current = await db.profile.findFirst({ where: { userId } });
+    if (!current) {
+      throw new Error("Profile is missing");
+    }
+    await db.profile.updateMany({ where: { userId }, data: { image } });
+    await db.user.updateMany({ where: { id: userId }, data: { image } });
+    const updated = await db.profile.findFirst({ where: { userId } });
+    return mapProfile(updated ?? current);
+  });
+}
+
 export async function updateProfile(userId: string, input: ProfileInput): Promise<Profile> {
   return withScope({ type: "user", userId }, async (db) => {
     const current = await db.profile.findFirst({ where: { userId } });

@@ -196,6 +196,10 @@ model Person {
   googleTasksConnections GoogleTasksConnection[]
   canvasConnections CanvasConnection[]
   canvasCalendarFeeds CanvasCalendarFeed[]
+  mealsCreated Meal[] @relation("MealCreator")
+  mealsAccepted Meal[] @relation("MealAcceptor")
+  mealRuleSetGrants MealRuleSetGrant[]
+  mealPlans MealPlan[]
 
   @@map("persons")
 }
@@ -241,6 +245,13 @@ model Family {
   canvasPlannerItems CanvasPlannerItem[]
   canvasCalendarFeeds CanvasCalendarFeed[]
   canvasCalendarEvents CanvasCalendarEvent[]
+  mealRuleSets MealRuleSet[]
+  mealRules MealRule[]
+  mealRuleSetGrants MealRuleSetGrant[]
+  meals Meal[]
+  mealItems MealItem[]
+  mealRequirementChecks MealRequirementCheck[]
+  mealPlans MealPlan[]
 
   @@map("families")
 }
@@ -1058,4 +1069,130 @@ model CanvasCalendarEvent {
   @@index([familyId, startsAt])
   @@index([personId])
   @@map("canvas_calendar_events")
+}
+
+model MealRuleSet {
+  id                 String             @id
+  familyId           String             @map("family_id")
+  name               String
+  isDefault          Boolean            @default(false) @map("is_default")
+  daysOfWeek         Int[]              @default([]) @map("days_of_week")
+  requiresPermission Boolean            @default(false) @map("requires_permission")
+  birthdayOnly       Boolean            @default(false) @map("birthday_only")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  family             Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  rules              MealRule[]
+  grants             MealRuleSetGrant[]
+  meals              Meal[]
+  plans              MealPlan[]
+
+  @@index([familyId])
+  @@map("meal_rule_sets")
+}
+
+model MealRule {
+  id        String      @id
+  familyId  String      @map("family_id")
+  ruleSetId String      @map("rule_set_id")
+  kind      String
+  label     String
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+  family    Family      @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  ruleSet   MealRuleSet @relation(fields: [ruleSetId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([ruleSetId])
+  @@map("meal_rules")
+}
+
+model MealRuleSetGrant {
+  id                String      @id
+  familyId          String      @map("family_id")
+  ruleSetId         String      @map("rule_set_id")
+  date              DateTime    @db.Date
+  grantedByPersonId String      @map("granted_by_person_id")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  family            Family      @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  ruleSet           MealRuleSet @relation(fields: [ruleSetId], references: [id], onDelete: Cascade)
+  grantedBy         Person      @relation(fields: [grantedByPersonId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleSetId, date])
+  @@index([familyId, date])
+  @@map("meal_rule_set_grants")
+}
+
+model Meal {
+  id                 String                  @id
+  familyId           String                  @map("family_id")
+  name               String
+  status             String                  @default("draft")
+  ruleSetId          String?                 @map("rule_set_id")
+  createdByPersonId  String                  @map("created_by_person_id")
+  acceptedByPersonId String?                 @map("accepted_by_person_id")
+  acceptedAt         DateTime?               @map("accepted_at")
+  createdAt          DateTime                @default(now()) @map("created_at")
+  updatedAt          DateTime                @updatedAt @map("updated_at")
+  family             Family                  @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  ruleSet            MealRuleSet?            @relation(fields: [ruleSetId], references: [id], onDelete: SetNull)
+  createdBy          Person                  @relation("MealCreator", fields: [createdByPersonId], references: [id], onDelete: Cascade)
+  acceptedBy         Person?                 @relation("MealAcceptor", fields: [acceptedByPersonId], references: [id], onDelete: SetNull)
+  items              MealItem[]
+  requirementChecks  MealRequirementCheck[]
+  plans              MealPlan[]
+
+  @@index([familyId, status])
+  @@index([createdByPersonId])
+  @@map("meals")
+}
+
+model MealItem {
+  id                String   @id
+  familyId          String   @map("family_id")
+  mealId            String   @map("meal_id")
+  name              String
+  requirementLabel  String   @default("") @map("requirement_label")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  family            Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  meal              Meal     @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([mealId])
+  @@map("meal_items")
+}
+
+model MealRequirementCheck {
+  id        String   @id
+  familyId  String   @map("family_id")
+  mealId    String   @map("meal_id")
+  label     String
+  createdAt DateTime @default(now()) @map("created_at")
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  meal      Meal     @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@unique([mealId, label])
+  @@index([familyId])
+  @@map("meal_requirement_checks")
+}
+
+model MealPlan {
+  id                String       @id
+  familyId          String       @map("family_id")
+  date              DateTime     @db.Date
+  slot              String
+  mealId            String       @map("meal_id")
+  ruleSetId         String?      @map("rule_set_id")
+  plannedByPersonId String       @map("planned_by_person_id")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+  family            Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  meal              Meal         @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  ruleSet           MealRuleSet? @relation(fields: [ruleSetId], references: [id], onDelete: SetNull)
+  plannedBy         Person       @relation(fields: [plannedByPersonId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, date, slot])
+  @@index([familyId, date])
+  @@map("meal_plans")
 }

@@ -9,7 +9,10 @@ import {
   findProfile,
   updateCurrentPersonProfile,
   updateProfile,
+  updateProfileImage,
 } from "@/server/db/profile-records";
+import { validateAvatarFile } from "@/server/profile/avatar";
+import { deleteAvatarBlob, putAvatarBlob } from "@/server/profile/avatar-store";
 import { countFamiliesForUser } from "@/server/db/family-records";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
 import { normalizeAltEmail, normalizeGender } from "@/server/family/person-fields";
@@ -151,6 +154,34 @@ export function createProfileService() {
         }
         throw error;
       }
+    },
+
+    async uploadAvatar(actor: Actor, file: File): Promise<Profile> {
+      const userId = requireUser(actor);
+      if (isProxying(actor) && !actor.actingUserId) {
+        throw new ForbiddenError("A signed-in account is required to save a photo");
+      }
+      const contentType = validateAvatarFile(file);
+      await ensureProfile({ id: userId });
+      const current = (await findProfile(userId)) ?? (await ensureProfile({ id: userId }));
+      const url = await putAvatarBlob(userId, file, contentType);
+      const profile = await updateProfileImage(userId, url);
+      if (current.image && current.image !== url) {
+        await deleteAvatarBlob(current.image);
+      }
+      return profile;
+    },
+
+    async deleteAvatar(actor: Actor): Promise<Profile> {
+      const userId = requireUser(actor);
+      if (isProxying(actor) && !actor.actingUserId) {
+        throw new ForbiddenError("A signed-in account is required to save a photo");
+      }
+      await ensureProfile({ id: userId });
+      const current = (await findProfile(userId)) ?? (await ensureProfile({ id: userId }));
+      const profile = await updateProfileImage(userId, null);
+      await deleteAvatarBlob(current.image);
+      return profile;
     },
 
     async complete(actor: Actor, input: ProfileInput): Promise<Profile> {
