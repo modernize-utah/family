@@ -10,6 +10,31 @@ export type MuAuthTarget = {
   username?: string | null;
 };
 
+export type MuAuthMember = {
+  userId?: string | null;
+  username?: string | null;
+};
+
+export type MuAuthPincodeCheck = {
+  tokenUserId: string;
+  target?: MuAuthTarget;
+};
+
+export function memberHasMuAuthAccount(person: MuAuthMember) {
+  return Boolean(person.userId || person.username?.trim());
+}
+
+export function muAuthPincodeCheckForMember(actorUserId: string, person: MuAuthMember): MuAuthPincodeCheck | null {
+  const username = person.username?.trim();
+  if (username) {
+    return { tokenUserId: actorUserId, target: { username } };
+  }
+  if (person.userId) {
+    return { tokenUserId: person.userId };
+  }
+  return null;
+}
+
 function reauthError() {
   return new ForbiddenError("Sign in with Modernize Utah again before using a pincode");
 }

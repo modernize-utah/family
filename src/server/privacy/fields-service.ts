@@ -2,6 +2,8 @@ import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
 import {
   authenticateMuAuthPincode,
+  memberHasMuAuthAccount,
+  muAuthPincodeCheckForMember,
   muAuthPincodeStatus,
   saveMuAuthPincode,
 } from "@/server/auth/mu-auth-credentials";
@@ -657,9 +659,13 @@ export function createFieldsService() {
         throw new NotFoundError("Person not found");
       }
       const tokenUserId = signedInUserId(actor) ?? userId;
+      if (!isProxying(actor)) {
+        return { tokenUserId, target: undefined, person };
+      }
+      const check = muAuthPincodeCheckForMember(tokenUserId, person);
       return {
-        tokenUserId,
-        target: isProxying(actor) ? { username: person.username } : undefined,
+        tokenUserId: check?.tokenUserId ?? tokenUserId,
+        target: check?.target,
         person,
       };
     },
@@ -667,7 +673,7 @@ export function createFieldsService() {
     async pincodeStatus(actor: Actor) {
       requireSession(actor);
       const { tokenUserId, target, person } = await this.credentialTarget(actor);
-      if (isProxying(actor) && !person.username) {
+      if (isProxying(actor) && !memberHasMuAuthAccount(person)) {
         return { hasPincode: false };
       }
       return muAuthPincodeStatus(tokenUserId, target);
@@ -676,7 +682,7 @@ export function createFieldsService() {
     async setPincode(actor: Actor, pincode: string, currentPincode?: string) {
       requireSession(actor);
       const { tokenUserId, target, person } = await this.credentialTarget(actor);
-      if (!person.username && isProxying(actor)) {
+      if (isProxying(actor) && !memberHasMuAuthAccount(person)) {
         throw new ValidationError("This member needs a Modernize Utah account before a pincode can be saved");
       }
       return saveMuAuthPincode(tokenUserId, { pincode, currentPincode }, target);
@@ -691,14 +697,15 @@ export function createFieldsService() {
       }
       if (input.pin) {
         const person = await findCurrentPerson(userId);
-        const tokenUserId = signedInUserId(actor) ?? userId;
-        if (person?.username) {
+        const actorUserId = signedInUserId(actor) ?? userId;
+        const check = isProxying(actor)
+          ? person
+            ? muAuthPincodeCheckForMember(actorUserId, person)
+            : null
+          : { tokenUserId: actorUserId };
+        if (check) {
           try {
-            await authenticateMuAuthPincode(
-              tokenUserId,
-              input.pin,
-              isProxying(actor) ? { username: person.username } : undefined,
-            );
+            await authenticateMuAuthPincode(check.tokenUserId, input.pin, check.target);
             await this.auditUnlockedSecrets(actor);
             return createUnlockGrant(userId, personId);
           } catch (error) {

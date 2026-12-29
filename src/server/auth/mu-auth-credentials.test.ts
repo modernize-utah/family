@@ -1,5 +1,9 @@
 import { muAuthAccessTokenForUser } from "@/server/auth/mu-auth-child";
-import { saveMuAuthPincode } from "@/server/auth/mu-auth-credentials";
+import {
+  memberHasMuAuthAccount,
+  muAuthPincodeCheckForMember,
+  saveMuAuthPincode,
+} from "@/server/auth/mu-auth-credentials";
 import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 
 jest.mock("./mu-auth-child", () => ({
@@ -79,5 +83,26 @@ describe("saveMuAuthPincode", () => {
   it("rejects a short pincode before calling mu-auth", async () => {
     await expect(saveMuAuthPincode("user_1", { pincode: "123" })).rejects.toBeInstanceOf(ValidationError);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("muAuthPincodeCheckForMember", () => {
+  it("treats a signed-in member without a username as having an account", () => {
+    expect(memberHasMuAuthAccount({ userId: "user_jason", username: null })).toBe(true);
+    expect(muAuthPincodeCheckForMember("user_naomi", { userId: "user_jason", username: null })).toEqual({
+      tokenUserId: "user_jason",
+    });
+  });
+
+  it("checks a child pincode with the signed-in parent token and username", () => {
+    expect(muAuthPincodeCheckForMember("user_jason", { userId: "user_cambry", username: "cambry" })).toEqual({
+      tokenUserId: "user_jason",
+      target: { username: "cambry" },
+    });
+  });
+
+  it("rejects a member with neither a user id nor a username", () => {
+    expect(memberHasMuAuthAccount({ userId: null, username: null })).toBe(false);
+    expect(muAuthPincodeCheckForMember("user_jason", { userId: null, username: "  " })).toBeNull();
   });
 });
