@@ -16,11 +16,12 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Family",
-    template: "%s · Family",
+    default: "Family is Life",
+    template: "%s · Family is Life",
   },
-  description: "Modernize Utah app boilerplate with mu-auth, Prisma, and an API-key MCP server.",
-  applicationName: "Family",
+  description:
+    "A private family home for messages, calendar, lists, school, and the everyday work of living together.",
+  applicationName: "Family is Life",
 };
 
 export const viewport: Viewport = {
