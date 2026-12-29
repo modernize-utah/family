@@ -12,6 +12,8 @@ export function PinSettings() {
   const setPincode = useSetPincode();
   const [pincode, setPincodeValue] = useState("");
   const [currentPincode, setCurrentPincode] = useState("");
+  const statusUnknown = status.isError;
+  const needsCurrentPincode = Boolean(status.data?.hasPincode) || statusUnknown;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -25,14 +27,16 @@ export function PinSettings() {
       <CardHeader>
         <CardTitle>Pincode</CardTitle>
         <CardDescription>
-          Set a 6-digit pincode for secret fields and switching members. You can also use the Modernize Utah password.
+          Set a 6-digit pincode for secret fields and switching members.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-          {status.data?.hasPincode ? (
+          {needsCurrentPincode ? (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="currentPincode">Current pincode</Label>
+              <Label htmlFor="currentPincode">
+                {statusUnknown ? "Current pincode (if you already have one)" : "Current pincode"}
+              </Label>
               <Input
                 id="currentPincode"
                 type="password"
@@ -57,6 +61,12 @@ export function PinSettings() {
               required
             />
           </div>
+          {status.isError ? (
+            <p className="text-sm text-muted-foreground">
+              Could not check whether a pincode is already set. Leave current pincode blank if you are setting one for
+              the first time.
+            </p>
+          ) : null}
           {setPincode.isError ? <p className="text-sm text-destructive">{setPincode.error.message}</p> : null}
           {setPincode.isSuccess ? <p className="text-sm text-muted-foreground">Pincode saved.</p> : null}
           <Button type="submit" disabled={setPincode.isPending}>

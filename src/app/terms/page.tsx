@@ -38,7 +38,7 @@ export default function TermsOfServicePage() {
         <ul>
           <li>You sign in with Modernize Utah. You are responsible for keeping that account secure.</li>
           <li>Family owners and editors manage membership, child accounts, and family settings.</li>
-          <li>You may use Switch Member only for people you are allowed to act for, after the required pincode or password check.</li>
+          <li>You may use Switch Member only for people you are allowed to act for, after the required pincode check.</li>
         </ul>
       </section>
       <section className="flex flex-col gap-2">

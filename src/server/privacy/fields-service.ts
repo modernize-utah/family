@@ -2,8 +2,6 @@ import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
 import {
   authenticateMuAuthPincode,
-  changeMuAuthPassword,
-  checkMuAuthPassword,
   muAuthPincodeStatus,
   saveMuAuthPincode,
 } from "@/server/auth/mu-auth-credentials";
@@ -684,16 +682,7 @@ export function createFieldsService() {
       return saveMuAuthPincode(tokenUserId, { pincode, currentPincode }, target);
     },
 
-    async changePassword(actor: Actor, currentPassword: string, newPassword: string) {
-      requireSession(actor);
-      const { tokenUserId, target, person } = await this.credentialTarget(actor);
-      if (!person.username && isProxying(actor)) {
-        throw new ValidationError("This member needs a Modernize Utah account before a password can be changed");
-      }
-      return changeMuAuthPassword(tokenUserId, { currentPassword, newPassword }, target);
-    },
-
-    async unlock(actor: Actor, input: { pin?: string; password?: string }) {
+    async unlock(actor: Actor, input: { pin?: string }) {
       requireSession(actor);
       const userId = requireUser(actor);
       const personId = await loadViewerPersonId(userId);
@@ -735,27 +724,7 @@ export function createFieldsService() {
         await this.auditUnlockedSecrets(actor);
         return createUnlockGrant(userId, personId);
       }
-      if (input.password) {
-        const person = await findCurrentPerson(userId);
-        const passwordUserId = signedInUserId(actor) ?? actor.userId;
-        if (!passwordUserId) {
-          throw new ForbiddenError("A signed-in user is required");
-        }
-        if (isProxying(actor) && !person?.username) {
-          throw new ForbiddenError("This member needs a pincode to unlock secrets");
-        }
-        const ok = await checkMuAuthPassword(
-          passwordUserId,
-          input.password,
-          isProxying(actor) ? { username: person?.username } : undefined,
-        );
-        if (!ok) {
-          throw new ForbiddenError("Password is incorrect");
-        }
-        await this.auditUnlockedSecrets(actor);
-        return createUnlockGrant(userId, personId);
-      }
-      throw new ValidationError("Enter a pincode or password");
+      throw new ValidationError("Enter a pincode");
     },
 
     async auditUnlockedSecrets(actor: Actor) {

@@ -1,7 +1,7 @@
-import { PasswordSettings } from "@/components/password-settings";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
 export default function SettingsPasswordPage() {
-  return <PasswordSettings />;
+  redirect("/settings/pincode");
 }

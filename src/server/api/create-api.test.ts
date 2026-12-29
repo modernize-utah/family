@@ -427,9 +427,9 @@ describe("proxy API", () => {
             const { ForbiddenError } = await import("@/server/tenancy/errors");
             throw new ForbiddenError("You can only switch to a member of a family you belong to");
           }
-          if (!credentials.pincode && !credentials.password) {
+          if (!credentials.pincode) {
             const { ValidationError } = await import("@/server/tenancy/errors");
-            throw new ValidationError("Enter that member's pincode or password");
+            throw new ValidationError("Enter that member's pincode");
           }
           return child;
         },
@@ -447,7 +447,7 @@ describe("proxy API", () => {
     expect(response.headers.get("set-cookie")).toContain("family.acting_person=person_child");
   });
 
-  it("requires the target member pincode or password", async () => {
+  it("requires the target member pincode", async () => {
     const response = await proxyApp("session").request("http://localhost/api/v1/proxy", {
       method: "POST",
       headers: { "content-type": "application/json", origin: "http://localhost" },

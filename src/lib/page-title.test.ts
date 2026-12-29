@@ -31,6 +31,6 @@ describe("pageTitle", () => {
     expect(pageTitle("/responsibilities")).toBe("Responsibilities");
     expect(pageTitle("/responsibilities/chores")).toBe("Responsibilities");
     expect(pageTitle("/settings")).toBe("Settings");
-    expect(pageTitle("/settings/password")).toBe("Settings");
+    expect(pageTitle("/settings/pincode")).toBe("Settings");
   });
 });

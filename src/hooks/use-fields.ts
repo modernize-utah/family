@@ -71,7 +71,7 @@ export function useDeleteField() {
 export function useUnlockSecrets() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { pin?: string; password?: string }) =>
+    mutationFn: (input: { pin: string }) =>
       api("/api/v1/secrets/unlock", { method: "POST", body: JSON.stringify(input) }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["people"] });
@@ -113,13 +113,6 @@ export function useSetPincode() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["settings", "pincode"] });
     },
-  });
-}
-
-export function useChangePassword() {
-  return useMutation({
-    mutationFn: (input: { currentPassword: string; newPassword: string }) =>
-      api("/api/v1/settings/password", { method: "PUT", body: JSON.stringify(input) }),
   });
 }
 

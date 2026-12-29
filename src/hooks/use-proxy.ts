@@ -11,7 +11,7 @@ async function invalidateAfterProxy(queryClient: ReturnType<typeof useQueryClien
 export function useStartProxy() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { personId: string; pincode?: string; password?: string }) =>
+    mutationFn: (input: { personId: string; pincode: string }) =>
       api<{ proxy: { active: boolean; actingPerson: Person } }>("/api/v1/proxy", {
         method: "POST",
         body: JSON.stringify(input),

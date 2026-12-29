@@ -186,8 +186,7 @@ const turnCommentInput = z.object({
 
 const proxyInput = z.object({
   personId: z.string(),
-  pincode: z.string().optional(),
-  password: z.string().optional(),
+  pincode: z.string(),
 });
 
 async function readJson(c: { req: { json: () => Promise<unknown> } }) {
@@ -296,7 +295,6 @@ export function createApi(deps: {
     try {
       const child = await deps.proxy.start(actor, parsed.data.personId, {
         pincode: parsed.data.pincode,
-        password: parsed.data.password,
       });
       c.header("Set-Cookie", actingPersonCookie(child.id));
       return c.json({ proxy: { active: true, actingPerson: child } });
@@ -1093,22 +1091,6 @@ export function createApi(deps: {
     }
   });
 
-  app.put("/settings/password", async (c) => {
-    if (!deps.fields) {
-      return c.json({ error: "not found" }, 404);
-    }
-    const body = (await readJson(c)) as { currentPassword?: string; newPassword?: string } | null;
-    if (!body?.currentPassword || !body.newPassword) {
-      return c.json({ error: "invalid request" }, 400);
-    }
-    try {
-      return c.json(await deps.fields.changePassword(c.get("actor"), body.currentPassword, body.newPassword));
-    } catch (error) {
-      const mapped = handleError(error);
-      return c.json(mapped.body, mapped.status);
-    }
-  });
-
   app.put("/settings/pin", async (c) => {
     if (!deps.fields) {
       return c.json({ error: "not found" }, 404);
@@ -1129,7 +1111,7 @@ export function createApi(deps: {
     if (!deps.fields) {
       return c.json({ error: "not found" }, 404);
     }
-    const body = (await readJson(c)) as { pin?: string; password?: string } | null;
+    const body = (await readJson(c)) as { pin?: string } | null;
     try {
       const grant = await deps.fields.unlock(c.get("actor"), body ?? {});
       c.header("Set-Cookie", unlockCookie(grant));

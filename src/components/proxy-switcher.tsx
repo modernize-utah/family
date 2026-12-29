@@ -29,7 +29,6 @@ export function ProxySwitcher() {
   const acting = proxy?.active ? proxy.actingPerson : null;
   const [pendingTarget, setPendingTarget] = useState<ProxyTarget | null>(null);
   const [pincode, setPincode] = useState("");
-  const [password, setPassword] = useState("");
 
   if (!acting && targets.length === 0) {
     return null;
@@ -38,7 +37,6 @@ export function ProxySwitcher() {
   function resetChallenge() {
     setPendingTarget(null);
     setPincode("");
-    setPassword("");
     start.reset();
   }
 
@@ -54,7 +52,7 @@ export function ProxySwitcher() {
       return;
     }
     try {
-      await start.mutateAsync(pincode ? { personId: pendingTarget.personId, pincode } : { personId: pendingTarget.personId, password });
+      await start.mutateAsync({ personId: pendingTarget.personId, pincode });
     } catch {
       return;
     }
@@ -105,7 +103,7 @@ export function ProxySwitcher() {
           <DialogHeader>
             <DialogTitle>Switch Member</DialogTitle>
             <DialogDescription>
-              Enter {pendingTarget?.displayName ?? "this member"}&apos;s pincode or password. After switching, you can do
+              Enter {pendingTarget?.displayName ?? "this member"}&apos;s pincode. After switching, you can do
               everything they can do when signed in.
             </DialogDescription>
           </DialogHeader>
@@ -120,25 +118,11 @@ export function ProxySwitcher() {
                 maxLength={6}
                 value={pincode}
                 onChange={(event) => setPincode(event.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="switchPassword">Password</Label>
-              <Input
-                id="switchPassword"
-                type="password"
-                autoComplete="current-password"
-                minLength={12}
-                maxLength={128}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                required
               />
             </div>
             {start.isError ? <p className="text-sm text-destructive">{start.error.message}</p> : null}
-            <Button
-              type="submit"
-              disabled={start.isPending || (!pincode && (password.length < 12 || password.length > 128))}
-            >
+            <Button type="submit" disabled={start.isPending || pincode.length !== 6}>
               Switch
             </Button>
           </form>

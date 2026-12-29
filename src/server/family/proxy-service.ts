@@ -1,7 +1,7 @@
 import type { Actor } from "@/server/auth/actor";
 import { signedInUserId } from "@/server/auth/actor";
 import { runWithoutActingPerson } from "@/server/auth/acting-context";
-import { authenticateMuAuthPincode, checkMuAuthPassword } from "@/server/auth/mu-auth-credentials";
+import { authenticateMuAuthPincode } from "@/server/auth/mu-auth-credentials";
 import { isPersonId } from "@/server/auth/proxy-cookie";
 import {
   findPersonById,
@@ -96,25 +96,16 @@ export async function resolveActingPerson(actor: Actor, personId: string): Promi
 export async function verifySwitchCredentials(
   actor: Actor,
   person: Person,
-  input: { pincode?: string; password?: string },
+  input: { pincode?: string },
 ) {
   const userId = requireSignedIn(actor);
   if (!person.username) {
     throw new ValidationError("This member needs a Modernize Utah account before you can switch to them");
   }
-  const target = { username: person.username };
-  if (input.pincode) {
-    await authenticateMuAuthPincode(userId, input.pincode, target);
-    return;
+  if (!input.pincode) {
+    throw new ValidationError("Enter that member's pincode");
   }
-  if (input.password) {
-    const ok = await checkMuAuthPassword(userId, input.password, target);
-    if (!ok) {
-      throw new ForbiddenError("Password is incorrect");
-    }
-    return;
-  }
-  throw new ValidationError("Enter that member's pincode or password");
+  await authenticateMuAuthPincode(userId, input.pincode, { username: person.username });
 }
 
 export async function applyProxyToActor(actor: Actor, personId: string | null): Promise<Actor> {
@@ -151,7 +142,7 @@ export async function applyProxyToActor(actor: Actor, personId: string | null): 
 export async function startProxy(
   actor: Actor,
   personId: string,
-  credentials: { pincode?: string; password?: string },
+  credentials: { pincode?: string },
 ) {
   const child = await resolveActingPerson(actor, personId);
   await verifySwitchCredentials(actor, child, credentials);
