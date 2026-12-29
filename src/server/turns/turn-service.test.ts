@@ -20,6 +20,12 @@ import {
 import { findFamilyForUser, getMembershipForUser, listFamilyMembers } from "@/server/db/family-records";
 import { sendAssignmentReadyEmail } from "@/server/email/assignment-ready-email";
 import { emailConfigured } from "@/server/email/send-email";
+import { claimTurnReminderPush, listReminderJobTurns } from "@/server/db/turn-records";
+import { pushConfigured } from "@/server/push/dispatch";
+import { pushReadyAlert, pushReminder } from "@/server/push/events";
+
+jest.mock("../push/dispatch", () => ({ pushConfigured: jest.fn(() => false) }));
+jest.mock("../push/events", () => ({ pushReadyAlert: jest.fn(), pushReminder: jest.fn() }));
 
 jest.mock("../db/turn-records", () => ({
   addTurnEvent: jest.fn(),
@@ -38,6 +44,7 @@ jest.mock("../db/turn-records", () => ({
   listReadyAlertsForUser: jest.fn(),
   listReminderJobTurns: jest.fn(),
   markTurnReminderJobProgress: jest.fn(),
+  claimTurnReminderPush: jest.fn(),
   personContact: jest.fn(),
   clearTurnReadyDismissals: jest.fn(),
   dismissTurnReadyAlert: jest.fn(),
@@ -135,6 +142,7 @@ const turn = {
   reminderFiredAt: null,
   reminderDismissedAt: null,
   reminderEmailedAt: null,
+  reminderPushedAt: null,
   reminderActive: false,
   events: [],
   createdAt: "2026-12-27T00:00:00.000Z",
@@ -181,6 +189,7 @@ describe("turn service", () => {
     jest.mocked(clearTurnReadyDismissals).mockResolvedValue(undefined);
     jest.mocked(dismissTurnReadyAlert).mockResolvedValue(undefined);
     jest.mocked(emailConfigured).mockReturnValue(false);
+    jest.mocked(pushConfigured).mockReturnValue(false);
   });
 
   it("lets a family member list turns", async () => {
@@ -608,6 +617,61 @@ describe("turn service", () => {
         taskTitle: "Tub",
       }),
     );
+  });
+
+  it("pushes ready-for-check alerts to parents without email", async () => {
+    jest.mocked(listFamilyMembers).mockResolvedValue([
+      membership("owner"),
+      { ...membership("editor", "father"), id: "mem_3", personId: "person_charles" },
+      { ...membership("viewer", "son"), id: "mem_2", personId: "person_ben" },
+    ]);
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      trackCompletion: true,
+      trackIfDone: true,
+      requiresCheck: true,
+      tasks: [{ id: "task_1", title: "Tub", instructions: "", position: 0, checklist: [] }],
+      checklistChecks: [],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Tub", personId: "person_ben", personName: "Ben" },
+      ],
+    });
+    await createTurnService().checkTask(actor, "family_1", "family-prayer", {
+      taskId: "task_1",
+      personId: "person_ben",
+      done: true,
+    });
+    expect(pushReadyAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ recipientIds: ["person_charles"], assigneeName: "Ben", taskTitle: "Tub" }),
+    );
+  });
+
+  it("pushes a due reminder only for the caller that claims it", async () => {
+    jest.mocked(pushConfigured).mockReturnValue(true);
+    const due = {
+      ...turn,
+      kind: "responsibility" as const,
+      reminderActive: true,
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: null, taskTitle: null, personId: "person_ada", personName: "Ada" },
+      ],
+    };
+    jest.mocked(listReminderJobTurns).mockResolvedValue([
+      { ...due, assignees: [{ personId: "person_ada", name: "Ada", email: null }] },
+    ]);
+    jest.mocked(listDueReminderTurns).mockResolvedValue([due]);
+    jest.mocked(claimTurnReminderPush).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const service = createTurnService();
+    await Promise.all([service.fireDueReminders(), service.fireDueReminders(actor)]);
+    expect(listReminderJobTurns).toHaveBeenCalledWith({ includeUnpushed: true });
+    expect(pushReminder).toHaveBeenCalledTimes(1);
+    expect(pushReminder).toHaveBeenCalledWith(expect.objectContaining({ id: "turn_1" }), ["person_ada"]);
+
+    jest.mocked(claimTurnReminderPush).mockClear();
+    jest.mocked(listDueReminderTurns).mockResolvedValue([{ ...due, reminderPushedAt: "2026-12-29T00:00:00.000Z" } as never]);
+    await service.fireDueReminders(actor);
+    expect(claimTurnReminderPush).not.toHaveBeenCalled();
   });
 
   it("does not email parents when undoing ready for check", async () => {

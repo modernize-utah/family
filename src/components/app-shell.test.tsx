@@ -106,6 +106,18 @@ describe("AppShell sidebar brand", () => {
     expect(screen.getByRole("navigation", { name: "App" }).closest("aside")).toHaveClass("w-16");
   });
 
+  it("puts Dashboard first and links the logo to it", () => {
+    render(
+      <AppShell user={{ name: "Ada Lovelace", email: "ada@example.com" }}>
+        <p>Workspace</p>
+      </AppShell>,
+    );
+    const first = screen.getByRole("navigation", { name: "App" }).querySelector("a");
+    expect(first).toHaveTextContent("Dashboard");
+    expect(first).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: "Family is Life" })).toHaveAttribute("href", "/dashboard");
+  });
+
   it("uses the saved profile photo for the account avatar", () => {
     meState.data.profile.image = "https://example.public.blob.vercel-storage.com/avatars/user_ada/photo.jpg";
     render(

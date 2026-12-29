@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const protectedPrefixes = [
+  "/dashboard",
   "/families",
   "/messages",
   "/assignments",

@@ -1,4 +1,5 @@
 import type { Actor } from "@/server/auth/actor";
+import { pushMealRequest } from "@/server/push/events";
 import { zonedLocalToUtc } from "@/lib/assignment-schedule";
 import type { CalendarService } from "@/server/calendar/calendar-service";
 import type { CalendarEventInput } from "@/server/calendar/types";
@@ -888,12 +889,14 @@ export function createMealsService(
       if (open.some((request) => request.date === date)) {
         throw new ValidationError("This member already has an open request for that");
       }
-      return createMealRequestForUser(userId, family.id, {
+      const request = await createMealRequestForUser(userId, family.id, {
         requestedByPersonId: membership.personId,
         requestedOfPersonId: input.personId,
         date,
         note,
       });
+      pushMealRequest(request);
+      return request;
     },
 
     async declineRequest(actor: Actor, familyIdOrSlug: string, requestId: string): Promise<void> {

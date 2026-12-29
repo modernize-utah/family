@@ -113,6 +113,13 @@ export function formatMealDate(dateKey: string, style: "short" | "long" = "short
   return date.toLocaleDateString(undefined, { weekday: style, month: style, day: "numeric" });
 }
 
+export function mealRequestSummary(request: { requestedByName: string; date: string | null }) {
+  const from = request.requestedByName || "A family member";
+  return request.date
+    ? `${from} asked you for a dinner suggestion for ${formatMealDate(request.date)}`
+    : `${from} asked you for a dinner suggestion`;
+}
+
 export function formatMealTime(time: string): string {
   const [hour, minute] = time.split(":").map(Number);
   return new Date(2000, 0, 1, hour ?? 0, minute ?? 0).toLocaleTimeString(undefined, {

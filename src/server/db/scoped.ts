@@ -86,6 +86,8 @@ export type ScopedClient = {
   mcpOAuthClient: Delegate;
   mcpOAuthCode: Delegate;
   mcpOAuthGrant: Delegate;
+  pushSubscription: Delegate;
+  dashboard: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 
@@ -148,6 +150,10 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "ai-job") {
     await tx.$executeRaw`SELECT set_config('app.ai_job', '1', true)`;
+    return;
+  }
+  if (mode.type === "push") {
+    await tx.$executeRaw`SELECT set_config('app.push', '1', true)`;
     return;
   }
   if (mode.type === "mcp-oauth") {

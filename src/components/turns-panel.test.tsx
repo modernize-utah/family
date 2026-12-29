@@ -96,6 +96,7 @@ const slottedTurn: Turn = {
   reminderFiredAt: null,
   reminderDismissedAt: null,
   reminderEmailedAt: null,
+  reminderPushedAt: null,
   reminderActive: false,
   events: [],
   createdAt: "2026-12-27T00:00:00.000Z",

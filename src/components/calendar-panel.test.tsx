@@ -126,7 +126,17 @@ describe("calendar panel", () => {
 
     rerender(<CalendarPanel view="day" date="2026-12-28" />);
     expect(screen.getByRole("button", { name: "Day" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("complementary", { name: "Day schedule" })).toHaveTextContent("Liberty Park");
+    expect(screen.queryByRole("complementary", { name: "Day schedule" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Schedule for Monday, December 28, 2026" })).toHaveTextContent("Liberty Park");
+    expect(screen.getByTestId("now-line")).toBeInTheDocument();
+  });
+
+  it("opens event details from the day timeline and edits from there", () => {
+    render(<CalendarPanel view="day" date="2026-12-28" />);
+    fireEvent.click(screen.getByRole("button", { name: /^Park picnic/ }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Family");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("Park picnic");
   });
 
   it("jumps with the month and year dropdowns", () => {

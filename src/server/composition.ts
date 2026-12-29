@@ -11,6 +11,8 @@ import { applyAgentProxy, createProxyService } from "@/server/family/proxy-servi
 import { createNotesService } from "@/server/notes/notes-service";
 import { createProfileService } from "@/server/profile/profile-service";
 import { createFieldsService } from "@/server/privacy/fields-service";
+import { createDashboardService } from "@/server/dashboard/dashboard-service";
+import { createWeatherService } from "@/server/dashboard/weather-service";
 import { createFavoritesService } from "@/server/favorites/favorites-service";
 import { createRecipesService } from "@/server/recipes/recipes-service";
 import { createTurnService } from "@/server/turns/turn-service";
@@ -129,6 +131,14 @@ export function getRecipesService() {
     const access = await resolveAgentAccess(actor);
     return { child: access?.child ?? true, enabled: access?.chatEnabled ?? false };
   });
+}
+
+export function getDashboardService() {
+  return createDashboardService();
+}
+
+export function getWeatherService() {
+  return createWeatherService();
 }
 
 export function getTurnService() {

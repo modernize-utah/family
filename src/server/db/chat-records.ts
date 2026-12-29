@@ -359,6 +359,16 @@ export async function createMessageForUser(
   });
 }
 
+/** One message as this user sees it. Callers check conversation visibility first. */
+export async function getMessageForUser(userId: string, messageId: string): Promise<ChatMessage | null> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const person = await currentPerson(db, userId);
+    const scope = person ? await defaultFamilyScope(db, person.id) : null;
+    const row = scope ? await db.message.findFirst({ where: { id: messageId } }) : null;
+    return row && scope ? mapMessage(db, row, scope.memberIds) : null;
+  });
+}
+
 export async function markConversationRead(userId: string, conversationId: string): Promise<void> {
   await withScope({ type: "user", userId }, async (db) => {
     const person = await currentPerson(db, userId);

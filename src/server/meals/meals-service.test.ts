@@ -17,6 +17,9 @@ import {
 import * as records from "@/server/db/meal-records";
 import { loadVisibleRecipeTitles } from "@/server/recipes/access";
 
+import { pushMealRequest } from "@/server/push/events";
+
+jest.mock("../push/events", () => ({ pushMealRequest: jest.fn() }));
 jest.mock("../recipes/access", () => ({ loadVisibleRecipeTitles: jest.fn() }));
 
 jest.mock("../db/family-records", () => ({
@@ -310,7 +313,9 @@ describe("meals service", () => {
       await expect(service.createRequest(actor, "family_1", { personId: "person_mom" })).rejects.toBeInstanceOf(ForbiddenError);
       signIn("mother");
       await expect(service.createRequest(actor, "family_1", { personId: "person_mom" })).rejects.toBeInstanceOf(ValidationError);
+      mock(records.createMealRequestForUser).mockResolvedValueOnce(request);
       await service.createRequest(actor, "family_1", { personId: "person_child", date: "2026-12-29", note: " Pick one " });
+      expect(pushMealRequest).toHaveBeenCalledWith(request);
       expect(records.createMealRequestForUser).toHaveBeenCalledWith("user_1", "family_1", {
         requestedByPersonId: "person_mom",
         requestedOfPersonId: "person_child",

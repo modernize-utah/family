@@ -13,6 +13,7 @@ import {
 import { findFamilyForUser, getDefaultFamilyForUser, getMembershipForUser } from "@/server/db/family-records";
 import { findCurrentPerson } from "@/server/db/profile-records";
 import type { ChatMessage, ConversationDetail, ConversationSummary } from "@/server/chat/types";
+import { pushChatMessage } from "@/server/push/events";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
 function requireUser(actor: Actor): string {
@@ -62,6 +63,7 @@ export function createChatService() {
       if (!message) {
         throw new NotFoundError("Conversation not found");
       }
+      pushChatMessage(userId, message);
       return message;
     },
 

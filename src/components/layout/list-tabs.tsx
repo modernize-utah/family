@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BellIcon,
   BookOpenIcon,
   ClipboardListIcon,
   EyeIcon,
@@ -21,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const listTabIcons = {
+  bell: BellIcon,
   "book-open": BookOpenIcon,
   "clipboard-list": ClipboardListIcon,
   eye: EyeIcon,

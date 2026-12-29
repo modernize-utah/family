@@ -248,3 +248,82 @@ export function formatEventTime(event: CalendarEventLike) {
   const time = (value: Date) => value.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   return `${time(start)} – ${time(end)}`;
 }
+
+export const MINUTES_PER_DAY = 24 * 60;
+export const MIN_EVENT_MINUTES = 25;
+
+export type TimedPlacement<T> = {
+  event: T;
+  /** Minutes after midnight on the wall clock. */
+  start: number;
+  end: number;
+  column: number;
+  columns: number;
+};
+
+export function minutesIntoDay(date: Date) {
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+/** Timed events that fill the whole day read better in the all-day strip. */
+export function fillsDay(event: CalendarEventLike, day: Date) {
+  if (event.allDay) {
+    return true;
+  }
+  const dayStart = startOfDay(day);
+  return new Date(event.startsAt) <= dayStart && new Date(event.endsAt) >= addDays(dayStart, 1);
+}
+
+/** Places a day's timed events, clipping at midnight and putting overlaps side by side. */
+export function layoutDayEvents<T extends CalendarEventLike>(events: T[], day: Date): TimedPlacement<T>[] {
+  const dayStart = startOfDay(day);
+  const dayEnd = addDays(dayStart, 1);
+  const placements = eventsOnDay(events, day)
+    .filter((event) => !fillsDay(event, day))
+    .map((event): TimedPlacement<T> => {
+      const from = new Date(event.startsAt);
+      const to = new Date(event.endsAt);
+      const rawStart = from <= dayStart ? 0 : minutesIntoDay(from);
+      const rawEnd = to >= dayEnd ? MINUTES_PER_DAY : minutesIntoDay(to);
+      const start = Math.min(rawStart, MINUTES_PER_DAY - MIN_EVENT_MINUTES);
+      return { event, start, end: Math.max(rawEnd, start + MIN_EVENT_MINUTES), column: 0, columns: 1 };
+    })
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+
+  let cluster: TimedPlacement<T>[] = [];
+  let columnEnds: number[] = [];
+  const close = () => {
+    for (const placed of cluster) {
+      placed.columns = columnEnds.length;
+    }
+    cluster = [];
+    columnEnds = [];
+  };
+  for (const placed of placements) {
+    if (cluster.length > 0 && columnEnds.every((end) => end <= placed.start)) {
+      close();
+    }
+    let column = columnEnds.findIndex((end) => end <= placed.start);
+    if (column < 0) {
+      column = columnEnds.length;
+    }
+    columnEnds[column] = placed.end;
+    placed.column = column;
+    cluster.push(placed);
+  }
+  close();
+  return placements;
+}
+
+/** The minute a day timeline should open at. */
+export function initialScrollMinute(placements: Array<{ start: number; end: number }>, day: Date, now: Date, startHour?: number | null) {
+  if (startHour != null) {
+    return startHour * 60;
+  }
+  if (localDateKey(day) === localDateKey(now)) {
+    const minute = minutesIntoDay(now);
+    const ongoing = placements.filter((placed) => placed.start <= minute && placed.end > minute).map((placed) => placed.start - 30);
+    return Math.max(0, Math.min(minute - 60, ...ongoing));
+  }
+  return placements.length > 0 ? Math.max(0, placements[0].start - 30) : 7 * 60;
+}

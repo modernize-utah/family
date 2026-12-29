@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { HiOutlineCalendarDays, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlinePlus } from "react-icons/hi2";
+import { CalendarDayTimeline } from "@/components/calendar-day-timeline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -256,11 +257,11 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:flex-row md:p-6">
-      <Card size="sm" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <Card size="sm" className={`min-h-0 min-w-0 flex-1 ${view === "day" ? "" : "overflow-y-auto"}`}>
         <CardHeader>
           <CardTitle>{viewTitle(cursor, view)}</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-2">
+        <CardContent className={`flex flex-col gap-2 ${view === "day" ? "min-h-0 flex-1" : ""}`}>
           <div className="flex flex-wrap items-center gap-2">
             <select
               id="calendar-month"
@@ -466,9 +467,15 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
               </div>
             </div>
           ) : null}
+          {view === "day" ? (
+            <div className="mt-2 flex min-h-0 flex-1 flex-col border-t border-border">
+              <CalendarDayTimeline day={cursor} events={allEvents ?? []} onEdit={startEdit} />
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
+      {view === "day" ? null : (
       <aside className="flex w-full shrink-0 flex-col md:w-80" aria-label="Day schedule">
         <Card size="sm" className="md:sticky md:top-0 md:max-h-full md:overflow-y-auto">
           <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -485,6 +492,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
           </CardContent>
         </Card>
       </aside>
+      )}
 
       <Dialog
         open={formOpen}

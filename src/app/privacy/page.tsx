@@ -27,6 +27,7 @@ export default function PrivacyPolicyPage() {
           <li>Account details from Modernize Utah sign-in, such as name, email, and account identifiers.</li>
           <li>Family membership, profiles, relationships, messages, turns, responsibilities, calendar events, and task lists you create or sync.</li>
           <li>Recipes you add, including ingredients, instructions, dish photos, and the original link or photos used to import them.</li>
+          <li>Your dashboard layout and widget settings, including any city you choose for a Weather widget.</li>
           <li>Custom profile fields, including secret fields that stay encrypted until an authorized person unlocks them.</li>
           <li>Session cookies, API keys, and security records needed to keep the workspace signed in and scoped to the right family.</li>
           <li>If you connect Google Calendar, Google account email, calendar list, selected calendar events, and encrypted OAuth tokens.</li>
@@ -55,6 +56,17 @@ export default function PrivacyPolicyPage() {
           integrations. We do not sell Google user data, use it for advertising, or use it to train generalized AI models.
           You can disconnect Google Calendar or Google Tasks in Settings, which stops sync and removes the stored grant
           for that integration.
+        </p>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h2>Push notifications</h2>
+        <p>
+          Push notifications are optional. If you turn them on in the installed app, Family stores a delivery address
+          and encryption keys for that device, linked to your sign-in session. Notifications can include a sender&apos;s
+          name, a short preview of a message, or the title of a responsibility or meal request, and may appear on your
+          lock screen. They are encrypted and delivered through your browser&apos;s push service, such as Google,
+          Apple, Mozilla, or Microsoft. Turning notifications off in Settings or signing out removes that device&apos;s
+          delivery address.
         </p>
       </section>
       <section className="flex flex-col gap-2">
@@ -119,7 +131,7 @@ export default function PrivacyPolicyPage() {
         <h2>Service providers</h2>
         <p>
           Family uses Modernize Utah for sign-in, Vercel for hosting, photo storage, and AI Gateway, PostgreSQL for storage, and Resend for email. Google
-          is used only when a member connects Google Calendar or Google Tasks. Canvas is used only when a member connects
+          is used only when a member connects Google Calendar or Google Tasks. Open-Meteo is used only when a member adds a Weather widget: our server sends it the city search and the coordinates of the chosen city, without account details. Canvas is used only when a member connects
           a school account or calendar feed. OpenAI, Anthropic, Google Gemini, xAI, and OpenRouter are used only when a member chats with the AI assistant.
         </p>
       </section>

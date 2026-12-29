@@ -1,0 +1,19 @@
+/** Pages a member can link to. Labels and icons live in src/components/app-pages.tsx. */
+export const APP_PAGE_IDS = [
+  "dashboard",
+  "messages",
+  "turns",
+  "calendar",
+  "school",
+  "lists",
+  "meals",
+  "recipes",
+  "responsibilities",
+  "family-members",
+  "extended-family",
+  "profile",
+  "favorite-things",
+  "settings",
+] as const;
+
+export type AppPageId = (typeof APP_PAGE_IDS)[number];

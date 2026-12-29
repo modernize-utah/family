@@ -143,6 +143,7 @@ export type Turn = {
   reminderFiredAt: string | null;
   reminderDismissedAt: string | null;
   reminderEmailedAt: string | null;
+  reminderPushedAt: string | null;
   reminderActive: boolean;
   createdByPersonId: string;
   createdByName: string;

@@ -9,17 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useCloseMealRequest, useCreateMealRequest } from "@/hooks/use-meals";
-import { formatMealDate, MEAL_REQUEST_NOTE_MAX_LENGTH } from "@/lib/meal-rules";
+import { formatMealDate, MEAL_REQUEST_NOTE_MAX_LENGTH, mealRequestSummary } from "@/lib/meal-rules";
 import { householdName } from "@/lib/person-name";
 import type { FamilyMember } from "@/server/family/types";
 import type { MealSuggestionRequest } from "@/server/meals/types";
 
-export function mealRequestSummary(request: MealSuggestionRequest) {
-  const from = request.requestedByName || "A family member";
-  return request.date
-    ? `${from} asked you for a dinner suggestion for ${formatMealDate(request.date)}`
-    : `${from} asked you for a dinner suggestion`;
-}
+export { mealRequestSummary };
 
 export function MealRequestDialog({
   familyId,

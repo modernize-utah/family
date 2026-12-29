@@ -1,7 +1,10 @@
 import { householdName } from "@/lib/person-name";
 import type { Actor } from "@/server/auth/actor";
+import { pushConfigured } from "@/server/push/dispatch";
+import { pushReadyAlert, pushReminder } from "@/server/push/events";
 import {
   addTurnCommentForUser,
+  claimTurnReminderPush,
   addTurnEvent,
   clearTurnReadyDismissals,
   createTurnForUser,
@@ -108,6 +111,14 @@ async function notifyParentsReadyForCheck(input: {
       member.personId !== input.actorPersonId &&
       member.personId !== input.assigneePersonId,
   );
+  pushReadyAlert({
+    turn: input.turn,
+    recipientIds: recipients.map((recipient) => recipient.personId),
+    assigneePersonId: input.assigneePersonId,
+    assigneeName: input.assigneeName,
+    taskId: input.taskId,
+    taskTitle: input.taskTitle,
+  });
   if (!emailConfigured() || recipients.length === 0) {
     return;
   }
@@ -498,10 +509,24 @@ async function maybeEmailReminder(
   });
 }
 
+async function maybePushReminder(turn: Turn, recipientIds: string[]): Promise<void> {
+  if (!turn.reminderActive || turn.reminderPushedAt || recipientIds.length === 0 || !pushConfigured()) {
+    return;
+  }
+  try {
+    if (await claimTurnReminderPush(turn.id)) {
+      pushReminder(turn, recipientIds);
+    }
+  } catch (error) {
+    console.error("Reminder push failed", error instanceof Error ? error.name : "unknown error");
+  }
+}
+
 async function fireDueReminders(actor?: Actor): Promise<number> {
   if (actor?.userId) {
     const due = await listDueReminderTurns(actor.userId);
     for (const turn of due) {
+      await maybePushReminder(turn, currentHolderIdsFor(turn));
       const contacts = [];
       for (const personId of currentHolderIdsFor(turn)) {
         const contact = await personContact(actor.userId, personId);
@@ -513,8 +538,12 @@ async function fireDueReminders(actor?: Actor): Promise<number> {
     }
     return due.length;
   }
-  const due = await listReminderJobTurns();
+  const due = await listReminderJobTurns({ includeUnpushed: pushConfigured() });
   for (const turn of due) {
+    await maybePushReminder(
+      turn,
+      turn.assignees.map((assignee) => assignee.personId),
+    );
     await maybeEmailReminder(
       turn,
       turn.assignees.map((assignee) => ({ name: assignee.name, email: assignee.email })),
@@ -746,6 +775,7 @@ export function createTurnService() {
           reminderFiredAt: null,
           reminderDismissedAt: null,
           reminderEmailedAt: null,
+          reminderPushedAt: null,
           queuePersonIds: resetRound ? resetQueue(nextParticipants) : turn.queuePersonIds,
           roundNumber: resetRound ? turn.roundNumber + 1 : turn.roundNumber,
         },
@@ -812,6 +842,7 @@ export function createTurnService() {
           reminderFiredAt: null,
           reminderDismissedAt: null,
           reminderEmailedAt: null,
+          reminderPushedAt: null,
         });
         if (!updated) {
           throw new NotFoundError("Turn not found");
@@ -842,6 +873,7 @@ export function createTurnService() {
         reminderFiredAt: null,
         reminderDismissedAt: null,
         reminderEmailedAt: null,
+        reminderPushedAt: null,
       });
       if (!updated) {
         throw new NotFoundError("Turn not found");

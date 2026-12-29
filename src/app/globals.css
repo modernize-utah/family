@@ -197,3 +197,38 @@
     color: #000;
   }
 }
+
+.dashboard-grid .react-grid-item.react-grid-placeholder {
+  background: var(--primary);
+  border-radius: 0.75rem;
+  opacity: 0.15;
+}
+.dashboard-grid .react-grid-item > .react-resizable-handle {
+  width: 24px;
+  height: 24px;
+  opacity: 1;
+  z-index: 2;
+  touch-action: none;
+}
+.dashboard-grid .react-grid-item > .react-resizable-handle::after {
+  right: 6px;
+  bottom: 6px;
+  width: 8px;
+  height: 8px;
+  border-color: var(--muted-foreground);
+  border-bottom-right-radius: 4px;
+}
+.dashboard-grid .react-grid-item > .react-resizable-handle.react-resizable-handle-s {
+  width: 64px;
+  margin-left: -32px;
+  transform: none;
+}
+.dashboard-grid .react-grid-item > .react-resizable-handle.react-resizable-handle-s::after {
+  right: 16px;
+  bottom: 6px;
+  width: 32px;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--muted-foreground);
+}

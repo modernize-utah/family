@@ -394,6 +394,7 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
     reminderFiredAt: asIso(row.reminderFiredAt),
     reminderDismissedAt: asIso(row.reminderDismissedAt),
     reminderEmailedAt: asIso(row.reminderEmailedAt),
+    reminderPushedAt: asIso(row.reminderPushedAt),
     reminderActive: isReminderActive({
       deadline: dueAt,
       reminderBeforeMinutes,
@@ -1104,7 +1105,9 @@ export async function listDueReminderTurns(userId: string): Promise<Turn[]> {
   });
 }
 
-export async function listReminderJobTurns(): Promise<
+export async function listReminderJobTurns(
+  options: { includeUnpushed?: boolean } = {},
+): Promise<
   Array<Turn & { assignees: Array<{ personId: string; name: string; email: string | null }> }>
 > {
   return withScope({ type: "assignment-job" }, async (db) => {
@@ -1117,7 +1120,8 @@ export async function listReminderJobTurns(): Promise<
     const due: Array<Turn & { assignees: Array<{ personId: string; name: string; email: string | null }> }> = [];
     for (const row of rows) {
       const mapped = await hydrate(db, row, false);
-      if (!mapped.reminderActive || mapped.reminderEmailedAt) {
+      const unpushed = Boolean(options.includeUnpushed) && !mapped.reminderPushedAt;
+      if (!mapped.reminderActive || (mapped.reminderEmailedAt && !unpushed)) {
         continue;
       }
       const holderIds = [...new Set(mapped.currentAssignments.map((assignment) => assignment.personId))];
@@ -1136,6 +1140,17 @@ export async function listReminderJobTurns(): Promise<
       });
     }
     return due;
+  });
+}
+
+/** Claims this reminder's push. Only one caller wins, so it is sent once. */
+export async function claimTurnReminderPush(turnId: string): Promise<boolean> {
+  return withScope({ type: "assignment-job" }, async (db) => {
+    const result = (await db.turn.updateMany({
+      where: { id: turnId, reminderPushedAt: null, reminderDismissedAt: null },
+      data: { reminderPushedAt: new Date() },
+    })) as { count: number };
+    return result.count === 1;
   });
 }
 

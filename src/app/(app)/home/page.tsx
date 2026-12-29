@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { auth } from "@/auth";
-import { familyPath } from "@/lib/slug";
 import { runWithActingContext } from "@/server/auth/acting-context";
 import { authenticateSessionActor } from "@/server/auth/session-actor";
 import { getFamilyService } from "@/server/composition";
@@ -24,5 +23,5 @@ export default async function HomePage() {
   if (!family) {
     redirect("/families/new");
   }
-  redirect(familyPath(family));
+  redirect("/dashboard");
 }

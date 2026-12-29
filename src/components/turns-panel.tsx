@@ -38,6 +38,7 @@ import {
 import { useFamilies, useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { nextMatchingDate, reminderOptionsFor } from "@/lib/responsibility-schedule";
+import { recordedCompletion, recordedTaskCheck, responsibilityTaskCards, currentHolderNames, checklistOverrideKey, checklistItemDone, taskChecklistComplete } from "@/lib/responsibility-status";
 import { householdName } from "@/lib/person-name";
 import { canManageFamilyMembers } from "@/server/family/constants";
 import {
@@ -511,54 +512,6 @@ function formatCheckedAt(value: string | null): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
 }
 
-function recordedCompletion(turn: Turn, assignment: Turn["currentAssignments"][number]) {
-  return turn.completions.find((item) => {
-    if (item.roundNumber !== turn.roundNumber) {
-      return false;
-    }
-    return turn.slots.length === 0 ? item.personId === assignment.personId : item.slotId === assignment.slotId;
-  });
-}
-
-function recordedTaskCheck(turn: Turn, taskId: string, personId: string) {
-  return turn.taskChecks.find(
-    (item) => item.taskId === taskId && item.roundNumber === turn.roundNumber && item.personId === personId,
-  );
-}
-
-function assignedTasksFor(turn: Turn, personId: string) {
-  const taskIds = turn.currentAssignments
-    .filter((assignment) => assignment.personId === personId && assignment.taskId)
-    .map((assignment) => assignment.taskId);
-  if (taskIds.length === 0) {
-    return turn.tasks;
-  }
-  return turn.tasks.filter((task) => taskIds.includes(task.id));
-}
-
-function responsibilityTaskCards(turn: Turn) {
-  const cards: Array<{ personId: string; personName: string; task: Turn["tasks"][number] }> = [];
-  const seen = new Set<string>();
-  for (const assignment of turn.currentAssignments) {
-    const tasks = assignment.taskId
-      ? turn.tasks.filter((task) => task.id === assignment.taskId)
-      : assignedTasksFor(turn, assignment.personId);
-    for (const task of tasks) {
-      const key = `${assignment.personId}-${task.id}`;
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      cards.push({ personId: assignment.personId, personName: assignment.personName, task });
-    }
-  }
-  return cards;
-}
-
-function currentHolderNames(turn: Turn) {
-  return [...new Set(turn.currentAssignments.map((assignment) => assignment.personName))].join(", ");
-}
-
 function CompletionNote({
   recorded,
   slotted,
@@ -687,38 +640,6 @@ function TurnGotoForm({
       </Button>
     </form>
   );
-}
-
-function checklistItemChecked(turn: Turn, itemId: string, personId: string) {
-  return turn.checklistChecks.find(
-    (item) => item.itemId === itemId && item.roundNumber === turn.roundNumber && item.personId === personId && item.done,
-  );
-}
-
-function checklistOverrideKey(personId: string, itemId: string) {
-  return `${personId}:${itemId}`;
-}
-
-function checklistItemDone(
-  turn: Turn,
-  itemId: string,
-  personId: string,
-  optimistic: Record<string, boolean>,
-) {
-  const key = checklistOverrideKey(personId, itemId);
-  if (Object.prototype.hasOwnProperty.call(optimistic, key)) {
-    return optimistic[key];
-  }
-  return Boolean(checklistItemChecked(turn, itemId, personId));
-}
-
-function taskChecklistComplete(
-  turn: Turn,
-  task: Turn["tasks"][number],
-  personId: string,
-  optimistic: Record<string, boolean> = {},
-) {
-  return task.checklist.every((item) => checklistItemDone(turn, item.id, personId, optimistic));
 }
 
 function ResponsibilityTasks({

@@ -5,6 +5,7 @@ describe("settings sections", () => {
     expect(SETTINGS_SECTION_TABS.map((tab) => tab.label)).toEqual([
       "Family",
       "Meals",
+      "Notifications",
       "Theme",
       "Sign-in",
       "Pincode",
@@ -18,6 +19,7 @@ describe("settings sections", () => {
     expect(settingsSectionFromPath("/settings")).toBe("family");
     expect(settingsSectionFromPath("/settings/family")).toBe("family");
     expect(settingsSectionFromPath("/settings/meals")).toBe("meals");
+    expect(settingsSectionFromPath("/settings/notifications")).toBe("notifications");
     expect(settingsSectionFromPath("/settings/theme")).toBe("theme");
     expect(settingsSectionFromPath("/settings/password")).toBe("family");
     expect(settingsSectionFromPath("/settings/sign-in")).toBe("sign-in");

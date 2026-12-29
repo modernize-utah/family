@@ -25,6 +25,7 @@ describe("pageTitle", () => {
     expect(pageTitle("/turns")).toBe("Turns");
     expect(pageTitle("/calendar")).toBe("Calendar");
     expect(pageTitle("/school")).toBe("School");
+    expect(pageTitle("/dashboard")).toBe("Dashboard");
     expect(pageTitle("/lists")).toBe("Lists");
     expect(pageTitle("/tasks")).toBe("Lists");
     expect(pageTitle("/turns/family-prayer")).toBe("Turns");

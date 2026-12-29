@@ -76,6 +76,10 @@ Recipe photos use the same Vercel Blob store as profile photos. Photos uploaded 
 
 Children can import recipes only while their AI access is on, and imported text is screened before it is shown to them.
 
+## Push notifications
+
+Members who install Family from Chrome or Android can turn on notifications for new messages, responsibility alerts, and meal requests. Generate a key pair with `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (`https://familyis.life` or a `mailto:` address). Add the same variables to Vercel production. Keep the keys stable, because changing them requires every device to reopen the app. Without these variables notifications stay hidden.
+
 ## Google Calendar
 
 Google Calendar is an optional Settings integration. Sign-in stays on Modernize Utah. Each member can connect their own Google account. The family owner chooses which writable Google calendar is the family calendar.

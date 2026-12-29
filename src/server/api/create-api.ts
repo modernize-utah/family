@@ -1,6 +1,9 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { apiError } from "@/server/api/errors";
+import { registerDashboardRoutes } from "@/server/api/dashboard-routes";
+import type { DashboardService } from "@/server/dashboard/dashboard-service";
+import type { WeatherService } from "@/server/dashboard/weather-service";
 import { registerFavoritesRoutes } from "@/server/api/favorites-routes";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
 import { registerRecipesRoutes } from "@/server/api/recipes-routes";
@@ -291,6 +294,8 @@ export function createApi(deps: {
   canvas?: CanvasService;
   tasks?: TasksService;
   meals?: MealsService;
+  dashboard?: DashboardService;
+  weather?: WeatherService;
   issueToken?: (actor: Actor) => Promise<{ token: string; tokenType: string; expiresIn: number }>;
   listKeys?: (actor: Actor) => Promise<unknown>;
   createKey?: (actor: Actor, name: string) => Promise<unknown>;
@@ -976,6 +981,7 @@ export function createApi(deps: {
 
   registerFavoritesRoutes(app, deps.favorites);
   registerRecipesRoutes(app, deps.recipes);
+  registerDashboardRoutes(app, deps.dashboard, deps.weather);
 
   app.get("/profile/fields", async (c) => {
     if (!deps.fields) {

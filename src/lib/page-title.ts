@@ -1,6 +1,9 @@
 import { isFamilyWorkspacePath } from "@/lib/family-sections";
 
 export function pageTitle(pathname: string, familyName?: string | null): string {
+  if (pathname === "/dashboard") {
+    return "Dashboard";
+  }
   if (pathname === "/messages/new") {
     return "New message";
   }

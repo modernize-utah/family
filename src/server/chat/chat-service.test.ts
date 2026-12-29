@@ -10,6 +10,10 @@ import {
   listMessagesForUser,
 } from "@/server/db/chat-records";
 
+import { pushChatMessage } from "@/server/push/events";
+
+jest.mock("../push/events", () => ({ pushChatMessage: jest.fn() }));
+
 jest.mock("../db/chat-records", () => ({
   createMessageForUser: jest.fn(),
   ensureFamilyConversation: jest.fn(),
@@ -71,6 +75,7 @@ describe("chat service", () => {
     const chat = createChatService();
     await expect(chat.send(actor, "conv_1", " Hello ")).resolves.toMatchObject({ body: "Hello" });
     expect(createMessageForUser).toHaveBeenCalledWith("user_1", "conv_1", "Hello");
+    expect(pushChatMessage).toHaveBeenCalledWith("user_1", expect.objectContaining({ body: "Hello" }));
   });
 
   it("opens a direct message with a shared family member", async () => {

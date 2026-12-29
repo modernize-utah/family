@@ -20,6 +20,7 @@ export type ScopeMode =
   | { type: "canvas-job" }
   | { type: "ai-job" }
   | { type: "mcp-oauth" }
+  | { type: "push" }
   | { type: "app-admin"; userId: string }
   | { type: "provision"; tenantId: string };
 
@@ -93,6 +94,7 @@ const FAMILY_MODELS = new Set([
   "Family",
   "FamilyMembership",
   "FamilyInvite",
+  "Dashboard",
   "FamilyConnection",
   "FamilyConnectionInvite",
   "Person",
@@ -492,6 +494,13 @@ export function applyScope(
     }
     if (model !== "AiModel" || !["findFirst", "findMany", "updateMany"].includes(operation)) {
       throw new TenantScopeError("AI job can only read or update AI models");
+    }
+    return args;
+  }
+
+  if (mode.type === "push") {
+    if (model !== "PushSubscription") {
+      throw new TenantScopeError("Push delivery cannot access this model");
     }
     return args;
   }

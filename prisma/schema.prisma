@@ -22,6 +22,7 @@ model User {
   apiKeys          ApiKey[]
   mcpOAuthCodes    McpOAuthCode[]
   mcpOAuthGrants   McpOAuthGrant[]
+  pushSubscriptions PushSubscription[]
 
   @@map("users")
 }
@@ -51,6 +52,7 @@ model Session {
   userId       String   @map("user_id")
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushSubscriptions PushSubscription[]
 
   @@map("sessions")
 }
@@ -213,6 +215,8 @@ model Person {
   mealRequestsSent MealSuggestionRequest[] @relation("MealRequester")
   mealRequestsReceived MealSuggestionRequest[] @relation("MealRequestRecipient")
   recipesCreated Recipe[]
+  dashboards Dashboard[]
+  pushSubscriptions PushSubscription[]
 
   @@map("persons")
 }
@@ -267,6 +271,7 @@ model Family {
   mealSuggestionRequests MealSuggestionRequest[]
   recipes Recipe[]
   recipeImportEvents RecipeImportEvent[]
+  dashboards      Dashboard[]
 
   @@map("families")
 }
@@ -621,6 +626,7 @@ model Turn {
   reminderFiredAt    DateTime?         @map("reminder_fired_at")
   reminderDismissedAt DateTime?        @map("reminder_dismissed_at")
   reminderEmailedAt  DateTime?         @map("reminder_emailed_at")
+  reminderPushedAt   DateTime?         @map("reminder_pushed_at")
   createdByPersonId  String            @map("created_by_person_id")
   queuePersonIds     String[]          @default([]) @map("queue_person_ids")
   roundNumber        Int               @default(1) @map("round_number")
@@ -1487,4 +1493,40 @@ model McpOAuthGrant {
   @@index([userId])
   @@index([previousRefreshHash])
   @@map("mcp_oauth_grants")
+}
+
+model PushSubscription {
+  id        String   @id
+  personId  String   @map("person_id")
+  userId    String   @map("user_id")
+  sessionId String   @map("session_id")
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
+  @@index([userId])
+  @@index([sessionId])
+  @@map("push_subscriptions")
+}
+
+model Dashboard {
+  id        String   @id
+  personId  String   @map("person_id")
+  familyId  String   @map("family_id")
+  version   Int      @default(1)
+  widgets   Json     @default("[]")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@unique([personId, familyId])
+  @@index([familyId])
+  @@map("dashboards")
 }

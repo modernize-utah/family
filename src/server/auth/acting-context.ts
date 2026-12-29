@@ -37,6 +37,11 @@ export function actingPersonId(): string | null {
   return store.getStore()?.actingPersonId ?? null;
 }
 
+/** Runs background work detached from the request's acting context. */
+export function runOutsideActingContext<T>(run: () => T): T {
+  return store.exit(run);
+}
+
 export function runWithoutActingPerson<T>(run: () => T): T {
   const current = store.getStore();
   if (!current) {
