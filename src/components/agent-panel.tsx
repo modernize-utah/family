@@ -10,7 +10,7 @@ import {
   lastAssistantMessageIsCompleteWithApprovalResponses,
   type UIMessage,
 } from "ai";
-import { Check, History, Loader2, Minus, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, History, Loader2, Minus, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AgentFieldToken, useAgentFields } from "@/components/agent-fields";
 import { AgentMarkdown } from "@/components/agent-markdown";
@@ -358,26 +358,30 @@ export default function AgentPanel({
       )}
     >
       <div className="flex h-14 shrink-0 items-center gap-1 border-b px-3">
-        <select
-          aria-label="AI model"
-          className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
-          value={modelId}
-          title={status.models.find((model) => model.id === modelId)?.description}
-          onChange={(event) => setChosen(event.target.value)}
-        >
-          {AI_PROVIDERS.map((provider) => {
-            const models = status.models.filter((model) => model.provider === provider);
-            return models.length ? (
-              <optgroup key={provider} label={AI_PROVIDER_LABELS[provider]}>
-                {models.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.displayName}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null;
-          })}
-        </select>
+        <div className="relative min-w-0 flex-1">
+          {/* Browsers pin the native arrow to the edge, so draw our own with even spacing. */}
+          <select
+            aria-label="AI model"
+            className="block h-8 w-full appearance-none truncate rounded-md border bg-background pr-8 pl-3 text-sm"
+            value={modelId}
+            title={status.models.find((model) => model.id === modelId)?.description}
+            onChange={(event) => setChosen(event.target.value)}
+          >
+            {AI_PROVIDERS.map((provider) => {
+              const models = status.models.filter((model) => model.provider === provider);
+              return models.length ? (
+                <optgroup key={provider} label={AI_PROVIDER_LABELS[provider]}>
+                  {models.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.displayName}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null;
+            })}
+          </select>
+          <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground" />
+        </div>
         <Button type="button" variant="ghost" size="icon" aria-label="Past chats" aria-pressed={showHistory} onClick={() => setShowHistory((v) => !v)}>
           <History aria-hidden />
         </Button>
