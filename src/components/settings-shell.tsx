@@ -8,7 +8,15 @@ import { SETTINGS_SECTION_TABS, settingsSectionFromPath } from "@/lib/settings-s
 export function SettingsShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const me = useMe();
-  const tabs = SETTINGS_SECTION_TABS.filter((tab) => tab.id !== "app" || me.data?.isAppAdmin);
+  const tabs = SETTINGS_SECTION_TABS.filter((tab) => {
+    if (tab.id === "app") {
+      return Boolean(me.data?.isAppAdmin);
+    }
+    if (tab.id === "sign-in") {
+      return Boolean(me.data?.person.username) && !me.data?.proxy?.active;
+    }
+    return true;
+  });
   return (
     <ListTabs label="Settings" tabs={tabs} activeId={settingsSectionFromPath(pathname)}>
       {children}

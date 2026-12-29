@@ -25,7 +25,7 @@ function useMounted() {
   return useSyncExternalStore(subscribe, () => true, () => false);
 }
 
-export function ProfileSettings() {
+export function ThemeSettings() {
   const { theme, setTheme } = useTheme();
   const mounted = useMounted();
   const selected = mounted && isThemeOption(theme) ? theme : "dark";
@@ -33,7 +33,7 @@ export function ProfileSettings() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Settings</CardTitle>
+        <CardTitle>Theme</CardTitle>
         <CardDescription>Choose how Family looks on this device.</CardDescription>
       </CardHeader>
       <CardContent>

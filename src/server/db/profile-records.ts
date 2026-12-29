@@ -4,6 +4,7 @@ import { asDateOnly, asIso, asString, asStringOrNull, isUniqueConflict } from "@
 import { normalizeEmail } from "@/server/family/email";
 import { displayNameFrom } from "@/server/family/person-fields";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
+import { ConflictError } from "@/server/tenancy/errors";
 import { personFullName, slugCandidate, slugFromName } from "@/lib/slug";
 
 function mapProfile(row: Record<string, unknown>): Profile {
@@ -77,6 +78,30 @@ export async function findCurrentPerson(userId: string): Promise<Person | null> 
     const row = await findPersonRowInScope(db, userId);
     return row ? mapPerson(row) : null;
   });
+}
+
+export async function updatePersonSignIn(
+  userId: string,
+  input: { username: string; email?: string | null },
+): Promise<Person | null> {
+  try {
+    return await withScope({ type: "user", userId }, async (db) => {
+      await db.person.updateMany({
+        where: { userId },
+        data: {
+          username: input.username,
+          ...(input.email !== undefined ? { email: input.email } : {}),
+        },
+      });
+      const row = await db.person.findFirst({ where: { userId } });
+      return row ? mapPerson(row) : null;
+    });
+  } catch (error) {
+    if (isUniqueConflict(error)) {
+      throw new ConflictError("That username is already taken");
+    }
+    throw error;
+  }
 }
 
 export async function ensureProfile(user: {

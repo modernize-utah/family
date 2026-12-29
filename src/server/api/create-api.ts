@@ -84,6 +84,12 @@ const childPasswordInput = z.object({
   password: z.string(),
 });
 
+const childSignInInput = z.object({
+  username: z.string().optional(),
+  currentPassword: z.string().optional(),
+  newPassword: z.string().optional(),
+});
+
 const memberPatch = z.object({
   kinship: z.string().optional(),
   accessRole: z.string().optional(),
@@ -1108,6 +1114,30 @@ export function createApi(deps: {
     }
     try {
       return c.json(await deps.fields.pincodeStatus(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/settings/child-sign-in", async (c) => {
+    try {
+      const { readChildSignIn } = await import("@/server/auth/child-sign-in");
+      return c.json(await readChildSignIn(c.get("actor")));
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.put("/settings/child-sign-in", async (c) => {
+    const parsed = childSignInInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const { updateChildSignIn } = await import("@/server/auth/child-sign-in");
+      return c.json(await updateChildSignIn(c.get("actor"), parsed.data));
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

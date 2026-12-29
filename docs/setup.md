@@ -23,6 +23,8 @@ Secret unlock and Switch Member accept a 6-digit pincode. Pincode checks call `P
 
 A parent can set a child's Modernize Utah password from the family member page. Family calls `POST /api/auth/set-password` with the parent access token and the child username. The password must be 12 to 128 characters. Child sign-in uses the parent email, child username, and that password.
 
+A signed-in child can change their own username and password in Settings → Sign-in. Family calls `POST /api/auth/update-username` and `POST /api/auth/change-password` with the child's access token. The current password is required. A parent who is switched into the child cannot change those credentials from this form.
+
 Set `CRON_SECRET` so `/api/cron/responsibility-reminders` can send due responsibility reminder emails. Opening Responsibilities also fires due reminders for the person responsible. The same secret authorizes `/api/cron/google-calendar-sync`, `/api/cron/google-tasks-sync`, and `/api/cron/canvas-sync`.
 
 Set `APP_ADMIN_EMAILS` to a comma-separated list of Modernize Utah emails. Those accounts can open Settings → App and store encrypted Canvas school URLs and developer keys.

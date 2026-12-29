@@ -116,6 +116,29 @@ export function useSetPincode() {
   });
 }
 
+export function useChildSignIn() {
+  return useQuery({
+    queryKey: ["settings", "child-sign-in"],
+    queryFn: () => api<{ username: string | null }>("/api/v1/settings/child-sign-in"),
+  });
+}
+
+export function useUpdateChildSignIn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { username?: string; currentPassword: string; newPassword?: string }) =>
+      api<{ username: string }>("/api/v1/settings/child-sign-in", {
+        method: "PUT",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["settings", "child-sign-in"] });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+      await queryClient.invalidateQueries({ queryKey: ["families"] });
+    },
+  });
+}
+
 export function useFieldTemplates(familyId: string, enabled = true) {
   return useQuery({
     queryKey: ["families", familyId, "field-templates"],

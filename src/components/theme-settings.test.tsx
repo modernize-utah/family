@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ProfileSettings } from "./profile-settings";
+import { ThemeSettings } from "./theme-settings";
 
 const setTheme = jest.fn();
 let theme = "dark";
@@ -11,14 +11,14 @@ jest.mock("next-themes", () => ({
   useTheme: () => ({ theme, setTheme }),
 }));
 
-describe("profile settings", () => {
+describe("theme settings", () => {
   beforeEach(() => {
     setTheme.mockReset();
     theme = "dark";
   });
 
   it("lets the member choose light, dark, or system", () => {
-    render(<ProfileSettings />);
+    render(<ThemeSettings />);
 
     const themeSelect = screen.getByLabelText("Theme");
     expect(themeSelect).toHaveValue("dark");
