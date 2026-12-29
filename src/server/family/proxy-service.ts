@@ -1,7 +1,7 @@
 import type { Actor } from "@/server/auth/actor";
 import { signedInUserId } from "@/server/auth/actor";
 import { runWithoutActingPerson } from "@/server/auth/acting-context";
-import { authenticateMuAuthPincode, muAuthPincodeCheckForMember } from "@/server/auth/mu-auth-credentials";
+import { authenticateMemberPincode, muAuthPincodeCheckForMember } from "@/server/auth/mu-auth-credentials";
 import { isPersonId } from "@/server/auth/proxy-cookie";
 import {
   findPersonById,
@@ -106,7 +106,7 @@ export async function verifySwitchCredentials(
   if (!input.pincode) {
     throw new ValidationError("Enter that member's pincode");
   }
-  await authenticateMuAuthPincode(check.tokenUserId, input.pincode, check.target);
+  await authenticateMemberPincode(userId, person, input.pincode);
 }
 
 export async function applyProxyToActor(actor: Actor, personId: string | null): Promise<Actor> {

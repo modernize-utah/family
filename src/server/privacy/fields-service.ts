@@ -1,6 +1,7 @@
 import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
 import {
+  authenticateMemberPincode,
   authenticateMuAuthPincode,
   memberHasMuAuthAccount,
   muAuthPincodeCheckForMember,
@@ -705,7 +706,11 @@ export function createFieldsService() {
           : { tokenUserId: actorUserId };
         if (check) {
           try {
-            await authenticateMuAuthPincode(check.tokenUserId, input.pin, check.target);
+            if (isProxying(actor) && person) {
+              await authenticateMemberPincode(actorUserId, person, input.pin);
+            } else {
+              await authenticateMuAuthPincode(check.tokenUserId, input.pin, check.target);
+            }
             await this.auditUnlockedSecrets(actor);
             return createUnlockGrant(userId, personId);
           } catch (error) {

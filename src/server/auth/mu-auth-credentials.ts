@@ -2,7 +2,7 @@ import "server-only";
 import { muAuthAccessTokenForUser } from "@/server/auth/mu-auth-child";
 import { muAuthIssuer } from "@/server/auth/mu-auth";
 import { PIN_LENGTH } from "@/server/privacy/constants";
-import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
 type MuAuthErrorBody = { error?: string; code?: string; status?: boolean; hasPincode?: boolean; userId?: string };
 
@@ -25,14 +25,39 @@ export function memberHasMuAuthAccount(person: MuAuthMember) {
 }
 
 export function muAuthPincodeCheckForMember(actorUserId: string, person: MuAuthMember): MuAuthPincodeCheck | null {
+  if (person.userId) {
+    return { tokenUserId: person.userId };
+  }
   const username = person.username?.trim();
   if (username) {
     return { tokenUserId: actorUserId, target: { username } };
   }
-  if (person.userId) {
-    return { tokenUserId: person.userId };
-  }
   return null;
+}
+
+function missingMemberToken(error: unknown) {
+  return error instanceof ForbiddenError && /Sign in with Modernize Utah again/.test(error.message);
+}
+
+export async function authenticateMemberPincode(actorUserId: string, person: MuAuthMember, pincode: string) {
+  const check = muAuthPincodeCheckForMember(actorUserId, person);
+  if (!check) {
+    throw new ValidationError("This member needs a Modernize Utah account before a pincode can be checked");
+  }
+  const username = person.username?.trim();
+  if (person.userId && username) {
+    try {
+      await authenticateMuAuthPincode(person.userId, pincode);
+      return;
+    } catch (error) {
+      if (!missingMemberToken(error)) {
+        throw error;
+      }
+    }
+    await authenticateMuAuthPincode(actorUserId, pincode, { username });
+    return;
+  }
+  await authenticateMuAuthPincode(check.tokenUserId, pincode, check.target);
 }
 
 function reauthError() {
@@ -161,6 +186,77 @@ export async function setMuAuthChildPassword(actorUserId: string, username: stri
     throw new ValidationError(body.error || "Modernize Utah could not set that child password");
   }
   return { status: true as const };
+}
+
+export async function checkMuAuthOwnPassword(actorUserId: string, password: string) {
+  const next = requirePassword(password);
+  const token = await tokenFor(actorUserId);
+  const response = await muAuthFetch(token, "/api/auth/check-password", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password: next }),
+  });
+  const body = await readBody(response);
+  if (response.status === 401 && body.code === "INVALID_PASSWORD") {
+    throw new ForbiddenError("The current password was not accepted");
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new ForbiddenError("Sign in with Modernize Utah again before changing child sign-in");
+  }
+  if (!response.ok) {
+    throw new ValidationError(body.error || "Modernize Utah could not check that password");
+  }
+}
+
+export async function changeMuAuthOwnPassword(actorUserId: string, currentPassword: string, newPassword: string) {
+  const current = requirePassword(currentPassword);
+  const next = requirePassword(newPassword);
+  const token = await tokenFor(actorUserId);
+  const response = await muAuthFetch(token, "/api/auth/change-password", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ currentPassword: current, newPassword: next }),
+  });
+  const body = await readBody(response);
+  if (response.status === 401 && body.code === "INVALID_PASSWORD") {
+    throw new ForbiddenError("The current password was not accepted");
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new ForbiddenError("Sign in with Modernize Utah again before changing child sign-in");
+  }
+  if (!response.ok) {
+    throw new ValidationError(body.error || "Modernize Utah could not change that password");
+  }
+  return { status: true as const };
+}
+
+export async function changeMuAuthUsername(actorUserId: string, username: string) {
+  const next = username.trim().toLowerCase();
+  if (!/^[a-z0-9._]{3,30}$/.test(next)) {
+    throw new ValidationError("Username must be 3 to 30 letters, numbers, dots, or underscores");
+  }
+  const token = await tokenFor(actorUserId);
+  const response = await muAuthFetch(token, "/api/auth/update-username", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: next }),
+  });
+  const body = (await response.json().catch(() => null)) as {
+    error?: string;
+    code?: string;
+    username?: string;
+    email?: string;
+  } | null;
+  if (response.status === 409 || body?.code === "USERNAME_TAKEN") {
+    throw new ConflictError(body?.error || "That username is already taken");
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new ForbiddenError("Sign in with Modernize Utah again before changing child sign-in");
+  }
+  if (!response.ok || !body?.username) {
+    throw new ValidationError(body?.error || "Modernize Utah could not change that username");
+  }
+  return { username: body.username, email: body.email ?? null };
 }
 
 export async function saveMuAuthPincode(
