@@ -116,5 +116,5 @@ export function AgentMarkdown({ text, ...options }: Options & { text: string }) 
       blocks.push(<p key={key} className="whitespace-pre-wrap">{inline(body.join("\n"), options)}</p>);
     }
   }
-  return <div className="flex flex-col gap-2 text-sm leading-relaxed break-words">{blocks}</div>;
+  return <div className="flex flex-col gap-2 text-sm leading-relaxed wrap-anywhere">{blocks}</div>;
 }

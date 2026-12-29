@@ -12,13 +12,14 @@ import {
 } from "ai";
 import { Check, ChevronDown, History, Loader2, Minus, Paperclip, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { AgentApprovalFields } from "@/components/agent-approval-fields";
 import { fileParts, PendingAttachments, SentAttachments, sentKinds, useAttachments } from "@/components/agent-attachments";
 import { AgentFieldToken, useAgentFields } from "@/components/agent-fields";
 import { AgentMarkdown } from "@/components/agent-markdown";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ATTACHMENT_ACCEPT, attachmentIdFromUrl, modelFitsAttachments, modelForAttachments, type AttachmentKind } from "@/lib/agent-attachments";
-import { collectNames, describeValue, errorMessage, humanize } from "@/lib/agent-view";
+import { collectNames, errorMessage, humanize } from "@/lib/agent-view";
 import {
   AGENT_MESSAGE_MAX,
   AI_PROVIDER_LABELS,
@@ -79,20 +80,10 @@ function ToolActivity({
   const name = getToolName(part);
   const title = part.title || humanize(name);
   if (part.state === "approval-requested" && active) {
-    const entries = Object.entries((part.input ?? {}) as Record<string, unknown>);
     return (
       <div role="group" aria-label={`Approve: ${title}`} className="flex flex-col gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
         <p className="font-semibold">{title}?</p>
-        {entries.length ? (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-            {entries.map(([key, value]) => (
-              <div key={key} className="contents">
-                <dt className="text-muted-foreground">{humanize(key)}</dt>
-                <dd className="break-words whitespace-pre-wrap">{describeValue(value, names)}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
+        <AgentApprovalFields tool={name} input={part.input} names={names} />
         <div className="flex justify-end gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => onDecide(part.approval.id, false)}>
             Cancel
@@ -113,7 +104,7 @@ function ToolActivity({
   return (
     <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
       <Icon className={cn("mt-0.5 size-3.5 shrink-0", Icon === Loader2 && "animate-spin")} aria-hidden />
-      <span>
+      <span className="min-w-0">
         {title}
         {failure ? `: ${failure}` : skipped ? " (cancelled)" : ""}
       </span>
@@ -236,7 +227,7 @@ function Conversation({
         </div>
       ) : null}
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-4" role="log" aria-label="Assistant conversation">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 wrap-anywhere">
           {status.child ? (
             <p className="rounded-lg bg-muted p-3 text-sm">
               <strong>This is an AI helper, not a real person.</strong> It can make mistakes. Don&apos;t share passwords or private
@@ -258,13 +249,13 @@ function Conversation({
               <div key={message.id} className="ml-8 flex max-w-[calc(100%-2rem)] flex-col items-end gap-2 self-end">
                 <SentAttachments parts={fileParts(message)} />
                 {messageText(message) ? (
-                  <p className="rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground">
+                  <p className="max-w-full rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
                     {messageText(message)}
                   </p>
                 ) : null}
               </div>
             ) : message.role === "user" ? (
-              <p key={message.id} className="ml-8 self-end rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground">
+              <p key={message.id} className="ml-8 max-w-[calc(100%-2rem)] self-end rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
                 {messageText(message)}
               </p>
             ) : (

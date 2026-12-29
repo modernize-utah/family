@@ -89,11 +89,11 @@ export function AgentFieldToken({ token, source }: { token: string; source: Agen
 
   const shown = wanted && value !== null;
   return (
-    <span className="inline-flex items-baseline gap-1 rounded-md border bg-muted px-1.5">
-      <span className="whitespace-pre-wrap">{shown ? display(field) : "••••••"}</span>
+    <span className="inline-flex max-w-full items-baseline gap-1 rounded-md border bg-muted px-1.5">
+      <span className="min-w-0 whitespace-pre-wrap">{shown ? display(field) : "••••••"}</span>
       <button
         type="button"
-        className="self-center rounded p-0.5 text-muted-foreground hover:text-foreground"
+        className="shrink-0 self-center rounded p-0.5 text-muted-foreground hover:text-foreground"
         aria-label={shown ? `Hide ${field.label}` : `Show ${field.label}`}
         onClick={() => (shown ? hide(id) : requestReveal(id, source.unlocked || sessionUnlocked))}
       >
