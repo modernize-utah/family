@@ -277,9 +277,15 @@ export async function getConversationForUser(userId: string, conversationId: str
       return null;
     }
     const summary = await summarizeConversation(db, conversation, person.id, scope.memberIds);
+    const memberPersonIds = members.map((member) => asString(member.personId));
+    const colored = await db.person.findMany({
+      where: { id: { in: memberPersonIds }, profileColor: { not: null } },
+      select: { id: true, profileColor: true },
+    });
     return {
       ...summary,
-      memberPersonIds: members.map((member) => asString(member.personId)),
+      memberPersonIds,
+      memberColors: Object.fromEntries(colored.map((row) => [asString(row.id), asString(row.profileColor)])),
     };
   });
 }

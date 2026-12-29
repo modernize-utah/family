@@ -112,6 +112,53 @@ export async function ensureDefaultVisibilities(userId: string, personId: string
   });
 }
 
+/** Chosen profile colors for the given people. */
+export async function listProfileColors(userId: string, personIds: string[]): Promise<Map<string, string>> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const rows = await db.person.findMany({
+      where: { id: { in: personIds }, profileColor: { not: null } },
+      select: { id: true, profileColor: true },
+    });
+    return new Map(rows.map((row) => [asString(row.id), asString(row.profileColor)]));
+  });
+}
+
+/** Stored profile images for the given people, with each image's visibility setting. */
+export async function listProfileImages(
+  userId: string,
+  personIds: string[],
+): Promise<Array<{ personId: string; image: string; visibility: Visibility }>> {
+  return withScope({ type: "user", userId }, async (db) => {
+    const people = await db.person.findMany({
+      where: { id: { in: personIds }, userId: { not: null } },
+      select: { id: true, userId: true },
+    });
+    if (people.length === 0) {
+      return [];
+    }
+    const profiles = await db.profile.findMany({
+      where: { userId: { in: people.map((row) => asString(row.userId)) }, image: { not: null } },
+      select: { userId: true, image: true },
+    });
+    const imageByUser = new Map(profiles.map((row) => [asString(row.userId), asString(row.image)]));
+    const withImages = people
+      .map((row) => ({ personId: asString(row.id), image: imageByUser.get(asString(row.userId)) ?? "" }))
+      .filter((row) => row.image);
+    if (withImages.length === 0) {
+      return [];
+    }
+    const settings = await db.personFieldVisibility.findMany({
+      where: { personId: { in: withImages.map((row) => row.personId) }, fieldKey: "image" },
+      select: { personId: true, visibility: true },
+    });
+    const fallback = defaultVisibilityFor("image");
+    const visibilityByPerson = new Map(
+      settings.map((row) => [asString(row.personId), asString(row.visibility, fallback) as Visibility]),
+    );
+    return withImages.map((row) => ({ ...row, visibility: visibilityByPerson.get(row.personId) ?? fallback }));
+  });
+}
+
 export async function listVisibilities(userId: string, personId: string): Promise<VisibilityMap> {
   return withScope({ type: "user", userId }, async (db) => {
     const rows = await db.personFieldVisibility.findMany({ where: { personId } });

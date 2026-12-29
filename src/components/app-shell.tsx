@@ -3,13 +3,14 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { startTransition, useMemo, useState } from "react";
+import { startTransition, useState } from "react";
 import { HiOutlineLogout } from "react-icons/hi";
 import { HiOutlineBars3 } from "react-icons/hi2";
 import { PanelLeft, Sparkles } from "lucide-react";
 import { appPage, isPageActive, PageIcon, SIDEBAR_PAGES } from "@/components/app-pages";
 import { AssignmentReminderBanner } from "@/components/assignment-reminder-banner";
 import { BrandLogo } from "@/components/brand-logo";
+import { PersonAvatar } from "@/components/person-avatar";
 import { ProxyBanner, ProxySwitcher } from "@/components/proxy-switcher";
 import { PushPrompt } from "@/components/push-prompt";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const me = useMe();
   const acting = me.data?.proxy?.active ? me.data.proxy.actingPerson : null;
   const displayName = householdName(acting ?? me.data?.person, "") || householdName({ displayName: user.name }, "");
-  const displayImage = acting ? null : (me.data?.profile.image ?? user.image);
+  const displayImage = acting ? me.data?.profile.image : (me.data?.profile.image ?? user.image);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
@@ -72,15 +73,6 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const dashboardLayout = pathname === "/dashboard";
   const splitLayout =
     messagesLayout || profileLayout || settingsLayout || familyLayout || calendarLayout || mealsLayout || dashboardLayout;
-  const initials = useMemo(() => {
-    const source = displayName || user.email || "A";
-    return source
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("");
-  }, [displayName, user.email]);
 
   function sidebar(compact: boolean) {
     return (
@@ -190,15 +182,16 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="inline-flex size-9 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-sm font-medium"
+                className="inline-flex size-9 shrink-0 rounded-full"
                 aria-label="Account menu"
               >
-                {displayImage ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={displayImage} alt="" className="size-full object-cover" />
-                ) : (
-                  initials || "A"
-                )}
+                <PersonAvatar
+                  name={displayName || user.email || "A"}
+                  image={displayImage}
+                  color={me.data?.profile.profileColor}
+                  fallback="A"
+                  className="size-9 font-medium text-foreground"
+                />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

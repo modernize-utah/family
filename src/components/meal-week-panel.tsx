@@ -142,7 +142,7 @@ export function MealWeekPanel({
                     </span>
                   ))}
                 </button>
-                {meal ? <MealAvatar name={meal.createdByName} image={meal.createdByImage} /> : null}
+                {meal ? <MealAvatar name={meal.createdByName} image={meal.createdByImage} color={meal.createdByColor} /> : null}
                 {assigning ? (
                   <Button
                     type="button"

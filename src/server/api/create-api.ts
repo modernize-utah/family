@@ -43,6 +43,7 @@ const profileInput = z.object({
   familyName: z.string().optional(),
   preferredName: z.string().optional(),
   familyTitle: z.string().optional(),
+  profileColor: z.string().nullable().optional(),
   displayName: z.string().optional(),
   bio: z.string().optional(),
   birthDate: z.string().nullable().optional(),

@@ -21,4 +21,6 @@ export type ChatMessage = {
 
 export type ConversationDetail = ConversationSummary & {
   memberPersonIds: string[];
+  /** Chosen profile colors, keyed by person ID. */
+  memberColors?: Record<string, string>;
 };

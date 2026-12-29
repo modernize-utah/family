@@ -38,6 +38,7 @@ const profileShape = {
   familyName: opt(),
   preferredName: opt(),
   familyTitle: opt('What the household calls this person, such as "Mom".'),
+  profileColor: str("Color shown on the caller's avatar, as #rrggbb. Null removes it.").nullable().optional(),
   displayName: opt(),
   bio: opt("Biography as plain text or simple HTML."),
   birthDate: date("Birth date").nullable().optional(),

@@ -6,6 +6,7 @@ export type Profile = {
   familyName: string;
   preferredName: string;
   familyTitle?: string;
+  profileColor?: string | null;
   displayName: string;
   bio: string;
   birthDate: string | null;
@@ -28,6 +29,7 @@ export type Person = {
   familyName: string;
   preferredName?: string;
   familyTitle?: string;
+  profileColor?: string | null;
   displayName: string;
   /** Set when the viewer shares an immediate family with this person. */
   householdName?: string;
@@ -43,6 +45,7 @@ export type ProfileInput = {
   familyName?: string;
   preferredName?: string;
   familyTitle?: string;
+  profileColor?: string | null;
   displayName?: string;
   bio?: string;
   birthDate?: string | null;

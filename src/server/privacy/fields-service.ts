@@ -26,6 +26,8 @@ import {
   findPin,
   findTemplate,
   listCustomFields,
+  listProfileColors,
+  listProfileImages,
   listPublicCustomFields,
   listTemplates,
   listVisibilities,
@@ -371,6 +373,12 @@ export function createFieldsService() {
       return results.sort((a, b) => order.indexOf(a.relation) - order.indexOf(b.relation) || a.name.localeCompare(b.name));
     },
 
+    /** Chosen profile colors for the given people. */
+    async profileColors(actor: Actor, personIds: string[]): Promise<Map<string, string>> {
+      const userId = requireUser(actor);
+      return personIds.length === 0 ? new Map() : listProfileColors(userId, [...new Set(personIds)]);
+    },
+
     /** Profile images for the given people, limited to those the viewer may see. */
     async visibleImages(actor: Actor, personIds: string[]): Promise<Map<string, string>> {
       const userId = requireUser(actor);
@@ -378,19 +386,14 @@ export function createFieldsService() {
       if (personIds.length === 0) {
         return images;
       }
+      const stored = await listProfileImages(userId, [...new Set(personIds)]);
+      if (stored.length === 0) {
+        return images;
+      }
       const index = await loadRelationshipIndex(userId);
-      for (const personId of new Set(personIds)) {
-        const person = await findPersonById(userId, personId);
-        if (!person?.userId) {
-          continue;
-        }
-        const profile = await findProfileByUserId(userId, person.userId);
-        if (!profile?.image) {
-          continue;
-        }
-        const visibilities = await listVisibilities(userId, person.id);
-        if (canViewBuiltinField("image", visibilities.image, person.id, index)) {
-          images.set(person.id, profile.image);
+      for (const { personId, image, visibility } of stored) {
+        if (canViewBuiltinField("image", visibility, personId, index)) {
+          images.set(personId, image);
         }
       }
       return images;

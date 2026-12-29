@@ -23,10 +23,16 @@ jest.mock("../hooks/use-chat", () => ({
   useConversations: () => ({ data: { unreadCount: 0 } }),
 }));
 
-const meState = {
+const meState: {
+  data: {
+    person: { id: string };
+    profile: { image: string | null; profileColor?: string | null };
+    proxy?: { active: boolean; actingPerson: { id: string; preferredName: string }; targets: [] };
+  };
+} = {
   data: {
     person: { id: "person_ada" },
-    profile: { image: null as string | null },
+    profile: { image: null },
   },
 };
 
@@ -58,6 +64,8 @@ jest.mock("../server/auth/actions", () => ({
 describe("AppShell sidebar brand", () => {
   beforeEach(() => {
     meState.data.profile.image = null;
+    meState.data.profile.profileColor = null;
+    delete meState.data.proxy;
   });
 
   it("keeps the small icon when collapsed and shows Family is Life when open", () => {
@@ -130,5 +138,35 @@ describe("AppShell sidebar brand", () => {
       "src",
       "https://example.public.blob.vercel-storage.com/avatars/user_ada/photo.jpg",
     );
+  });
+
+  function accountAvatar() {
+    render(
+      <AppShell user={{ name: "Ada Lovelace", email: "ada@example.com", image: "https://example.com/oauth.png" }}>
+        <p>Workspace</p>
+      </AppShell>,
+    );
+    return screen.getByRole("button", { name: "Account menu" }).firstElementChild as HTMLElement;
+  }
+
+  const switched = { active: true, actingPerson: { id: "person_kid", preferredName: "Bridger 🐊" }, targets: [] as [] };
+
+  it("shows the switched member's photo", () => {
+    meState.data.proxy = switched;
+    meState.data.profile.image = "https://example.com/kid.jpg";
+    meState.data.profile.profileColor = "#2563eb";
+    const avatar = accountAvatar();
+    expect(avatar.querySelector("img")).toHaveAttribute("src", "https://example.com/kid.jpg");
+    expect(avatar).toHaveStyle({ border: "4px solid #2563eb" });
+    expect(avatar.style.backgroundColor).toBe("");
+  });
+
+  it("shows the switched member's initials on their profile color", () => {
+    meState.data.proxy = switched;
+    meState.data.profile.profileColor = "#2563eb";
+    const avatar = accountAvatar();
+    expect(avatar.querySelector("img")).toBeNull();
+    expect(avatar.textContent).toBe("B");
+    expect(avatar).toHaveStyle({ border: "4px solid #2563eb", backgroundColor: "#2563eb" });
   });
 });

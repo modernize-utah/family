@@ -27,6 +27,12 @@ jest.mock("../privacy/graph", () => ({
   }),
 }));
 jest.mock("../db/privacy-records", () => ({
+  listProfileImages: async (_user: string, ids: string[]) =>
+    [
+      { personId: "me", image: "me.jpg", visibility: "private" },
+      { personId: "sib", image: "sib.jpg", visibility: "immediate" },
+      { personId: "cousin", image: "cousin.jpg", visibility: "immediate" },
+    ].filter((row) => ids.includes(row.personId)),
   findCustomField: async (_user: string, id: string) => mockFields[id] ?? null,
   findTemplate: async () => ({ id: "t", secret: true, visibility: "immediate" }),
   createCustomField: () => mockWrite(),
@@ -56,6 +62,14 @@ afterAll(() => {
   process.env.AUTH_SECRET = previous;
 });
 beforeEach(() => mockWrite.mockClear());
+
+it("returns only the profile images the viewer may see", async () => {
+  expect([...(await service.visibleImages(browser, ["me", "sib", "cousin"]))]).toEqual([
+    ["me", "me.jpg"],
+    ["sib", "sib.jpg"],
+  ]);
+  expect((await service.visibleImages(browser, [])).size).toBe(0);
+});
 
 it.each(["jwt", "oauth", "api-key"] as const)("blocks %s callers from changing secrets", async (method) => {
   const actor = { ...agent, method };

@@ -39,6 +39,7 @@ export function mapPerson(row: Record<string, unknown>): Person {
     familyName: asString(row.familyName),
     preferredName: asString(row.preferredName),
     familyTitle: asString(row.familyTitle),
+    profileColor: asStringOrNull(row.profileColor),
     displayName: asString(row.displayName),
     birthDate: asDateOnly(row.birthDate),
     sex: asStringOrNull(row.sex),
@@ -54,7 +55,7 @@ export async function findProfile(userId: string): Promise<Profile | null> {
       return null;
     }
     const person = await db.person.findFirst({ where: { userId } });
-    return { ...mapProfile(row), familyTitle: asString(person?.familyTitle) };
+    return { ...mapProfile(row), familyTitle: asString(person?.familyTitle), profileColor: asStringOrNull(person?.profileColor) };
   });
 }
 
@@ -136,7 +137,7 @@ export async function ensureProfile(user: {
         updatedAt: new Date(),
       },
     });
-    return { ...mapProfile(created), familyTitle: asString(person?.familyTitle) };
+    return { ...mapProfile(created), familyTitle: asString(person?.familyTitle), profileColor: asStringOrNull(person?.profileColor) };
   });
 }
 
@@ -203,7 +204,7 @@ export async function updateProfileImage(userId: string, image: string | null): 
     await db.user.updateMany({ where: { id: userId }, data: { image } });
     const updated = await db.profile.findFirst({ where: { userId } });
     const person = await db.person.findFirst({ where: { userId } });
-    return { ...mapProfile(updated ?? current), familyTitle: asString(person?.familyTitle) };
+    return { ...mapProfile(updated ?? current), familyTitle: asString(person?.familyTitle), profileColor: asStringOrNull(person?.profileColor) };
   });
 }
 
@@ -255,6 +256,7 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
         familyName: next.familyName,
         preferredName: next.preferredName,
         ...(input.familyTitle !== undefined ? { familyTitle: input.familyTitle } : {}),
+        ...(input.profileColor !== undefined ? { profileColor: input.profileColor } : {}),
         displayName: next.displayName,
         slug: nextSlug,
         birthDate: next.birthDate,
@@ -268,7 +270,11 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
       data: { slug: nextSlug },
     });
     const updated = await db.profile.findFirst({ where: { userId } });
-    return { ...mapProfile(updated ?? current), familyTitle: input.familyTitle ?? asString(person?.familyTitle) };
+    return {
+      ...mapProfile(updated ?? current),
+      familyTitle: input.familyTitle ?? asString(person?.familyTitle),
+      profileColor: input.profileColor !== undefined ? input.profileColor : asStringOrNull(person?.profileColor),
+    };
   });
 }
 
@@ -303,6 +309,7 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
         familyName,
         preferredName,
         familyTitle,
+        ...(input.profileColor !== undefined ? { profileColor: input.profileColor } : {}),
         displayName,
         slug: nextSlug,
         birthDate: input.birthDate === undefined ? person.birthDate : input.birthDate ? new Date(input.birthDate) : null,
@@ -321,6 +328,7 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
       familyName: mapped.familyName,
       preferredName: mapped.preferredName ?? "",
       familyTitle: mapped.familyTitle ?? "",
+      profileColor: mapped.profileColor ?? null,
       displayName: mapped.displayName,
       bio: input.bio ?? "",
       birthDate: mapped.birthDate,
@@ -345,7 +353,7 @@ export async function completeOnboarding(userId: string, input: ProfileInput): P
       throw new Error("Profile is missing");
     }
     const person = await db.person.findFirst({ where: { userId } });
-    return { ...mapProfile(updated), familyTitle: asString(person?.familyTitle) };
+    return { ...mapProfile(updated), familyTitle: asString(person?.familyTitle), profileColor: asStringOrNull(person?.profileColor) };
   });
 }
 

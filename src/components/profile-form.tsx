@@ -6,8 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
+import { ProfileColorPicker } from "@/components/profile-color-picker";
 import { ProfilePicUploader } from "@/components/profile-pic-uploader";
 import { useMe, useProfile, useUpdateProfile } from "@/hooks/use-me";
+import { profileColorOrNull } from "@/lib/person-avatar";
 import { householdName } from "@/lib/person-name";
 import type { Profile } from "@/server/profile/types";
 
@@ -31,6 +33,7 @@ function ProfileFields({
   const [phone, setPhone] = useState(profile.phone);
   const [altEmail, setAltEmail] = useState(profile.altEmail);
   const [personSlug, setPersonSlug] = useState(slug);
+  const [profileColor, setProfileColor] = useState(profileColorOrNull(profile.profileColor));
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,6 +48,7 @@ function ProfileFields({
       phone,
       altEmail,
       slug: personSlug,
+      profileColor,
     });
   }
 
@@ -58,9 +62,11 @@ function ProfileFields({
         <ProfilePicUploader
           image={profile.image}
           name={householdName(profile, "A")}
+          color={profileColor}
           disabled={!canSavePhoto}
         />
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
+          <ProfileColorPicker value={profileColor} onChange={setProfileColor} />
           <div className="grid gap-3 md:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="givenName">Given name</Label>

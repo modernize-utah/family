@@ -370,9 +370,13 @@ describe("meals service", () => {
       signIn("son");
       mock(records.listMealsForUser).mockResolvedValue([{ ...pendingMeal, status: "accepted" }]);
       mock(records.listActiveMealRequestsForUser).mockResolvedValue([request, { ...request, id: "mreq_2", requestedOfPersonId: "other" }]);
-      const fields = { visibleImages: jest.fn().mockResolvedValue(new Map([["person_child", "https://img/kid.png"]])) };
+      const fields = {
+        visibleImages: jest.fn().mockResolvedValue(new Map([["person_child", "https://img/kid.png"]])),
+        profileColors: jest.fn().mockResolvedValue(new Map([["person_child", "#2563eb"]])),
+      };
       const overview = await createMealsService({ fields }).overview(actor, "family_1", { from: "2026-12-28", to: "2027-01-03" });
       expect(overview.meals[0]?.createdByImage).toBe("https://img/kid.png");
+      expect(overview.meals[0]?.createdByColor).toBe("#2563eb");
       expect(overview.requests).toEqual([request]);
     });
   });

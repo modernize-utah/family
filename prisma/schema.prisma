@@ -159,6 +159,7 @@ model Person {
   familyName      String              @default("") @map("family_name")
   preferredName   String              @default("") @map("preferred_name")
   familyTitle     String              @default("") @map("family_title")
+  profileColor    String?             @map("profile_color")
   displayName     String              @default("") @map("display_name")
   birthDate       DateTime?           @map("birth_date") @db.Date
   sex             String?

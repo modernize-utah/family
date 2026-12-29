@@ -323,7 +323,7 @@ async function recordRequestResponse(
 export function createMealsService(
   deps: {
     calendar?: Pick<CalendarService, "createEvent" | "updateEvent" | "deleteEvent">;
-    fields?: Pick<ReturnType<typeof createFieldsService>, "visibleImages">;
+    fields?: Pick<ReturnType<typeof createFieldsService>, "visibleImages" | "profileColors">;
   } = {},
 ) {
   function requireCalendar() {
@@ -426,15 +426,20 @@ export function createMealsService(
         listActiveMealRequestsForUser(userId, family.id),
       ]);
       const shown = await hideUnavailableLinks(userId, family.id, visibleMeals(meals, person.id, canManage));
-      const images = deps.fields
-        ? await deps.fields.visibleImages(actor, shown.map((meal) => meal.createdByPersonId))
-        : new Map<string, string>();
+      const creators = shown.map((meal) => meal.createdByPersonId);
+      const [images, colors] = deps.fields
+        ? await Promise.all([deps.fields.visibleImages(actor, creators), deps.fields.profileColors(actor, creators)])
+        : [new Map<string, string>(), new Map<string, string>()];
       return {
         canManage,
         viewerPersonId: person.id,
         defaultRuleSetId: defaultRuleSet(ruleSets)?.id ?? null,
         ruleSets,
-        meals: shown.map((meal) => ({ ...meal, createdByImage: images.get(meal.createdByPersonId) ?? null })),
+        meals: shown.map((meal) => ({
+          ...meal,
+          createdByImage: images.get(meal.createdByPersonId) ?? null,
+          createdByColor: colors.get(meal.createdByPersonId) ?? null,
+        })),
         plans,
         grants,
         prepItems,

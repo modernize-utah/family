@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { householdName } from "@/lib/person-name";
 import { useRouter } from "next/navigation";
 import { HiOutlineChevronDown } from "react-icons/hi2";
+import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -19,6 +20,10 @@ import { Label } from "@/components/ui/label";
 import { useMe } from "@/hooks/use-me";
 import { useStartProxy, useStopProxy } from "@/hooks/use-proxy";
 import type { ProxyTarget } from "@/server/family/proxy";
+
+function MemberAvatar({ name, image, color }: { name: string; image?: string | null; color?: string | null }) {
+  return <PersonAvatar name={name} image={image} color={color} className="size-7 text-xs" aria-hidden />;
+}
 
 export function ProxySwitcher() {
   const me = useMe();
@@ -77,7 +82,12 @@ export function ProxySwitcher() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuLabel>Switch to a family member</DropdownMenuLabel>
-          <DropdownMenuItem onSelect={() => void switchBack()} disabled={!acting || stop.isPending}>
+          <DropdownMenuItem
+            onSelect={() => void switchBack()}
+            disabled={!acting || stop.isPending}
+            textValue="Yourself"
+          >
+            <MemberAvatar name={proxy?.self?.displayName ?? "Yourself"} image={proxy?.self?.image} color={proxy?.self?.profileColor} />
             Yourself
           </DropdownMenuItem>
           {targets.length > 0 ? <DropdownMenuSeparator /> : null}
@@ -86,7 +96,9 @@ export function ProxySwitcher() {
               key={target.personId}
               onSelect={() => setPendingTarget(target)}
               disabled={start.isPending || acting?.id === target.personId}
+              textValue={target.displayName}
             >
+              <MemberAvatar name={target.displayName} image={target.image} color={target.profileColor} />
               <span className="flex-1 truncate">{target.displayName}</span>
             </DropdownMenuItem>
           ))}

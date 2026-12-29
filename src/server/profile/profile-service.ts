@@ -16,6 +16,7 @@ import { deleteAvatarBlob, putAvatarBlob } from "@/server/profile/avatar-store";
 import { countFamiliesForUser } from "@/server/db/family-records";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
 import { normalizeAltEmail, normalizeGender } from "@/server/family/person-fields";
+import { profileColorOrNull } from "@/lib/person-avatar";
 import { isSlug, toKebabCase } from "@/lib/slug";
 import { BIO_HTML_MAX, sanitizeBioHtml } from "@/lib/sanitize-bio";
 import { ConflictError, ForbiddenError, ValidationError } from "@/server/tenancy/errors";
@@ -37,6 +38,7 @@ function profileFromPerson(person: Person, userId: string): Profile {
     familyName: person.familyName,
     preferredName: person.preferredName ?? "",
     familyTitle: person.familyTitle ?? "",
+    profileColor: person.profileColor ?? null,
     displayName: person.displayName,
     bio: "",
     birthDate: person.birthDate,
@@ -59,6 +61,20 @@ function trim(value: string | undefined, max: number, label: string): string | u
   return next;
 }
 
+function normalizeProfileColor(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!value?.trim()) {
+    return null;
+  }
+  const color = profileColorOrNull(value.trim());
+  if (!color) {
+    throw new ValidationError("Profile color must be a hex color such as #2563eb");
+  }
+  return color;
+}
+
 export function normalizeProfileInput(input: ProfileInput, { completing = false } = {}): ProfileInput {
   const givenName = trim(input.givenName, 80, "Given name");
   const familyName = trim(input.familyName, 80, "Family name");
@@ -77,6 +93,7 @@ export function normalizeProfileInput(input: ProfileInput, { completing = false 
     familyName,
     preferredName: trim(input.preferredName, 80, "Preferred name"),
     familyTitle: trim(input.familyTitle, 80, "Family title"),
+    profileColor: normalizeProfileColor(input.profileColor),
     displayName: trim(input.displayName, 160, "Display name"),
     bio: input.bio === undefined ? undefined : sanitizeBioHtml(trim(input.bio, BIO_HTML_MAX, "Biography") ?? ""),
     birthDate: input.birthDate === undefined ? undefined : input.birthDate,
@@ -149,7 +166,7 @@ export function createProfileService() {
           return await updateCurrentPersonProfile(userId, next);
         }
         await ensureProfile({ id: userId });
-        if (next.familyTitle !== undefined) {
+        if (next.familyTitle !== undefined || next.profileColor !== undefined) {
           await ensurePersonForUser({ id: userId });
         }
         return await updateProfile(userId, next);

@@ -14,12 +14,17 @@ export type ProxyTarget = {
   username: string | null;
   hasAccount: boolean;
   familyNames: string[];
+  /** Profile photo, when the signed-in user may see it. */
+  image?: string | null;
+  profileColor?: string | null;
 };
 
 export type ProxyState = {
   active: boolean;
   actingPerson: Person | null;
   targets: ProxyTarget[];
+  /** The signed-in user, who stays the same while switched to another member. */
+  self?: { displayName: string; image: string | null; profileColor?: string | null };
 };
 
 type RankedProxyTarget = ProxyTarget & { birthDate: string | null };
@@ -47,6 +52,7 @@ export function proxyTargetsFor(
       userId: string | null;
       username?: string | null;
       birthDate?: string | null;
+      profileColor?: string | null;
     }
   >,
 ): ProxyTarget[] {
@@ -84,6 +90,7 @@ export function proxyTargetsFor(
       hasAccount: Boolean(membership.userId || membership.username),
       familyNames: [familyName],
       birthDate: membership.birthDate ?? null,
+      profileColor: membership.profileColor ?? null,
     });
   }
 
@@ -94,6 +101,7 @@ export function proxyTargetsFor(
     username: target.username,
     hasAccount: target.hasAccount,
     familyNames: target.familyNames,
+    ...(target.profileColor ? { profileColor: target.profileColor } : {}),
   }));
 }
 

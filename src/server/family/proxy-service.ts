@@ -12,6 +12,7 @@ import {
 import { findPersonForUser } from "@/server/db/profile-records";
 import { findTenantIdForUser } from "@/server/db/records";
 import { canSwitchToMember, proxyTargetsFor, type ProxyState } from "@/server/family/proxy";
+import type { createFieldsService } from "@/server/privacy/fields-service";
 import type { Person } from "@/server/profile/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -36,6 +37,7 @@ async function membershipsForUser(userId: string) {
       userId: string | null;
       username: string | null;
       birthDate: string | null;
+      profileColor: string | null;
     }> };
   }
   const families = await listFamiliesForUser(userId);
@@ -53,13 +55,18 @@ async function membershipsForUser(userId: string) {
         userId: member.person.userId,
         username: member.person.username,
         birthDate: member.person.birthDate,
+        profileColor: member.person.profileColor ?? null,
       });
     }
   }
   return { person, memberships };
 }
 
-export async function listProxyState(actor: Actor): Promise<ProxyState> {
+type ProxyDeps = {
+  fields?: Pick<ReturnType<typeof createFieldsService>, "visibleImages">;
+};
+
+export async function listProxyState(actor: Actor, deps: ProxyDeps = {}): Promise<ProxyState> {
   const userId = requireSignedIn(actor);
   return runWithoutActingPerson(async () => {
     const { person, memberships } = await membershipsForUser(userId);
@@ -68,10 +75,22 @@ export async function listProxyState(actor: Actor): Promise<ProxyState> {
     if (actor.actingPersonId) {
       actingPerson = (await findPersonById(userId, actor.actingPersonId)) ?? null;
     }
+    const active = Boolean(actor.actingPersonId && actingPerson);
+    if (!person || !deps.fields || (targets.length === 0 && !active)) {
+      return { active, actingPerson, targets };
+    }
+    // The switcher belongs to the signed-in user, so check photo visibility as them.
+    const viewer: Actor = { ...actor, userId, actingPersonId: null, actingUserId: null };
+    const images = await deps.fields.visibleImages(viewer, [person.id, ...targets.map((target) => target.personId)]);
     return {
-      active: Boolean(actor.actingPersonId && actingPerson),
+      active,
       actingPerson,
-      targets,
+      targets: targets.map((target) => ({ ...target, image: images.get(target.personId) ?? null })),
+      self: {
+        displayName: householdName(person),
+        image: images.get(person.id) ?? null,
+        profileColor: person.profileColor ?? null,
+      },
     };
   });
 }
@@ -164,9 +183,9 @@ export async function startProxy(
   return child;
 }
 
-export function createProxyService() {
+export function createProxyService(deps: ProxyDeps = {}) {
   return {
-    state: listProxyState,
+    state: (actor: Actor) => listProxyState(actor, deps),
     resolve: resolveActingPerson,
     start: startProxy,
   };

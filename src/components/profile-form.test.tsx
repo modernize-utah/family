@@ -63,4 +63,18 @@ describe("profile details avatar", () => {
 
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ familyTitle: "Mom" }));
   });
+
+  it("previews and saves the profile color", () => {
+    const { container } = render(<ProfileForm />);
+    const save = screen.getByRole("button", { name: "Save details" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Green" }));
+    expect(container.querySelector('[data-slot="avatar"]')).toHaveStyle({ border: "4px solid #15803d" });
+    fireEvent.click(save);
+    expect(mockUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ profileColor: "#15803d" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "No color" }));
+    fireEvent.click(save);
+    expect(mockUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ profileColor: null }));
+  });
 });

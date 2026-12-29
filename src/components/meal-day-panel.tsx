@@ -132,7 +132,7 @@ export function MealDayPanel({
         <div className="flex flex-col gap-3">
           {plan ? (
             <div className="flex items-start gap-3">
-              {meal ? <MealAvatar name={meal.createdByName} image={meal.createdByImage} /> : null}
+              {meal ? <MealAvatar name={meal.createdByName} image={meal.createdByImage} color={meal.createdByColor} /> : null}
               <div className="min-w-0">
                 <p className="font-medium break-words">{plan.mealName}</p>
                 {meal?.items.length ? (

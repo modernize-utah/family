@@ -29,6 +29,7 @@ export type Meal = {
   createdByPersonId: string;
   createdByName: string;
   createdByImage?: string | null;
+  createdByColor?: string | null;
   acceptedByPersonId: string | null;
   acceptedAt: string | null;
   items: MealItem[];

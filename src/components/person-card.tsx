@@ -8,7 +8,7 @@ import { FavoritesList } from "@/components/favorites-list";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/person-avatar";
 import { BiographyHtml } from "@/components/biography-html";
 import { OpenFamilyLink } from "@/components/open-family-link";
 import { canonicalGender } from "@/server/family/person-fields";
@@ -54,17 +54,7 @@ export function PersonCard({ personId }: { personId: string }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <Avatar className="size-14" size="lg">
-            {profile?.image ? <AvatarImage src={profile.image} alt="" /> : null}
-            <AvatarFallback>
-              {name
-                .split(/\s+/)
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((part) => part[0]?.toUpperCase() ?? "")
-                .join("")}
-            </AvatarFallback>
-          </Avatar>
+          <PersonAvatar name={name} image={profile?.image} color={record.profileColor} className="size-14" />
           <div>
           <h1 className="text-2xl font-semibold">
             {name}

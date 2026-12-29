@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,15 +35,6 @@ import {
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
 
-function initialsFrom(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 async function cropToJpeg(image: HTMLImageElement, crop: AvatarCrop): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = AVATAR_OUTPUT_SIZE;
@@ -64,10 +55,12 @@ async function cropToJpeg(image: HTMLImageElement, crop: AvatarCrop): Promise<Bl
 export function ProfilePicUploader({
   image,
   name,
+  color,
   disabled = false,
 }: {
   image: string | null;
   name: string;
+  color?: string | null;
   disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -154,10 +147,7 @@ export function ProfilePicUploader({
     <>
       <Item variant="outline">
         <ItemMedia>
-          <Avatar className="size-14" size="lg">
-            {image ? <AvatarImage src={image} alt="" /> : null}
-            <AvatarFallback>{initialsFrom(name) || "A"}</AvatarFallback>
-          </Avatar>
+          <PersonAvatar name={name} image={image} color={color} fallback="A" className="size-14" />
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Avatar</ItemTitle>

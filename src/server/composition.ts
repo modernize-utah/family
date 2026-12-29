@@ -114,7 +114,7 @@ export function getChatService() {
 }
 
 export function getProxyService() {
-  return createProxyService();
+  return createProxyService({ fields: createFieldsService() });
 }
 
 export function getFieldsService() {

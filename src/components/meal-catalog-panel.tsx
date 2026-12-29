@@ -80,7 +80,7 @@ export function MealCatalogPanel({
                   className={`flex-row items-center gap-2 px-3 ${canManage ? "cursor-grab active:cursor-grabbing" : ""} ${selected ? "bg-muted ring-2 ring-foreground" : ""}`}
                 >
                   {canManage ? <GripVertical className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
-                  <MealAvatar name={meal.createdByName} image={meal.createdByImage} />
+                  <MealAvatar name={meal.createdByName} image={meal.createdByImage} color={meal.createdByColor} />
                   {canManage ? (
                     <>
                       {linked ? (

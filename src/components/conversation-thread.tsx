@@ -6,17 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useConversation, useConversationMessages, useMarkConversationRead, useSendMessage } from "@/hooks/use-chat";
 import { useMe } from "@/hooks/use-me";
+import { initialsFrom, profileColorOrNull, textColorOn } from "@/lib/person-avatar";
 import { cn } from "@/lib/utils";
 import type { ChatMessage } from "@/server/chat/types";
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 function formatTime(value: string) {
   const date = new Date(value);
@@ -131,16 +123,18 @@ export function ConversationThread({
           {groups.map((group) => {
             const mine = group.senderPersonId === me.data?.person.id;
             const name = mine ? "You" : group.senderName;
+            const color = profileColorOrNull(conversation.data.memberColors?.[group.senderPersonId]);
             return (
               <article key={group.items[0]?.id} className="flex gap-3">
                 <div
                   className={cn(
                     "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold",
-                    mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
+                    color ? "rounded-full" : mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
                   )}
+                  style={color ? { backgroundColor: color, border: `4px solid ${color}`, color: textColorOn(color) } : undefined}
                   aria-hidden
                 >
-                  {initials(name) || "?"}
+                  {initialsFrom(color && mine ? group.senderName : name) || "?"}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm">
