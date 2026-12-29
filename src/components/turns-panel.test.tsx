@@ -166,6 +166,8 @@ describe("turns panel", () => {
     expect(within(maiya as HTMLElement).getByText("Tub")).toBeInTheDocument();
     expect(within(maiya as HTMLElement).queryByText("Toilet")).toBeNull();
     expect(within(cambry as HTMLElement).queryByText("Cambry Elizabeth Baddley")).toBeNull();
+    expect(screen.queryByLabelText("Go to")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Go To" })).toBeNull();
   });
 
   it("opens task instructions and checklist from a compact card", () => {

@@ -41,7 +41,6 @@ import {
   advanceTaskQueue,
   completeQueue,
   gotoQueue,
-  gotoTaskQueue,
   resetQueue,
   sameIdList,
   skipQueue,
@@ -852,6 +851,9 @@ export function createTurnService() {
       const { person } = await requireMemberPerson(userId, family.id);
       const turn = await loadTurn(userId, family.id, slugOrId);
       requireRotation(turn);
+      if (turn.kind === "responsibility") {
+        throw new ValidationError("Go To is not allowed on this type");
+      }
       if (turn.slots.length > 0) {
         throw new ValidationError("Go To is only available when a turn has no slots");
       }
@@ -859,10 +861,7 @@ export function createTurnService() {
       if (!participantIds.includes(personId)) {
         throw new ValidationError("Go To applies to a participant");
       }
-      const queuePersonIds =
-        turn.kind === "responsibility" && turn.tasks.length > 0
-          ? gotoTaskQueue(participantIds, personId, turn.tasks.length)
-          : gotoQueue(participantIds, personId);
+      const queuePersonIds = gotoQueue(participantIds, personId);
       const updated = await updateTurnForUser(userId, family.id, turn.id, { queuePersonIds });
       if (!updated) {
         throw new NotFoundError("Turn not found");

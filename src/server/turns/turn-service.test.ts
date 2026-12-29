@@ -260,6 +260,19 @@ describe("turn service", () => {
     );
   });
 
+  it("rejects go to on a responsibility", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      slug: "chores",
+      tasks: [{ id: "task_1", title: "Toilet", instructions: "", position: 0, checklist: [] }],
+    });
+    const service = createTurnService();
+    await expect(service.goto(actor, "family_1", "chores", "person_ben")).rejects.toThrow(
+      "Go To is not allowed on this type",
+    );
+  });
+
   it("rejects go to on a slotted turn", async () => {
     jest.mocked(getTurnForUser).mockResolvedValue({
       ...turn,

@@ -1252,17 +1252,6 @@ function TurnDetail({
             })
           : null}
 
-        {responsibility && rotating ? (
-          <TurnGotoForm
-            participants={turn.participants}
-            holderPersonId={holder?.personId ?? ""}
-            pending={goTo.isPending}
-            onGoto={async (personId) => {
-              await goTo.mutateAsync(personId);
-            }}
-          />
-        ) : null}
-
         {rotating && !slotted && !responsibility ? (
           <TurnGotoForm
             participants={turn.participants}
