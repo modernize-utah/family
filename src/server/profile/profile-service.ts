@@ -35,7 +35,8 @@ function profileFromPerson(person: Person, userId: string): Profile {
     givenName: person.givenName,
     middleName: person.middleName,
     familyName: person.familyName,
-    preferredName: "",
+    preferredName: person.preferredName ?? "",
+    familyTitle: person.familyTitle ?? "",
     displayName: person.displayName,
     bio: "",
     birthDate: person.birthDate,
@@ -75,6 +76,7 @@ export function normalizeProfileInput(input: ProfileInput, { completing = false 
     middleName: trim(input.middleName, 80, "Middle name"),
     familyName,
     preferredName: trim(input.preferredName, 80, "Preferred name"),
+    familyTitle: trim(input.familyTitle, 80, "Family title"),
     displayName: trim(input.displayName, 160, "Display name"),
     bio: input.bio === undefined ? undefined : sanitizeBioHtml(trim(input.bio, BIO_HTML_MAX, "Biography") ?? ""),
     birthDate: input.birthDate === undefined ? undefined : input.birthDate,
@@ -147,6 +149,9 @@ export function createProfileService() {
           return await updateCurrentPersonProfile(userId, next);
         }
         await ensureProfile({ id: userId });
+        if (next.familyTitle !== undefined) {
+          await ensurePersonForUser({ id: userId });
+        }
         return await updateProfile(userId, next);
       } catch (error) {
         if (isUniqueConflict(error)) {
@@ -193,6 +198,13 @@ export function createProfileService() {
       }
       await ensureProfile({ id: userId });
       await ensurePersonForUser({ id: userId });
+      if (!next.preferredName) {
+        // Onboarding starts blank, so keep a preferred name the family already set.
+        const person = await findPersonForUser(userId);
+        if (person?.preferredName) {
+          return completeOnboarding(userId, { ...next, preferredName: person.preferredName });
+        }
+      }
       return completeOnboarding(userId, next);
     },
   };

@@ -5,6 +5,7 @@ export type Profile = {
   middleName: string;
   familyName: string;
   preferredName: string;
+  familyTitle?: string;
   displayName: string;
   bio: string;
   birthDate: string | null;
@@ -25,7 +26,11 @@ export type Person = {
   givenName: string;
   middleName: string;
   familyName: string;
+  preferredName?: string;
+  familyTitle?: string;
   displayName: string;
+  /** Set when the viewer shares an immediate family with this person. */
+  householdName?: string;
   birthDate: string | null;
   sex: string | null;
   phone: string;
@@ -37,6 +42,7 @@ export type ProfileInput = {
   middleName?: string;
   familyName?: string;
   preferredName?: string;
+  familyTitle?: string;
   displayName?: string;
   bio?: string;
   birthDate?: string | null;
@@ -51,6 +57,8 @@ export type PersonDetailsPatch = {
   givenName?: string;
   middleName?: string;
   familyName?: string;
+  preferredName?: string;
+  familyTitle?: string;
   slug?: string;
   altEmail?: string | null;
   phone?: string | null;

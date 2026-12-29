@@ -27,7 +27,7 @@ jest.mock("../hooks/use-turns", () => ({
         taskId: "task_1",
         taskTitle: "Tub",
         personId: "person_ben",
-        personName: "Ben Lovelace",
+        personName: "Ben",
         roundNumber: 1,
       },
     ],

@@ -1,3 +1,4 @@
+import { householdName } from "@/lib/person-name";
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { asBoolean, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
@@ -39,7 +40,7 @@ function personName(row: Record<string, unknown> | null | undefined): string {
     return "Family member";
   }
   const person = mapPerson(row);
-  return person.displayName || person.givenName || "Family member";
+  return householdName(person);
 }
 
 function mapAssignment(
@@ -111,7 +112,7 @@ async function namesFor(
   return new Map(
     people.map((row) => {
       const person = mapPerson(row);
-      return [person.id, { name: person.displayName || person.givenName || "Family member", email: person.email }];
+      return [person.id, { name: householdName(person), email: person.email }];
     }),
   );
 }
@@ -365,7 +366,7 @@ export async function personContact(userId: string, personId: string): Promise<{
       return null;
     }
     const person = mapPerson(row);
-    return { name: person.displayName || person.givenName || "Family member", email: person.email };
+    return { name: householdName(person), email: person.email };
   });
 }
 

@@ -1,9 +1,11 @@
 /**
  * @jest-environment jsdom
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ProfileForm } from "./profile-form";
+
+const mockUpdate = jest.fn();
 
 jest.mock("../hooks/use-me", () => ({
   useProfile: () => ({
@@ -30,7 +32,7 @@ jest.mock("../hooks/use-me", () => ({
     isLoading: false,
     data: { person: { slug: "ada-lovelace", userId: "user_ada" } },
   }),
-  useUpdateProfile: () => ({ mutateAsync: jest.fn(), isPending: false, isError: false, isSuccess: false }),
+  useUpdateProfile: () => ({ mutateAsync: mockUpdate, isPending: false, isError: false, isSuccess: false }),
   useUploadAvatar: () => ({ mutateAsync: jest.fn(), isPending: false }),
   useDeleteAvatar: () => ({ mutateAsync: jest.fn(), isPending: false, isError: false }),
 }));
@@ -51,5 +53,14 @@ describe("profile details avatar", () => {
     expect(screen.getByText("Avatar")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change photo" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  });
+
+  it("saves the family title", () => {
+    render(<ProfileForm />);
+
+    fireEvent.change(screen.getByLabelText("Family title"), { target: { value: "Mom" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ familyTitle: "Mom" }));
   });
 });

@@ -1,3 +1,4 @@
+import { householdName } from "@/lib/person-name";
 import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
 import {
@@ -129,9 +130,14 @@ function redactPerson(
   extras: { preferredName?: string; bio?: string; image?: string | null },
 ): { person: Person; profile: Pick<Profile, "preferredName" | "bio" | "image"> | null } {
   const allow = (key: BuiltinFieldKey) => canViewBuiltinField(key, visibilities[key], person.id, index);
+  const immediate = index.immediate.has(person.id);
+  const preferredName = extras.preferredName || person.preferredName || "";
   return {
     person: {
       ...person,
+      preferredName: allow("preferredName") ? preferredName : "",
+      familyTitle: immediate ? (person.familyTitle ?? "") : "",
+      ...(immediate ? { householdName: householdName({ ...person, preferredName }) } : {}),
       email: allow("email") ? person.email : null,
       username: allow("username") ? person.username : null,
       altEmail: allow("altEmail") ? person.altEmail : "",
@@ -144,7 +150,7 @@ function redactPerson(
       phone: allow("phone") ? person.phone : "",
     },
     profile: {
-      preferredName: allow("preferredName") ? extras.preferredName ?? "" : "",
+      preferredName: allow("preferredName") ? preferredName : "",
       bio: allow("bio") ? extras.bio ?? "" : "",
       image: allow("image") ? extras.image ?? null : null,
     },
@@ -209,10 +215,15 @@ async function notifySecretAccess(owner: Person, viewer: Person, field: CustomFi
   if (!owner.email) {
     return;
   }
+  const immediate = index.immediate.has(owner.id);
+  const nameOf = (person: Person) =>
+    immediate
+      ? householdName(person, "A family member")
+      : person.displayName || person.givenName || "A family member";
   await sendSecretAccessEmail({
     to: owner.email,
-    ownerName: owner.displayName || owner.givenName || "A family member",
-    viewerName: viewer.displayName || viewer.givenName || "A family member",
+    ownerName: nameOf(owner),
+    viewerName: nameOf(viewer),
     fieldLabel: field.label,
   }).catch(() => undefined);
 }

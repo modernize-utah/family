@@ -1,3 +1,4 @@
+import { householdName } from "@/lib/person-name";
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { asBoolean, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { createId, withScope, type ScopedClient } from "@/server/db/scoped";
@@ -458,7 +459,12 @@ export async function personDisplayName(userId: string, familyId: string, person
     if (!person) {
       return "Family member";
     }
-    return asString(person.displayName) || asString(person.givenName) || "Family member";
+    return householdName({
+      familyTitle: asString(person.familyTitle),
+      preferredName: asString(person.preferredName),
+      givenName: asString(person.givenName),
+      displayName: asString(person.displayName),
+    });
   });
 }
 

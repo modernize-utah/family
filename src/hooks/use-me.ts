@@ -41,8 +41,8 @@ export function useUpdateProfile() {
         body: JSON.stringify(input),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["profile"] });
-      await queryClient.invalidateQueries({ queryKey: ["me"] });
+      // Names appear across the app, so refresh every cached view.
+      await queryClient.invalidateQueries();
     },
   });
 }

@@ -11,12 +11,13 @@ import { useOpenThread } from "@/hooks/use-chat";
 import { useMessageablePeople } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { api } from "@/lib/api";
+import { visiblePersonName } from "@/lib/person-name";
 import { personFullName } from "@/lib/slug";
 import type { ChatMessage } from "@/server/chat/types";
 import type { FamilyMember } from "@/server/family/types";
 
 function memberName(member: FamilyMember) {
-  return member.person.displayName || personFullName(member.person) || "Family member";
+  return visiblePersonName(member.person);
 }
 
 export function NewMessagePane() {
@@ -46,7 +47,9 @@ export function NewMessagePane() {
     if (!needle) {
       return true;
     }
-    return `${memberName(member)} ${member.person.email ?? ""}`.toLowerCase().includes(needle);
+    return `${memberName(member)} ${personFullName(member.person)} ${member.person.email ?? ""}`
+      .toLowerCase()
+      .includes(needle);
   });
 
   function addPerson(personId: string) {

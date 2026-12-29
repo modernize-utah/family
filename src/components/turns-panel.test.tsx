@@ -58,8 +58,8 @@ const slottedTurn: Turn = {
   queuePersonIds: ["person_cambry", "person_maiya"],
   roundNumber: 1,
   participants: [
-    { personId: "person_cambry", name: "Cambry Elizabeth Baddley", position: 0 },
-    { personId: "person_maiya", name: "Maiya Paige Baddley", position: 1 },
+    { personId: "person_cambry", name: "Cambry", position: 0 },
+    { personId: "person_maiya", name: "Maiya", position: 1 },
   ],
   slots: [],
   currentAssignments: [
@@ -69,7 +69,7 @@ const slottedTurn: Turn = {
       taskId: "task_toilet",
       taskTitle: "Toilet",
       personId: "person_cambry",
-      personName: "Cambry Elizabeth Baddley",
+      personName: "Cambry",
     },
     {
       slotId: null,
@@ -77,7 +77,7 @@ const slottedTurn: Turn = {
       taskId: "task_tub",
       taskTitle: "Tub",
       personId: "person_maiya",
-      personName: "Maiya Paige Baddley",
+      personName: "Maiya",
     },
   ],
   completions: [],
@@ -115,7 +115,7 @@ const simpleTurn: Turn = {
   rotate: true,
   slots: [],
   currentAssignments: [
-    { slotId: null, slotName: null, personId: "person_cambry", personName: "Cambry Elizabeth Baddley" },
+    { slotId: null, slotName: null, personId: "person_cambry", personName: "Cambry" },
   ],
 };
 
@@ -166,7 +166,6 @@ describe("turns panel", () => {
     expect(within(cambry as HTMLElement).queryByText("Tub")).toBeNull();
     expect(within(maiya as HTMLElement).getByText("Tub")).toBeInTheDocument();
     expect(within(maiya as HTMLElement).queryByText("Toilet")).toBeNull();
-    expect(within(cambry as HTMLElement).queryByText("Cambry Elizabeth Baddley")).toBeNull();
     expect(screen.queryByLabelText("Go to")).toBeNull();
     expect(screen.queryByRole("button", { name: "Go To" })).toBeNull();
   });
@@ -323,13 +322,13 @@ describe("turns panel", () => {
           slotId: null,
           slotName: null,
           personId: "person_cambry",
-          personName: "Cambry Elizabeth Baddley",
+          personName: "Cambry",
         },
         {
           slotId: null,
           slotName: null,
           personId: "person_maiya",
-          personName: "Maiya Paige Baddley",
+          personName: "Maiya",
         },
       ],
     };
@@ -353,6 +352,6 @@ describe("turns panel", () => {
     expect(screen.getByLabelText("Go to")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Go To" })).toBeDisabled();
     expect(screen.getByRole("option", { name: "Choose a person" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Cambry Elizabeth Baddley" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Cambry" })).toBeNull();
   });
 });

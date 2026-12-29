@@ -203,7 +203,7 @@ export function useAddMember(familyId: string) {
 }
 
 export function useUpdateMember(familyId: string) {
-  const invalidate = useInvalidateFamily(familyId);
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: {
       personId: string;
@@ -212,6 +212,8 @@ export function useUpdateMember(familyId: string) {
       givenName?: string;
       middleName?: string;
       familyName?: string;
+      preferredName?: string;
+      familyTitle?: string;
       altEmail?: string;
       phone?: string;
       birthDate?: string | null;
@@ -226,6 +228,8 @@ export function useUpdateMember(familyId: string) {
           givenName: input.givenName,
           middleName: input.middleName,
           familyName: input.familyName,
+          preferredName: input.preferredName,
+          familyTitle: input.familyTitle,
           altEmail: input.altEmail,
           phone: input.phone,
           birthDate: input.birthDate,
@@ -233,7 +237,8 @@ export function useUpdateMember(familyId: string) {
           slug: input.slug,
         }),
       }),
-    onSuccess: invalidate,
+    // Member names appear across the app, so refresh every cached view.
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 }
 

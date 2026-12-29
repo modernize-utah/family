@@ -1,3 +1,4 @@
+import { householdName } from "@/lib/person-name";
 import type { Actor } from "@/server/auth/actor";
 import {
   addTurnCommentForUser,
@@ -1103,7 +1104,7 @@ export function createTurnService() {
           turn,
           actorPersonId: person.id,
           assigneePersonId: input.personId,
-          assigneeName: assignment?.personName ?? person.displayName,
+          assigneeName: assignment?.personName ?? householdName(person),
           taskId: task.id,
           taskTitle: task.title,
           members,

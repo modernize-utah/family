@@ -1,3 +1,4 @@
+import { householdName } from "@/lib/person-name";
 import type { Actor } from "@/server/auth/actor";
 import { signedInUserId } from "@/server/auth/actor";
 import { runWithoutActingPerson } from "@/server/auth/acting-context";
@@ -47,7 +48,7 @@ async function membershipsForUser(userId: string) {
         familyName: family.name,
         personId: member.personId,
         kinship: member.kinship,
-        displayName: member.person.displayName || member.person.givenName || "Family member",
+        displayName: householdName(member.person),
         slug: member.person.slug,
         userId: member.person.userId,
         username: member.person.username,

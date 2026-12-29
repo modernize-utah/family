@@ -1,3 +1,4 @@
+import { householdName } from "@/lib/person-name";
 import type { Actor } from "@/server/auth/actor";
 import { isAppAdminEmail } from "@/server/app-admin";
 import { decryptSecret, encryptSecret } from "@/server/privacy/crypto";
@@ -453,7 +454,7 @@ export function createCanvasService() {
         const member = members.find((item) => item.personId === id);
         people.push({
           personId: id,
-          name: member?.person.displayName || member?.person.givenName || (await personDisplayName(userId, family.id, id)),
+          name: householdName(member?.person, "") || (await personDisplayName(userId, family.id, id)),
           connected: connections.some((item) => item.personId === id) || feeds.some((item) => item.personId === id),
         });
       }

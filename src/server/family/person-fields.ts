@@ -100,6 +100,8 @@ export type PersonDetailsInput = {
   givenName?: string;
   middleName?: string;
   familyName?: string;
+  preferredName?: string;
+  familyTitle?: string;
   email?: string | null;
   altEmail?: string | null;
   phone?: string | null;
@@ -117,6 +119,8 @@ export function normalizePersonDetails(input: PersonDetailsInput, { requireGiven
     givenName,
     middleName: trimField(input.middleName, 80, "Middle name"),
     familyName: trimField(input.familyName, 80, "Family name"),
+    preferredName: trimField(input.preferredName, 80, "Preferred name"),
+    familyTitle: trimField(input.familyTitle, 80, "Family title"),
     email,
     altEmail: normalizeAltEmail(input.altEmail, email ?? null),
     phone: normalizePhone(input.phone),

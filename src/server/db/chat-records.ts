@@ -1,3 +1,5 @@
+import type { Person } from "@/server/profile/types";
+import { householdName } from "@/lib/person-name";
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { createId, withScope } from "@/server/db/scoped";
 import { asIso, asString, asStringOrNull } from "@/server/db/map";
@@ -16,7 +18,10 @@ function asKind(value: unknown): ConversationKind {
   return "family_group";
 }
 
-function personLabel(person: { displayName?: string; givenName?: string } | null | undefined): string {
+function personLabel(person: Person | null | undefined, householdIds: Set<string>): string {
+  if (person && householdIds.has(person.id)) {
+    return householdName(person);
+  }
   return person?.displayName || person?.givenName || "Family member";
 }
 
@@ -73,6 +78,7 @@ function conversationVisible(
 async function mapMessage(
   db: { person: { findFirst: (args?: object) => Promise<Record<string, unknown> | null> } },
   row: Record<string, unknown>,
+  householdIds: Set<string>,
 ): Promise<ChatMessage> {
   const sender = await db.person.findFirst({ where: { id: asString(row.senderPersonId) } });
   const person = sender ? mapPerson(sender) : null;
@@ -80,7 +86,7 @@ async function mapMessage(
     id: asString(row.id),
     conversationId: asString(row.conversationId),
     senderPersonId: asString(row.senderPersonId),
-    senderName: personLabel(person),
+    senderName: personLabel(person, householdIds),
     body: asString(row.body),
     createdAt: asIso(row.createdAt) ?? "",
   };
@@ -95,6 +101,7 @@ async function summarizeConversation(
   },
   conversation: Record<string, unknown>,
   selfPersonId: string,
+  householdIds: Set<string>,
 ): Promise<ConversationSummary> {
   const conversationId = asString(conversation.id);
   const members = await db.conversationMember.findMany({ where: { conversationId } });
@@ -104,7 +111,7 @@ async function summarizeConversation(
     where: { conversationId },
     orderBy: { createdAt: "desc" },
   });
-  const last = messages[0] ? await mapMessage(db, messages[0]) : null;
+  const last = messages[0] ? await mapMessage(db, messages[0], householdIds) : null;
   const unreadCount = messages.filter((message) => {
     if (asString(message.senderPersonId) === selfPersonId) {
       return false;
@@ -130,7 +137,7 @@ async function summarizeConversation(
     const names: string[] = [];
     for (const member of others) {
       const person = await db.person.findFirst({ where: { id: asString(member.personId) } });
-      names.push(personLabel(person ? mapPerson(person) : null));
+      names.push(personLabel(person ? mapPerson(person) : null, householdIds));
     }
     title = names.length > 0 ? names.join(", ") : kind === "group" ? "Group message" : "Direct message";
   }
@@ -240,7 +247,7 @@ export async function listConversationsForUser(userId: string): Promise<Conversa
       }
       const members = await db.conversationMember.findMany({ where: { conversationId: asString(conversation.id) } });
       if (conversationVisible(conversation, members, person.id, scope, messageableIds)) {
-        summaries.push(await summarizeConversation(db, conversation, person.id));
+        summaries.push(await summarizeConversation(db, conversation, person.id, scope.memberIds));
       }
     }
     return summaries.sort((a, b) => (b.lastMessage?.createdAt ?? "").localeCompare(a.lastMessage?.createdAt ?? ""));
@@ -269,7 +276,7 @@ export async function getConversationForUser(userId: string, conversationId: str
     if (!scope || !conversationVisible(conversation, members, person.id, scope, messageableIds)) {
       return null;
     }
-    const summary = await summarizeConversation(db, conversation, person.id);
+    const summary = await summarizeConversation(db, conversation, person.id, scope.memberIds);
     return {
       ...summary,
       memberPersonIds: members.map((member) => asString(member.personId)),
@@ -302,7 +309,7 @@ export async function listMessagesForUser(userId: string, conversationId: string
     });
     const messages: ChatMessage[] = [];
     for (const row of rows) {
-      messages.push(await mapMessage(db, row));
+      messages.push(await mapMessage(db, row, scope.memberIds));
     }
     return messages;
   });
@@ -348,7 +355,7 @@ export async function createMessageForUser(
       where: { conversationId, personId: person.id },
       data: { lastReadAt: new Date() },
     });
-    return mapMessage(db, created);
+    return mapMessage(db, created, scope.memberIds);
   });
 }
 
@@ -420,7 +427,7 @@ export async function findOrCreateThread(userId: string, personIds: string[]): P
         });
       }
     }
-    const summary = await summarizeConversation(db, conversation, self.id);
+    const summary = await summarizeConversation(db, conversation, self.id, scope.memberIds);
     const members = await db.conversationMember.findMany({
       where: { conversationId: asString(conversation.id) },
     });

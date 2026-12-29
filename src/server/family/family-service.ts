@@ -1,3 +1,4 @@
+import { householdName } from "@/lib/person-name";
 import type { Actor } from "@/server/auth/actor";
 import {
   addMembershipRecord,
@@ -154,8 +155,8 @@ async function deliverFamilyInvite(userId: string, family: Family, person: Perso
     await sendFamilyInviteEmail({
       to: email,
       familyName: family.name,
-      inviteeName: person.displayName || personFullName(person) || email,
-      inviterName: inviter?.displayName || (inviter ? personFullName(inviter) : "") || "A family member",
+      inviteeName: householdName(person, email),
+      inviterName: householdName(inviter, "A family member"),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "The email could not be sent";
@@ -518,6 +519,8 @@ export function createFamilyService() {
         input.givenName !== undefined ||
         input.middleName !== undefined ||
         input.familyName !== undefined ||
+        input.preferredName !== undefined ||
+        input.familyTitle !== undefined ||
         input.altEmail !== undefined ||
         input.phone !== undefined ||
         input.birthDate !== undefined ||
@@ -553,6 +556,8 @@ export function createFamilyService() {
                   givenName: details.givenName,
                   middleName: details.middleName,
                   familyName: details.familyName,
+                  preferredName: details.preferredName,
+                  familyTitle: details.familyTitle,
                   altEmail: details.altEmail,
                   phone: details.phone,
                   birthDate: details.birthDate,
@@ -573,11 +578,14 @@ export function createFamilyService() {
             givenName: details.givenName,
             middleName: details.middleName,
             familyName: details.familyName,
+            preferredName: details.preferredName,
+            familyTitle: details.familyTitle,
             altEmail: details.altEmail,
             phone: details.phone,
             birthDate: details.birthDate,
             sex: details.sex,
             displayName: displayNameFrom({
+              preferredName: details.preferredName ?? target.person.preferredName,
               givenName: details.givenName ?? target.person.givenName,
               middleName: details.middleName ?? target.person.middleName,
               familyName: details.familyName ?? target.person.familyName,

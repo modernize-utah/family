@@ -411,6 +411,8 @@ export async function updatePersonDetailsRecord(
     givenName?: string;
     middleName?: string;
     familyName?: string;
+    preferredName?: string;
+    familyTitle?: string;
     slug?: string;
     altEmail?: string;
     phone?: string;
@@ -435,9 +437,12 @@ export async function updatePersonDetailsRecord(
         givenName,
         middleName,
         familyName,
+        ...(input.preferredName !== undefined ? { preferredName: input.preferredName } : {}),
+        ...(input.familyTitle !== undefined ? { familyTitle: input.familyTitle } : {}),
         displayName:
           input.displayName ??
-          [givenName, middleName, familyName].filter(Boolean).join(" ").trim(),
+          ((input.preferredName ?? asString(current.preferredName)) ||
+            [givenName, middleName, familyName].filter(Boolean).join(" ").trim()),
         ...(input.slug !== undefined ? { slug: input.slug } : {}),
         ...(input.altEmail !== undefined ? { altEmail: input.altEmail } : {}),
         ...(input.phone !== undefined ? { phone: input.phone } : {}),

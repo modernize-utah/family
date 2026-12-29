@@ -12,6 +12,7 @@ import { BiographyHtml } from "@/components/biography-html";
 import { OpenFamilyLink } from "@/components/open-family-link";
 import { canonicalGender } from "@/server/family/person-fields";
 import { useMe } from "@/hooks/use-me";
+import { visiblePersonName } from "@/lib/person-name";
 
 function detail(label: string, value: string | null | undefined) {
   if (!value) {
@@ -38,6 +39,9 @@ export function PersonCard({ personId }: { personId: string }) {
   }
 
   const { person: record, profile, families, relationships, customFields } = person.data;
+  const name = visiblePersonName(record);
+  const fullName = [record.givenName, record.middleName, record.familyName].filter(Boolean).join(" ");
+  const showFullName = Boolean(record.householdName && fullName && fullName !== name);
   const canMessage = Boolean(record.userId) && record.id !== me.data?.person.id;
 
   async function onMessage() {
@@ -52,7 +56,7 @@ export function PersonCard({ personId }: { personId: string }) {
           <Avatar className="size-14" size="lg">
             {profile?.image ? <AvatarImage src={profile.image} alt="" /> : null}
             <AvatarFallback>
-              {(record.displayName || record.givenName || "A")
+              {name
                 .split(/\s+/)
                 .filter(Boolean)
                 .slice(0, 2)
@@ -62,7 +66,7 @@ export function PersonCard({ personId }: { personId: string }) {
           </Avatar>
           <div>
           <h1 className="text-2xl font-semibold">
-            {record.displayName || `${record.givenName} ${record.middleName} ${record.familyName}`.replace(/\s+/g, " ").trim()}
+            {name}
           </h1>
           <p className="text-sm text-muted-foreground">
             {record.userId ? "Claimed account" : "No account yet"}
@@ -82,12 +86,12 @@ export function PersonCard({ personId }: { personId: string }) {
           <CardTitle>Details</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-1">
-          {detail("Middle name", record.middleName)}
+          {showFullName ? detail("Full name", fullName) : detail("Middle name", record.middleName)}
           {detail("Gender", canonicalGender(record.sex) ?? record.sex)}
           {detail("Birth date", record.birthDate)}
           {detail("Phone", record.phone)}
           {detail("Alternate email", record.altEmail)}
-          {!record.middleName && !record.sex && !record.birthDate && !record.phone && !record.altEmail ? (
+          {!showFullName && !record.middleName && !record.sex && !record.birthDate && !record.phone && !record.altEmail ? (
             <p className="text-sm text-muted-foreground">No extra details recorded yet.</p>
           ) : null}
         </CardContent>

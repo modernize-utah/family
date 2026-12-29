@@ -37,9 +37,8 @@ import {
 } from "@/hooks/use-turns";
 import { useFamilies, useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
-import { participantPillLabel } from "@/lib/participant-label";
 import { nextMatchingDate, reminderOptionsFor } from "@/lib/responsibility-schedule";
-import { personFullName } from "@/lib/slug";
+import { householdName } from "@/lib/person-name";
 import { canManageFamilyMembers } from "@/server/family/constants";
 import {
   DAILY_WHEN_LABELS,
@@ -60,15 +59,7 @@ const selectClass = "h-8 w-full rounded-lg border border-input bg-transparent px
 type TurnsView = "turns" | "responsibilities";
 
 function memberName(member: FamilyMember) {
-  return member.person.displayName || personFullName(member.person) || "Family member";
-}
-
-function personFirstName(personName: string, members: FamilyMember[], personId: string) {
-  const givenName = members.find((member) => member.personId === personId)?.person.givenName?.trim();
-  if (givenName) {
-    return givenName;
-  }
-  return personName.trim().split(/\s+/)[0] || personName;
+  return householdName(member.person);
 }
 
 function taskHasDetails(task: Turn["tasks"][number]) {
@@ -283,7 +274,7 @@ function TurnForm({
   const intervalOptions = responsibility ? RESPONSIBILITY_INTERVALS : TURN_INTERVALS.filter((value) => value !== "once");
   const participantOptions = members.map((member) => ({
     value: member.personId,
-    label: responsibility ? participantPillLabel(member) : memberName(member),
+    label: memberName(member),
   }));
 
   return (
@@ -732,12 +723,10 @@ function taskChecklistComplete(
 
 function ResponsibilityTasks({
   turn,
-  members,
   currentPersonId,
   canHelp,
 }: {
   turn: Turn;
-  members: FamilyMember[];
   currentPersonId: string;
   canHelp: boolean;
 }) {
@@ -757,8 +746,8 @@ function ResponsibilityTasks({
   const reviewing = reviewCard
     ? cards.find((card) => card.personId === reviewCard.personId && card.task.id === reviewCard.taskId)
     : null;
-  const openFirstName = openTask ? personFirstName(openTask.personName, members, openTask.personId) : "";
-  const reviewFirstName = reviewing ? personFirstName(reviewing.personName, members, reviewing.personId) : "";
+  const openFirstName = openTask ? openTask.personName : "";
+  const reviewFirstName = reviewing ? reviewing.personName : "";
   const openAssignee = openTask ? currentPersonId === openTask.personId : false;
   const openCanCheckItems = Boolean(openTask && (openAssignee || canHelp));
   const openRecorded = openTask ? recordedTaskCheck(turn, openTask.task.id, openTask.personId) : undefined;
@@ -792,7 +781,7 @@ function ResponsibilityTasks({
         const canMarkDone = turn.trackIfDone && (assignee || canHelp);
         const canVerify = turn.requiresCheck && checker;
         const checklistReady = taskChecklistComplete(turn, card.task, card.personId, optimisticChecklist);
-        const firstName = personFirstName(card.personName, members, card.personId);
+        const firstName = card.personName;
         const hasDetails = taskHasDetails(card.task);
         return (
           <div
@@ -1241,7 +1230,6 @@ function TurnDetail({
         {responsibility ? (
           <ResponsibilityTasks
             turn={turn}
-            members={members}
             currentPersonId={currentPersonId}
             canHelp={canHelp}
           />
@@ -1329,7 +1317,7 @@ function TurnDetail({
               const assignee = currentPersonId === assignment.personId;
               return (
                 <div key={assignment.personId} className="rounded-lg border px-3 py-2">
-                  <p className="text-sm font-medium">{personFirstName(assignment.personName, members, assignment.personId)}</p>
+                  <p className="text-sm font-medium">{assignment.personName}</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     {turn.trackIfDone ? (
                       <Button

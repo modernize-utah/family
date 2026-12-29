@@ -34,6 +34,7 @@ import { useFamilies } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { isFamilyWorkspacePath } from "@/lib/family-sections";
 import { pageTitle } from "@/lib/page-title";
+import { householdName } from "@/lib/person-name";
 import { familyPath } from "@/lib/slug";
 import { cn } from "@/lib/utils";
 import { signOutAction } from "@/server/auth/actions";
@@ -50,7 +51,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const conversations = useConversations();
   const me = useMe();
   const acting = me.data?.proxy?.active ? me.data.proxy.actingPerson : null;
-  const displayName = acting?.displayName || acting?.givenName || user.name;
+  const displayName = householdName(acting ?? me.data?.person, "") || householdName({ displayName: user.name }, "");
   const displayImage = acting ? null : (me.data?.profile.image ?? user.image);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CHILD_KINSHIPS, PARENT_KINSHIPS } from "@/server/family/constants";
 import { useFamilyTree } from "@/hooks/use-families";
+import { householdName } from "@/lib/person-name";
 import { OpenFamilyLink } from "@/components/open-family-link";
 
 export function FamilyTree({ familyId }: { familyId: string }) {
@@ -39,7 +40,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           <CardContent className="flex flex-col gap-2">
             {parents.map((member) => (
               <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
-                {member.person.displayName || member.person.givenName} · {member.kinship}
+                {householdName(member.person)} · {member.kinship}
               </Link>
             ))}
           </CardContent>
@@ -52,7 +53,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           <CardContent className="flex flex-col gap-2">
             {children.map((member) => (
               <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
-                {member.person.displayName || member.person.givenName} · {member.kinship}
+                {householdName(member.person)} · {member.kinship}
               </Link>
             ))}
           </CardContent>
@@ -64,7 +65,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           <CardContent className="flex flex-col gap-2">
             {others.map((member) => (
               <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
-                {member.person.displayName || member.person.givenName} · {member.kinship}
+                {householdName(member.person)} · {member.kinship}
               </Link>
             ))}
           </CardContent>

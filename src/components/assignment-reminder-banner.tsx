@@ -9,10 +9,6 @@ import {
   useResponsibilityReminders,
 } from "@/hooks/use-turns";
 
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || name;
-}
-
 export function AssignmentReminderBanner() {
   const reminders = useResponsibilityReminders();
   const readyAlerts = useReadyAlerts();
@@ -29,8 +25,8 @@ export function AssignmentReminderBanner() {
       <div className="flex flex-col gap-2">
         {readyItems.map((alert) => {
           const label = alert.taskTitle
-            ? `${firstName(alert.personName)} → ${alert.taskTitle}`
-            : `${firstName(alert.personName)} → ${alert.title}`;
+            ? `${alert.personName} → ${alert.taskTitle}`
+            : `${alert.personName} → ${alert.title}`;
           return (
             <div key={alert.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <p>

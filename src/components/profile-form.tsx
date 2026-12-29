@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
 import { ProfilePicUploader } from "@/components/profile-pic-uploader";
 import { useMe, useProfile, useUpdateProfile } from "@/hooks/use-me";
+import { householdName } from "@/lib/person-name";
 import type { Profile } from "@/server/profile/types";
 
 function ProfileFields({
@@ -24,6 +25,7 @@ function ProfileFields({
   const [middleName, setMiddleName] = useState(profile.middleName);
   const [familyName, setFamilyName] = useState(profile.familyName);
   const [preferredName, setPreferredName] = useState(profile.preferredName);
+  const [familyTitle, setFamilyTitle] = useState(profile.familyTitle ?? "");
   const [birthDate, setBirthDate] = useState(profile.birthDate ?? "");
   const [sex, setSex] = useState(profile.sex ?? "");
   const [phone, setPhone] = useState(profile.phone);
@@ -37,6 +39,7 @@ function ProfileFields({
       middleName,
       familyName,
       preferredName,
+      familyTitle,
       birthDate: birthDate || null,
       sex: sex || null,
       phone,
@@ -54,7 +57,7 @@ function ProfileFields({
       <CardContent className="flex flex-col gap-4">
         <ProfilePicUploader
           image={profile.image}
-          name={profile.displayName || `${profile.givenName} ${profile.familyName}`.trim() || "A"}
+          name={householdName(profile, "A")}
           disabled={!canSavePhoto}
         />
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
@@ -72,9 +75,25 @@ function ProfileFields({
               <Input id="familyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} required />
             </div>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="preferredName">Preferred name</Label>
-            <Input id="preferredName" value={preferredName} onChange={(event) => setPreferredName(event.target.value)} />
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="preferredName">Preferred name</Label>
+              <Input id="preferredName" value={preferredName} onChange={(event) => setPreferredName(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="familyTitle">Family title</Label>
+              <Input
+                id="familyTitle"
+                value={familyTitle}
+                maxLength={80}
+                placeholder="Dad, Mom"
+                aria-describedby="familyTitleHelp"
+                onChange={(event) => setFamilyTitle(event.target.value)}
+              />
+              <p id="familyTitleHelp" className="text-xs text-muted-foreground">
+                Your immediate family sees this in place of your first or preferred name.
+              </p>
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="personSlug">Slug</Label>

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { householdName } from "@/lib/person-name";
 import { useRouter } from "next/navigation";
 import { HiOutlineChevronDown } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,7 @@ export function ProxySwitcher() {
             className="inline-flex h-9 max-w-44 items-center gap-1 rounded-md border border-border px-2 text-sm hover:bg-muted"
             aria-label="Switch Member"
           >
-            <span className="truncate">{acting ? acting.displayName || acting.givenName : "Switch Member"}</span>
+            <span className="truncate">{acting ? householdName(acting) : "Switch Member"}</span>
             <HiOutlineChevronDown className="size-4 shrink-0" aria-hidden />
           </button>
         </DropdownMenuTrigger>
@@ -140,7 +141,7 @@ export function ProxyBanner() {
   if (!acting) {
     return null;
   }
-  const name = acting.displayName || acting.givenName || "this member";
+  const name = householdName(acting, "this member");
   return (
     <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm">
       <p>Switched to {name}. You can use the app as they would when signed in.</p>

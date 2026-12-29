@@ -35,10 +35,11 @@ import {
 } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { familyPath, memberPath, personFullName, slugFromName } from "@/lib/slug";
+import { householdName } from "@/lib/person-name";
 import type { FamilyMember } from "@/server/family/types";
 
 function memberName(member: FamilyMember) {
-  return member.person.displayName || personFullName(member.person) || "Family member";
+  return householdName(member.person);
 }
 
 function AddMemberForm({
@@ -283,6 +284,8 @@ function MemberEditor({
     givenName?: string;
     middleName?: string;
     familyName?: string;
+    preferredName?: string;
+    familyTitle?: string;
     slug?: string;
     altEmail?: string;
     phone?: string;
@@ -313,6 +316,8 @@ function MemberEditor({
   const [givenName, setGivenName] = useState(member.person.givenName);
   const [middleName, setMiddleName] = useState(member.person.middleName);
   const [familyName, setFamilyName] = useState(member.person.familyName);
+  const [preferredName, setPreferredName] = useState(member.person.preferredName ?? "");
+  const [familyTitle, setFamilyTitle] = useState(member.person.familyTitle ?? "");
   const [slug, setSlug] = useState(member.person.slug);
   const [altEmail, setAltEmail] = useState(member.person.altEmail);
   const [phone, setPhone] = useState(member.person.phone);
@@ -336,6 +341,8 @@ function MemberEditor({
             givenName,
             middleName,
             familyName,
+            preferredName,
+            familyTitle,
             altEmail,
             phone,
             birthDate: birthDate || null,
@@ -374,6 +381,22 @@ function MemberEditor({
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="editFamilyName">Family name</Label>
               <Input id="editFamilyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editPreferredName">Preferred name</Label>
+              <Input id="editPreferredName" value={preferredName} onChange={(event) => setPreferredName(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="editFamilyTitle">Family title</Label>
+              <Input
+                id="editFamilyTitle"
+                value={familyTitle}
+                maxLength={80}
+                placeholder="Dad, Mom"
+                onChange={(event) => setFamilyTitle(event.target.value)}
+              />
             </div>
           </div>
           <div className="grid gap-3 md:grid-cols-2">

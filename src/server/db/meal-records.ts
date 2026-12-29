@@ -9,7 +9,7 @@ import type {
   MealRuleSet,
   MealRuleSetGrant,
 } from "@/server/meals/types";
-import { personFullName } from "@/lib/slug";
+import { householdName } from "@/lib/person-name";
 
 function asIntArray(value: unknown): number[] {
   if (!Array.isArray(value)) {
@@ -90,13 +90,16 @@ async function personName(db: ScopedClient, personId: string): Promise<string> {
   if (!person) {
     return "";
   }
-  return (
-    personFullName({
+  return householdName(
+    {
+      familyTitle: asString(person.familyTitle),
+      preferredName: asString(person.preferredName),
       givenName: asString(person.givenName),
       middleName: asString(person.middleName),
       familyName: asString(person.familyName),
       displayName: asString(person.displayName),
-    }) || asString(person.displayName)
+    },
+    "",
   );
 }
 

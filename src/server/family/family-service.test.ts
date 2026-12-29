@@ -423,7 +423,7 @@ describe("family service", () => {
       member({
         personId: "person_new",
         pendingInvite: true,
-        person: person({ id: "person_new", userId: null, email: "new@example.com", displayName: "Annabella" }),
+        person: person({ id: "person_new", userId: null, email: "new@example.com", givenName: "Annabella", displayName: "Annabella" }),
       }),
     );
     jest.mocked(findPendingInvite).mockResolvedValue({

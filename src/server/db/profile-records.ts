@@ -37,6 +37,8 @@ export function mapPerson(row: Record<string, unknown>): Person {
     givenName: asString(row.givenName),
     middleName: asString(row.middleName),
     familyName: asString(row.familyName),
+    preferredName: asString(row.preferredName),
+    familyTitle: asString(row.familyTitle),
     displayName: asString(row.displayName),
     birthDate: asDateOnly(row.birthDate),
     sex: asStringOrNull(row.sex),
@@ -48,7 +50,11 @@ export function mapPerson(row: Record<string, unknown>): Person {
 export async function findProfile(userId: string): Promise<Profile | null> {
   return withScope({ type: "user", userId }, async (db) => {
     const row = await db.profile.findFirst({ where: { userId } });
-    return row ? mapProfile(row) : null;
+    if (!row) {
+      return null;
+    }
+    const person = await db.person.findFirst({ where: { userId } });
+    return { ...mapProfile(row), familyTitle: asString(person?.familyTitle) };
   });
 }
 
@@ -119,16 +125,18 @@ export async function ensureProfile(user: {
     if (again) {
       return mapProfile(again);
     }
+    const person = await db.person.findFirst({ where: { userId: user.id } });
     const created = await db.profile.create({
       data: {
         id: createId("profile"),
         userId: user.id,
         displayName: user.name ?? "",
+        preferredName: asString(person?.preferredName),
         image: user.image ?? null,
         updatedAt: new Date(),
       },
     });
-    return mapProfile(created);
+    return { ...mapProfile(created), familyTitle: asString(person?.familyTitle) };
   });
 }
 
@@ -194,7 +202,8 @@ export async function updateProfileImage(userId: string, image: string | null): 
     await db.profile.updateMany({ where: { userId }, data: { image } });
     await db.user.updateMany({ where: { id: userId }, data: { image } });
     const updated = await db.profile.findFirst({ where: { userId } });
-    return mapProfile(updated ?? current);
+    const person = await db.person.findFirst({ where: { userId } });
+    return { ...mapProfile(updated ?? current), familyTitle: asString(person?.familyTitle) };
   });
 }
 
@@ -244,6 +253,8 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
         givenName: next.givenName,
         middleName: next.middleName,
         familyName: next.familyName,
+        preferredName: next.preferredName,
+        ...(input.familyTitle !== undefined ? { familyTitle: input.familyTitle } : {}),
         displayName: next.displayName,
         slug: nextSlug,
         birthDate: next.birthDate,
@@ -257,7 +268,7 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
       data: { slug: nextSlug },
     });
     const updated = await db.profile.findFirst({ where: { userId } });
-    return mapProfile(updated ?? current);
+    return { ...mapProfile(updated ?? current), familyTitle: input.familyTitle ?? asString(person?.familyTitle) };
   });
 }
 
@@ -270,10 +281,12 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
     const givenName = input.givenName ?? asString(person.givenName);
     const middleName = input.middleName ?? asString(person.middleName);
     const familyName = input.familyName ?? asString(person.familyName);
+    const preferredName = input.preferredName ?? asString(person.preferredName);
+    const familyTitle = input.familyTitle ?? asString(person.familyTitle);
     const displayName =
       input.displayName ??
       displayNameFrom({
-        preferredName: input.preferredName ?? "",
+        preferredName,
         givenName,
         middleName,
         familyName,
@@ -288,6 +301,8 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
         givenName,
         middleName,
         familyName,
+        preferredName,
+        familyTitle,
         displayName,
         slug: nextSlug,
         birthDate: input.birthDate === undefined ? person.birthDate : input.birthDate ? new Date(input.birthDate) : null,
@@ -304,7 +319,8 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
       givenName: mapped.givenName,
       middleName: mapped.middleName,
       familyName: mapped.familyName,
-      preferredName: input.preferredName ?? "",
+      preferredName: mapped.preferredName ?? "",
+      familyTitle: mapped.familyTitle ?? "",
       displayName: mapped.displayName,
       bio: input.bio ?? "",
       birthDate: mapped.birthDate,
@@ -328,7 +344,8 @@ export async function completeOnboarding(userId: string, input: ProfileInput): P
     if (!updated) {
       throw new Error("Profile is missing");
     }
-    return mapProfile(updated);
+    const person = await db.person.findFirst({ where: { userId } });
+    return { ...mapProfile(updated), familyTitle: asString(person?.familyTitle) };
   });
 }
 
