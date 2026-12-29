@@ -35,6 +35,7 @@ import {
   updateProfile,
 } from "@/server/db/profile-records";
 import { createChildOnMuAuth, parentEmailForUser } from "@/server/auth/mu-auth-child";
+import { setMuAuthChildPassword } from "@/server/auth/mu-auth-credentials";
 import { normalizeChildUsername } from "@/server/auth/mu-auth-child-contract";
 import {
   canManageFamilyMembers,
@@ -673,6 +674,33 @@ export function createFamilyService() {
       } finally {
         metric("child_accounts.create_duration_ms", Date.now() - startedAt);
       }
+      const member = await getMembership(userId, familyId, target.personId);
+      if (!member) {
+        throw new NotFoundError("Member not found");
+      }
+      return member;
+    },
+
+    async setChildPassword(
+      actor: Actor,
+      familyId: string,
+      personId: string,
+      password: string,
+    ): Promise<FamilyMember> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      familyId = family.id;
+      await requireEditor(userId, familyId);
+      const target = await getMembershipByIdOrSlug(userId, familyId, personId);
+      if (!target) {
+        throw new NotFoundError("Member not found");
+      }
+      requireChildAccountTarget(target);
+      const username = target.person.username?.trim();
+      if (!username) {
+        throw new ValidationError("Create a Modernize Utah account for this child before setting a password");
+      }
+      await setMuAuthChildPassword(userId, username, password);
       const member = await getMembership(userId, familyId, target.personId);
       if (!member) {
         throw new NotFoundError("Member not found");

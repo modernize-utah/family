@@ -36,6 +36,7 @@ import {
   updateConnectionStatus,
 } from "@/server/db/connection-records";
 import { createChildOnMuAuth, parentEmailForUser } from "@/server/auth/mu-auth-child";
+import { setMuAuthChildPassword } from "@/server/auth/mu-auth-credentials";
 import { updatePersonDetailsRecord } from "@/server/db/family-records";
 import { addClaimedMemberToFamilyConversation, ensureFamilyConversation } from "@/server/db/chat-records";
 import { sendFamilyInviteEmail } from "@/server/email/invite-email";
@@ -94,6 +95,10 @@ jest.mock("../db/profile-records", () => ({
 jest.mock("../auth/mu-auth-child", () => ({
   createChildOnMuAuth: jest.fn(),
   parentEmailForUser: jest.fn(async () => "ada@example.com"),
+}));
+
+jest.mock("../auth/mu-auth-credentials", () => ({
+  setMuAuthChildPassword: jest.fn(),
 }));
 
 jest.mock("../db/chat-records", () => ({
@@ -798,6 +803,69 @@ describe("family service", () => {
       }),
     ).rejects.toBeInstanceOf(ValidationError);
     expect(createChildOnMuAuth).not.toHaveBeenCalled();
+  });
+
+  it("sets a child password for an existing Modernize Utah account", async () => {
+    const child = person({
+      id: "person_new",
+      userId: null,
+      username: "byron",
+      email: "byron@example.com",
+      slug: "byron",
+      givenName: "Byron",
+      familyName: "Lovelace",
+      displayName: "Byron Lovelace",
+    });
+    jest.mocked(getMembershipByIdOrSlug).mockResolvedValue(
+      member({
+        id: "fmem_new",
+        personId: "person_new",
+        kinship: "son",
+        accessRole: "viewer",
+        person: child,
+      }),
+    );
+    jest.mocked(getMembership).mockResolvedValue(
+      member({
+        id: "fmem_new",
+        personId: "person_new",
+        kinship: "son",
+        accessRole: "viewer",
+        person: child,
+      }),
+    );
+    jest.mocked(setMuAuthChildPassword).mockResolvedValue({ status: true });
+
+    const families = createFamilyService();
+    const updated = await families.setChildPassword(actor, "family_1", "person_new", "new-child-password");
+
+    expect(setMuAuthChildPassword).toHaveBeenCalledWith("user_1", "byron", "new-child-password");
+    expect(updated.person.username).toBe("byron");
+  });
+
+  it("rejects setting a password before the child has an account", async () => {
+    jest.mocked(getMembershipByIdOrSlug).mockResolvedValue(
+      member({
+        id: "fmem_new",
+        personId: "person_new",
+        kinship: "son",
+        accessRole: "viewer",
+        person: person({
+          id: "person_new",
+          userId: null,
+          username: null,
+          slug: "byron",
+          givenName: "Byron",
+          familyName: "Lovelace",
+        }),
+      }),
+    );
+
+    const families = createFamilyService();
+    await expect(families.setChildPassword(actor, "family_1", "person_new", "new-child-password")).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    expect(setMuAuthChildPassword).not.toHaveBeenCalled();
   });
 
   it("rejects creating a second immediate family", async () => {

@@ -260,6 +260,18 @@ export function useCreateChildAccount(familyId: string) {
   });
 }
 
+export function useSetChildPassword(familyId: string) {
+  const invalidate = useInvalidateFamily(familyId);
+  return useMutation({
+    mutationFn: (input: { personId: string; password: string }) =>
+      api<{ member: FamilyMember }>(`/api/v1/families/${familyId}/members/${input.personId}/password`, {
+        method: "PUT",
+        body: JSON.stringify({ password: input.password }),
+      }),
+    onSuccess: invalidate,
+  });
+}
+
 export function useResendInvite(familyId: string) {
   const invalidate = useInvalidateFamily(familyId);
   return useMutation({

@@ -131,6 +131,38 @@ export async function authenticateMuAuthPincode(actorUserId: string, pincode: st
   }
 }
 
+function requirePassword(password: string) {
+  if (password.length < 12 || password.length > 128) {
+    throw new ValidationError("Password must be 12 to 128 characters");
+  }
+  return password;
+}
+
+export async function setMuAuthChildPassword(actorUserId: string, username: string, password: string) {
+  const childUsername = username.trim().toLowerCase();
+  if (!childUsername) {
+    throw new ValidationError("This child needs a Modernize Utah username before a password can be set");
+  }
+  const next = requirePassword(password);
+  const token = await tokenFor(actorUserId);
+  const response = await muAuthFetch(token, "/api/auth/set-password", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password: next, username: childUsername }),
+  });
+  const body = await readBody(response);
+  if (response.status === 401 || response.status === 403) {
+    if (body.code === "PASSWORD_FORBIDDEN") {
+      throw new ForbiddenError(body.error || "That account cannot be used here");
+    }
+    throw new ForbiddenError("Sign in with Modernize Utah again before setting a child password");
+  }
+  if (!response.ok) {
+    throw new ValidationError(body.error || "Modernize Utah could not set that child password");
+  }
+  return { status: true as const };
+}
+
 export async function saveMuAuthPincode(
   actorUserId: string,
   input: { pincode: string; currentPincode?: string },

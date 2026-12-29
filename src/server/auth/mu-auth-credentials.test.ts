@@ -3,6 +3,7 @@ import {
   memberHasMuAuthAccount,
   muAuthPincodeCheckForMember,
   saveMuAuthPincode,
+  setMuAuthChildPassword,
 } from "@/server/auth/mu-auth-credentials";
 import { ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 
@@ -82,6 +83,26 @@ describe("saveMuAuthPincode", () => {
 
   it("rejects a short pincode before calling mu-auth", async () => {
     await expect(saveMuAuthPincode("user_1", { pincode: "123" })).rejects.toBeInstanceOf(ValidationError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("setMuAuthChildPassword", () => {
+  it("sets a child password with the signed-in parent token and username", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ status: true, userId: "user_child" }));
+
+    await expect(setMuAuthChildPassword("user_1", "Byron", "new-child-password")).resolves.toEqual({ status: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://mu-auth.test/api/auth/set-password",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ password: "new-child-password", username: "byron" }),
+      }),
+    );
+  });
+
+  it("rejects a short password before calling mu-auth", async () => {
+    await expect(setMuAuthChildPassword("user_1", "byron", "short")).rejects.toBeInstanceOf(ValidationError);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

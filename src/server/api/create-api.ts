@@ -80,6 +80,10 @@ const childAccountInput = z.object({
   allowOauth: z.boolean().optional(),
 });
 
+const childPasswordInput = z.object({
+  password: z.string(),
+});
+
 const memberPatch = z.object({
   kinship: z.string().optional(),
   accessRole: z.string().optional(),
@@ -570,6 +574,29 @@ export function createApi(deps: {
         },
         201,
       );
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.put("/families/:familyId/members/:personId/password", async (c) => {
+    if (!deps.families) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = childPasswordInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        member: await deps.families.setChildPassword(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("personId"),
+          parsed.data.password,
+        ),
+      });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

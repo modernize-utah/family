@@ -21,6 +21,8 @@ Set `FIELD_ENCRYPTION_KEY` to encrypt secret custom fields. If it is missing, th
 
 Secret unlock and Switch Member accept a 6-digit pincode. Pincode checks call `POST /api/auth/authenticate-pincode` with the stored OAuth access token. Settings can save the pincode with create or update pincode routes.
 
+A parent can set a child's Modernize Utah password from the family member page. Family calls `POST /api/auth/set-password` with the parent access token and the child username. The password must be 12 to 128 characters. Child sign-in uses the parent email, child username, and that password.
+
 Set `CRON_SECRET` so `/api/cron/responsibility-reminders` can send due responsibility reminder emails. Opening Responsibilities also fires due reminders for the person responsible. The same secret authorizes `/api/cron/google-calendar-sync`, `/api/cron/google-tasks-sync`, and `/api/cron/canvas-sync`.
 
 Set `APP_ADMIN_EMAILS` to a comma-separated list of Modernize Utah emails. Those accounts can open Settings → App and store encrypted Canvas school URLs and developer keys.

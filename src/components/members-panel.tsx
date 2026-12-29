@@ -30,6 +30,7 @@ import {
   useFamilyMembers,
   useRemoveMember,
   useResendInvite,
+  useSetChildPassword,
   useUpdateMember,
 } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
@@ -265,9 +266,11 @@ function MemberEditor({
   onRemove,
   onResendInvite,
   onCreateAccount,
+  onSetPassword,
   invitePending,
   inviteSent,
   accountPending,
+  passwordPending,
 }: {
   member: FamilyMember;
   familySlug: string;
@@ -296,9 +299,11 @@ function MemberEditor({
     email?: string;
     allowOauth?: boolean;
   }) => Promise<unknown>;
+  onSetPassword?: (password: string) => Promise<unknown>;
   invitePending?: boolean;
   inviteSent?: boolean;
   accountPending?: boolean;
+  passwordPending?: boolean;
 }) {
   const router = useRouter();
   const claimed = Boolean(member.person.userId);
@@ -317,6 +322,8 @@ function MemberEditor({
   const [accessRole, setAccessRole] = useState(member.accessRole);
   const [username, setUsername] = useState(member.person.username || member.person.slug);
   const [password, setPassword] = useState("");
+  const [nextPassword, setNextPassword] = useState("");
+  const [passwordSaved, setPasswordSaved] = useState(false);
   const [email, setEmail] = useState(member.person.email ?? "");
   const [allowOauth, setAllowOauth] = useState(false);
   const childKinship = CHILD_KINSHIPS.has(member.kinship);
@@ -519,6 +526,40 @@ function MemberEditor({
           </Button>
         </div>
       ) : null}
+      {canEdit && childKinship && member.person.username && onSetPassword ? (
+        <div className="flex flex-col gap-3 rounded-lg border border-input p-3">
+          <p className="text-sm font-medium">Child sign-in password</p>
+          <p className="text-sm text-muted-foreground">
+            Set the Modernize Utah password this child uses with the parent email and username{" "}
+            {member.person.username}.
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="setChildPassword">New password</Label>
+            <Input
+              id="setChildPassword"
+              type="password"
+              value={nextPassword}
+              onChange={(event) => setNextPassword(event.target.value)}
+              autoComplete="new-password"
+              minLength={12}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending || passwordPending || nextPassword.length < 12}
+            onClick={async () => {
+              setPasswordSaved(false);
+              await onSetPassword(nextPassword);
+              setNextPassword("");
+              setPasswordSaved(true);
+            }}
+          >
+            {passwordPending ? "Saving password…" : "Set password"}
+          </Button>
+          {passwordSaved ? <p className="text-sm text-muted-foreground">Password saved.</p> : null}
+        </div>
+      ) : null}
     </form>
   );
 }
@@ -539,6 +580,7 @@ export function MembersPanel({
   const remove = useRemoveMember(familyId);
   const resendInvite = useResendInvite(familyId);
   const createAccount = useCreateChildAccount(familyId);
+  const setPassword = useSetChildPassword(familyId);
   const [inviteSent, setInviteSent] = useState(false);
   const self = members.data?.find((member) => member.personId === me.data?.person.id);
   const canEdit = Boolean(self && canManageFamilyMembers(self));
@@ -633,7 +675,8 @@ export function MembersPanel({
                 update.isPending ||
                 remove.isPending ||
                 resendInvite.isPending ||
-                createAccount.isPending
+                createAccount.isPending ||
+                setPassword.isPending
               }
               error={
                 update.isError
@@ -644,11 +687,14 @@ export function MembersPanel({
                       ? resendInvite.error.message
                       : createAccount.isError
                         ? createAccount.error.message
-                        : undefined
+                        : setPassword.isError
+                          ? setPassword.error.message
+                          : undefined
               }
               invitePending={resendInvite.isPending}
               inviteSent={inviteSent}
               accountPending={createAccount.isPending}
+              passwordPending={setPassword.isPending}
               onSave={(input) => update.mutateAsync({ personId: selected.personId, ...input }).then((result) => result.member)}
               onRemove={async () => {
                 await remove.mutateAsync(selected.personId);
@@ -661,6 +707,9 @@ export function MembersPanel({
               }}
               onCreateAccount={async (input) => {
                 await createAccount.mutateAsync({ personId: selected.personId, ...input });
+              }}
+              onSetPassword={async (password) => {
+                await setPassword.mutateAsync({ personId: selected.personId, password });
               }}
             />
           ) : null}
