@@ -11,13 +11,12 @@ import {
   HiOutlineCalendarDays,
   HiOutlineAcademicCap,
   HiOutlineClipboardDocumentList,
-  HiOutlineCake,
   HiOutlineBars3,
   HiOutlineUser,
   HiOutlineCog6Tooth,
   HiOutlineHome,
 } from "react-icons/hi2";
-import { PanelLeft } from "lucide-react";
+import { PanelLeft, Utensils } from "lucide-react";
 import { AssignmentReminderBanner } from "@/components/assignment-reminder-banner";
 import { BrandLogo } from "@/components/brand-logo";
 import { ProxyBanner, ProxySwitcher } from "@/components/proxy-switcher";
@@ -174,7 +173,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                 : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
             )}
           >
-            <HiOutlineCake className="size-5 shrink-0" aria-hidden />
+            <Utensils className="size-5 shrink-0" strokeWidth={1.5} aria-hidden />
             {compact ? <span className="sr-only">Meals</span> : <span>Meals</span>}
           </Link>
           <Link
