@@ -83,6 +83,7 @@ export type ScopedClient = {
   aiSafetyEvent: Delegate;
   agentConversation: Delegate;
   agentMessage: Delegate;
+  agentAttachment: Delegate;
   mcpOAuthClient: Delegate;
   mcpOAuthCode: Delegate;
   mcpOAuthGrant: Delegate;

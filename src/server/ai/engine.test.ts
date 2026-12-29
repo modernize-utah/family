@@ -44,6 +44,7 @@ function setup(child = false, verdict: (stage: string) => SafetyCategory = () =>
     close: async () => undefined,
   };
   const offered: string[][] = [];
+  const prompts: unknown[] = [];
   async function send(steps: Step[], body: object = chatBody()) {
     const start = await startTurn(body, { scope: { userId: "u1", personId: "p1" }, child, chatEnabled: true }, {
       store: memory.store,
@@ -56,6 +57,7 @@ function setup(child = false, verdict: (stage: string) => SafetyCategory = () =>
     let index = 0;
     const model = new MockLanguageModelV4({
       doStream: async (options) => {
+        prompts.push(options.prompt);
         offered.push((options.tools ?? []).map((tool) => tool.name));
         return { stream: simulateReadableStream({ chunks: chunks(steps[index], index++) }) };
       },
@@ -70,7 +72,7 @@ function setup(child = false, verdict: (stage: string) => SafetyCategory = () =>
   }
   const stored = () => memory.chats.get(CHAT_ID)!;
   const approvalId = () => stored().messages.at(-1)!.parts.find((part) => part.approval)!.approval!.id;
-  return { ...memory, call, send, stored, approvalId, offered };
+  return { ...memory, call, send, stored, approvalId, offered, prompts };
 }
 
 it("streams a reply, loads tools on demand, and records usage", async () => {
@@ -165,4 +167,15 @@ it("talks to the MCP server in-process with the bearer token", async () => {
   expect(await source.call("notes_list", {})).toEqual({ notes: [{ title: "Hi" }] });
   expect([...seen]).toEqual(["Bearer tok"]);
   await source.close();
+});
+
+it("sends attachments to the model and stores only references", async () => {
+  const t = setup();
+  t.upload("f1");
+  t.upload("f2", "text/plain", "Picnic at noon");
+  await t.send([{ text: "Nice" }], chatBody({ message: "Look", attachmentIds: ["f1", "f2"] }));
+  const prompt = JSON.stringify(t.prompts[0]);
+  expect(prompt).toContain('"mediaType":"image/jpeg"');
+  expect(prompt).toContain("Picnic at noon");
+  expect(t.stored().messages[0].parts[0]).toMatchObject({ type: "file", url: "/api/agent/attachments/f1" });
 });

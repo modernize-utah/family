@@ -33,11 +33,16 @@ export type AiModel = AiRates & {
   isDefault: boolean;
   childAllowed: boolean;
   sortOrder: number;
+  /** Inputs the model accepts, such as "text", "image", and "pdf". Empty until known. */
+  inputModalities: string[];
   ratesSource: string;
   ratesUpdatedAt: string | null;
 };
 
-export type AiModelChoice = Pick<AiModel, "id" | "provider" | "displayName" | "description">;
+export type AiModelChoice = Pick<AiModel, "id" | "provider" | "displayName" | "description" | "isDefault"> & {
+  readsImages: boolean;
+  readsDocuments: boolean;
+};
 
 /** A model reported by a provider's API. Rates are null when no source publishes them. */
 export type AiProviderModel = {
@@ -133,5 +138,7 @@ export type AgentChatRequest = {
   page: string;
   timeZone: string;
   message?: string;
+  /** IDs of files uploaded beforehand. */
+  attachmentIds?: string[];
   approvals?: Array<{ id: string; approved: boolean }>;
 };

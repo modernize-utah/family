@@ -1,7 +1,7 @@
 import type { AiModel } from "@/lib/ai";
 import type { ChatMessage } from "@/server/ai/conversation";
 import type { TurnStore } from "@/server/ai/turn";
-import type { AiSafetyEventData, AiUsageData } from "@/server/db/ai-records";
+import type { AgentAttachmentData, AiSafetyEventData, AiUsageData } from "@/server/db/ai-records";
 
 export const TEST_ENV = { OPENAI_API_KEY: "test" };
 
@@ -18,6 +18,7 @@ export function testModel(overrides: Partial<AiModel> = {}): AiModel {
     isDefault: true,
     childAllowed: true,
     sortOrder: 1,
+    inputModalities: ["text", "image", "pdf"],
     inputRate: 0.5,
     outputRate: 2,
     cacheReadRate: 0.05,
@@ -32,6 +33,7 @@ export function memoryStore(models: AiModel[] = [testModel()]) {
   const chats = new Map<string, { messages: ChatMessage[]; busy: boolean }>();
   const usage: AiUsageData[] = [];
   const safety: AiSafetyEventData[] = [];
+  const files = new Map<string, AgentAttachmentData & { conversationId: string | null }>();
   const store: TurnStore = {
     listModels: async () => models,
     spendSince: async () => usage.reduce((sum, row) => sum + row.costUsd, 0),
@@ -48,8 +50,14 @@ export function memoryStore(models: AiModel[] = [testModel()]) {
     recordUsage: async (_scope, data) => void usage.push(data),
     listSafety: async () => safety,
     recordSafety: async (_scope, data) => void safety.push(data),
+    loadAttachments: async (_scope, ids, conversationId) =>
+      [...files.values()].filter((file) => ids.includes(file.id) && file.conversationId === conversationId),
+    attach: async (_scope, ids, conversationId) => ids.forEach((id) => (files.get(id)!.conversationId = conversationId)),
+    discardAttachments: async (_scope, ids) => ids.forEach((id) => files.delete(id)),
   };
-  return { store, chats, usage, safety };
+  const upload = (id: string, mediaType = "image/jpeg", text: string | null = null) =>
+    files.set(id, { id, filename: `${id}.bin`, mediaType, size: 4, data: Buffer.from("data"), text, conversationId: null });
+  return { store, chats, usage, safety, files, upload };
 }
 
 export const CHAT_ID = "chat-12345678";

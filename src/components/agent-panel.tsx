@@ -10,12 +10,14 @@ import {
   lastAssistantMessageIsCompleteWithApprovalResponses,
   type UIMessage,
 } from "ai";
-import { Check, ChevronDown, History, Loader2, Minus, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Check, ChevronDown, History, Loader2, Minus, Paperclip, SquarePen, Trash2, TriangleAlert, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { fileParts, PendingAttachments, SentAttachments, sentKinds, useAttachments } from "@/components/agent-attachments";
 import { AgentFieldToken, useAgentFields } from "@/components/agent-fields";
 import { AgentMarkdown } from "@/components/agent-markdown";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ATTACHMENT_ACCEPT, attachmentIdFromUrl, modelFitsAttachments, modelForAttachments, type AttachmentKind } from "@/lib/agent-attachments";
 import { collectNames, describeValue, errorMessage, humanize } from "@/lib/agent-view";
 import {
   AGENT_MESSAGE_MAX,
@@ -30,9 +32,9 @@ import {
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Context = Omit<AgentChatRequest, "conversationId" | "message" | "approvals" | "timeZone">;
+type Context = Omit<AgentChatRequest, "conversationId" | "message" | "attachmentIds" | "approvals" | "timeZone">;
 
-const messageText = (message: UIMessage) => message.parts.map((part) => (part.type === "text" ? part.text : "")).join("\n");
+const messageText = (message: UIMessage) => message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 
 function createTransport(read: () => Context) {
   return new DefaultChatTransport({
@@ -45,7 +47,10 @@ function createTransport(read: () => Context) {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       };
       if (last.role === "user") {
-        body.message = messageText(last);
+        const text = messageText(last);
+        const ids = fileParts(last).flatMap((part) => attachmentIdFromUrl(part.url) ?? []);
+        if (text || !ids.length) body.message = text;
+        if (ids.length) body.attachmentIds = ids;
       } else {
         body.approvals = last.parts.flatMap((part) =>
           isToolUIPart(part) && part.state === "approval-responded" && !part.approval.isAutomatic
@@ -121,10 +126,14 @@ function Conversation({
   initial,
   status,
   modelId,
+  switchedTo,
+  onKinds,
   familyId,
   familyName,
   page,
 }: {
+  switchedTo: string | null;
+  onKinds: (kinds: string) => void;
   id: string;
   familyName: string;
   initial: UIMessage[];
@@ -164,6 +173,11 @@ function Conversation({
     },
   });
   const busy = state === "submitted" || state === "streaming";
+  const attachments = useAttachments(status.personId, status.models, setNotice);
+  const picker = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const kinds = [...attachments.kinds, ...sentKinds(messages)].join(",");
+  useEffect(() => onKinds(kinds), [kinds, onKinds]);
   const tokens = useMemo(() => findFieldTokens(messages.filter((m) => m.role === "assistant").map(messageText).join("\n")), [messages]);
   const fields = useAgentFields(tokens);
   const names = useMemo(
@@ -184,12 +198,13 @@ function Conversation({
   function submit(event?: FormEvent) {
     event?.preventDefault();
     const text = draft.trim();
-    if (!text || busy) return;
+    if ((!text && !attachments.pending.length) || busy || attachments.uploading) return;
     const problem = unsafeChatMessage(text, fields.revealedValues());
     setNotice(problem);
     if (problem) return;
     setDraft("");
-    void sendMessage({ text });
+    const files = attachments.take();
+    void sendMessage(!files.length ? { text } : text ? { text, files } : { files });
   }
 
   const last = messages.at(-1);
@@ -198,7 +213,28 @@ function Conversation({
     : ["I want to suggest a meal", "Help me find a gift for someone", "What's on the calendar this week?"];
 
   return (
-    <>
+    <div
+      className="relative flex min-h-0 flex-1 flex-col"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        setDragging(false);
+        attachments.add([...event.dataTransfer.files]);
+      }}
+    >
+      {dragging ? (
+        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/90 text-sm font-medium">
+          Drop files to attach them
+        </div>
+      ) : null}
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-4" role="log" aria-label="Assistant conversation">
         <div className="flex flex-col gap-4">
           {status.child ? (
@@ -218,7 +254,16 @@ function Conversation({
             </div>
           ) : null}
           {messages.map((message) =>
-            message.role === "user" ? (
+            message.role === "user" && fileParts(message).length ? (
+              <div key={message.id} className="ml-8 flex max-w-[calc(100%-2rem)] flex-col items-end gap-2 self-end">
+                <SentAttachments parts={fileParts(message)} />
+                {messageText(message) ? (
+                  <p className="rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground">
+                    {messageText(message)}
+                  </p>
+                ) : null}
+              </div>
+            ) : message.role === "user" ? (
               <p key={message.id} className="ml-8 self-end rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm break-words whitespace-pre-wrap text-primary-foreground">
                 {messageText(message)}
               </p>
@@ -265,8 +310,21 @@ function Conversation({
             {notice}
           </p>
         ) : null}
+        {switchedTo ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            Switched to {switchedTo} so the assistant can read your attachments.
+          </p>
+        ) : null}
+        <PendingAttachments attachments={attachments} />
         <Textarea
           aria-label="Message the assistant"
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files];
+            // Copying from a document can put both its text and a picture of it on the clipboard.
+            if (!files.length || event.clipboardData.getData("text/plain")) return;
+            event.preventDefault();
+            attachments.add(files);
+          }}
           placeholder="Ask the assistant…"
           className="max-h-40 min-h-16 resize-none"
           maxLength={AGENT_MESSAGE_MAX}
@@ -283,13 +341,28 @@ function Conversation({
           }}
         />
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">AI can make mistakes. Check important details.</p>
-          <Button type="submit" size="sm" disabled={busy || !draft.trim()}>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            accept={ATTACHMENT_ACCEPT}
+            aria-label="Choose files to attach"
+            onChange={(event) => {
+              attachments.add([...(event.target.files ?? [])]);
+              event.target.value = "";
+            }}
+          />
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Attach files" title="Attach images or documents" onClick={() => picker.current?.click()}>
+            <Paperclip aria-hidden />
+          </Button>
+          <p className="flex-1 text-xs text-muted-foreground">AI can make mistakes. Check important details.</p>
+          <Button type="submit" size="sm" disabled={busy || attachments.uploading || (!draft.trim() && !attachments.pending.length)}>
             Send
           </Button>
         </div>
       </form>
-    </>
+    </div>
   );
 }
 
@@ -315,7 +388,14 @@ export default function AgentPanel({
   const [chosen, setChosen] = useState(status.defaultModelId ?? "");
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const modelId = status.models.some((model) => model.id === chosen) ? chosen : (status.defaultModelId ?? "");
+  const [reported, setReported] = useState<{ chatId: string; kinds: string } | null>(null);
+  const chatId = chat.id;
+  const onKinds = useCallback((kinds: string) => setReported({ chatId, kinds }), [chatId]);
+  const kinds: AttachmentKind[] =
+    reported?.chatId === chatId ? (reported.kinds.split(",").filter(Boolean) as AttachmentKind[]) : sentKinds(chat.messages);
+  const wanted = status.models.find((model) => model.id === chosen) ?? status.models.find((model) => model.id === status.defaultModelId);
+  const active = wanted && (modelForAttachments(status.models, wanted, kinds) ?? wanted);
+  const modelId = active?.id ?? "";
   const historyKey = ["agent", "conversations", status.personId];
   const history = useQuery({
     queryKey: historyKey,
@@ -371,11 +451,15 @@ export default function AgentPanel({
               const models = status.models.filter((model) => model.provider === provider);
               return models.length ? (
                 <optgroup key={provider} label={AI_PROVIDER_LABELS[provider]}>
-                  {models.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.displayName}
-                    </option>
-                  ))}
+                  {models.map((model) => {
+                    const fits = model.id === modelId || modelFitsAttachments(status.models, model, kinds);
+                    return (
+                      <option key={model.id} value={model.id} disabled={!fits}>
+                        {model.displayName}
+                        {fits ? "" : " (unavailable with attachments)"}
+                      </option>
+                    );
+                  })}
                 </optgroup>
               ) : null;
             })}
@@ -422,7 +506,7 @@ export default function AgentPanel({
         </div>
       ) : null}
       <div className={cn("min-h-0 flex-1 flex-col", showHistory ? "hidden" : "flex")}>
-        <Conversation key={chat.id} id={chat.id} initial={chat.messages} status={status} modelId={modelId} familyId={familyId} familyName={familyName} page={page} />
+        <Conversation key={chat.id} id={chat.id} initial={chat.messages} status={status} modelId={modelId} switchedTo={active && active.id !== wanted?.id ? active.displayName : null} onKinds={onKinds} familyId={familyId} familyName={familyName} page={page} />
       </div>
     </aside>
   );

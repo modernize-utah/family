@@ -72,8 +72,9 @@ export default function PrivacyPolicyPage() {
       <section className="flex flex-col gap-2">
         <h2>AI assistant and connected agents</h2>
         <p>
-          The AI assistant is optional. When you use it, Family sends your messages, earlier messages in that chat, and
-          the family information the assistant looks up for you to the provider of the model you choose: OpenAI,
+          The AI assistant is optional. When you use it, Family sends your messages, any files you attach, earlier messages in that chat, and
+          the family information the assistant looks up for you to the provider of the model you choose, or of the model
+          Family switches to so it can read your attachments: OpenAI,
           Anthropic, Google, xAI, or OpenRouter. OpenRouter passes the request to a company that hosts the chosen
           model and does not retain it. That information can include profiles, messages, calendar events, lists, school
           work, and meals that you are allowed to see. Some providers also receive a one-way identifier used to detect
@@ -81,11 +82,11 @@ export default function PrivacyPolicyPage() {
           unlock them. Family does not use your chats to train AI models.
         </p>
         <p>
-          Family stores your assistant chats so you can return to them, and you can delete them from the assistant
+          Family stores your assistant chats and the files you attach so you can return to them, and you can delete them from the assistant
           panel. We also record how much each request used and its estimated cost to enforce daily limits.
         </p>
         <p>
-          Children get a limited assistant. Their messages and the replies are checked by an AI model before they are
+          Children get a limited assistant. Their messages, attachments, and the replies are checked by an AI model before they are
           shown or saved. When a message is blocked, we record the time and general category without the message, and
           parents may be emailed after several blocks in one day. Parents can turn the assistant off for a child.
         </p>
@@ -141,7 +142,7 @@ export default function PrivacyPolicyPage() {
           We keep workspace data while the family account is active. Disconnecting Google Calendar removes stored Google
           tokens and imported events from that connection. Disconnecting Google Tasks removes stored Google tokens and
           imported lists from that connection. Disconnecting Canvas removes stored tokens, planner items, calendar feeds,
-          and school events from that connection. Deleting an assistant chat removes its messages. You can ask a family owner to remove a member or delete family data.
+          and school events from that connection. Deleting an assistant chat removes its messages and attachments. You can ask a family owner to remove a member or delete family data.
         </p>
       </section>
       <section className="flex flex-col gap-2">

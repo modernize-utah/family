@@ -31,6 +31,7 @@ function mapModel(row: Row): AiModel {
     isDefault: asBoolean(row.isDefault),
     childAllowed: asBoolean(row.childAllowed),
     sortOrder: num(row.sortOrder),
+    inputModalities: Array.isArray(row.inputModalities) ? row.inputModalities.map((item) => asString(item)) : [],
     inputRate: num(row.inputRate),
     outputRate: num(row.outputRate),
     cacheReadRate: numOrNull(row.cacheReadRate),
@@ -40,7 +41,10 @@ function mapModel(row: Row): AiModel {
   };
 }
 
-export type AiModelData = Omit<AiModel, "id" | "ratesUpdatedAt"> & { ratesUpdatedAt: Date | null };
+export type AiModelData = Omit<AiModel, "id" | "ratesUpdatedAt" | "inputModalities"> & {
+  ratesUpdatedAt: Date | null;
+  inputModalities?: string[];
+};
 
 const MODEL_ORDER = [{ sortOrder: "asc" }, { displayName: "asc" }];
 
@@ -53,6 +57,8 @@ export async function listAiModels(): Promise<AiModel[]> {
 export async function updateAiModelRates(id: string, data: Partial<AiModelData>) {
   await withScope({ type: "ai-job" }, (db) => db.aiModel.updateMany({ where: { id }, data }));
 }
+
+export const updateAiModelInputs = (id: string, inputModalities: string[]) => updateAiModelRates(id, { inputModalities });
 
 export async function replaceAiProviderModels(provider: AiProvider, models: StoredProviderModel[]) {
   await withScope({ type: "ai-job" }, async (db) => {
@@ -323,5 +329,97 @@ export async function deleteAgentConversation(scope: PersonScope, id: string) {
   return asPerson(
     scope,
     async (db) => count(await db.agentConversation.deleteMany({ where: { id, personId: scope.personId } })) > 0,
+  );
+}
+
+export type AgentAttachmentInfo = { id: string; filename: string; mediaType: string; size: number };
+export type AgentAttachmentData = AgentAttachmentInfo & { data: Buffer; text: string | null };
+
+const ATTACHMENT_INFO = { id: true, filename: true, mediaType: true, size: true };
+
+const mapAttachment = (row: Row): AgentAttachmentInfo => ({
+  id: asString(row.id),
+  filename: asString(row.filename),
+  mediaType: asString(row.mediaType),
+  size: num(row.size),
+});
+
+const mapAttachmentData = (row: Row): AgentAttachmentData => ({
+  ...mapAttachment(row),
+  data: Buffer.from(row.data as Uint8Array),
+  text: asStringOrNull(row.text),
+});
+
+/** Stores an upload that is not yet part of a chat. Returns null when the person's storage is full. */
+export async function createAgentAttachment(
+  scope: PersonScope,
+  file: Omit<AgentAttachmentData, "id">,
+  limits: { pendingSince: Date; maxPending: number; maxBytes: number },
+): Promise<AgentAttachmentInfo | null> {
+  const { personId } = scope;
+  return asPerson(scope, async (db) => {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`agent_attachments:${personId}`}))`;
+    await db.agentAttachment.deleteMany({ where: { personId, conversationId: null, createdAt: { lt: limits.pendingSince } } });
+    const pending = await db.agentAttachment.findMany({
+      where: { personId, conversationId: null },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+      skip: limits.maxPending - 1,
+    });
+    if (pending.length) {
+      await db.agentAttachment.deleteMany({ where: { personId, id: { in: pending.map((row) => row.id) } } });
+    }
+    const [used] = await db.$queryRaw<Array<{ total: number }>>`
+      SELECT COALESCE(SUM("size"), 0)::float8 AS total FROM "agent_attachments" WHERE "person_id" = ${personId}`;
+    if (Number(used?.total ?? 0) + file.size > limits.maxBytes) {
+      return null;
+    }
+    const row = await db.agentAttachment.create({
+      data: { id: createId("aga"), personId, ...file, data: new Uint8Array(file.data) },
+      select: ATTACHMENT_INFO,
+    } as { data: Record<string, unknown> });
+    return mapAttachment(row);
+  });
+}
+
+export async function findAgentAttachment(scope: PersonScope, id: string) {
+  return asPerson(scope, async (db) => {
+    const row = await db.agentAttachment.findFirst({ where: { id, personId: scope.personId } });
+    return row ? mapAttachmentData(row) : null;
+  });
+}
+
+/** Loads attachments that are pending (`conversationId` null) or belong to one chat. */
+export async function loadAgentAttachments(scope: PersonScope, ids: string[], conversationId: string | null) {
+  if (ids.length === 0) {
+    return [];
+  }
+  return asPerson(scope, async (db) =>
+    (await db.agentAttachment.findMany({ where: { id: { in: ids }, personId: scope.personId, conversationId } })).map(
+      mapAttachmentData,
+    ),
+  );
+}
+
+export async function attachAgentAttachments(scope: PersonScope, ids: string[], conversationId: string) {
+  return asPerson(scope, async (db) => {
+    const updated = count(
+      await db.agentAttachment.updateMany({
+        where: { id: { in: ids }, personId: scope.personId, conversationId: null },
+        data: { conversationId },
+      }),
+    );
+    if (updated !== ids.length) {
+      // Throwing rolls the update back.
+      throw new ConflictError("An attachment is no longer available. Attach it again.");
+    }
+  });
+}
+
+export async function deletePendingAgentAttachments(scope: PersonScope, ids: string[]) {
+  return asPerson(
+    scope,
+    async (db) =>
+      count(await db.agentAttachment.deleteMany({ where: { id: { in: ids }, personId: scope.personId, conversationId: null } })) > 0,
   );
 }

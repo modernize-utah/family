@@ -51,9 +51,15 @@ Discovered models are not offered in chat automatically. To offer one, choose Ad
 
 Also set a spending limit in each provider's console, because the in-app cap is an estimate.
 
+### Attachments
+
+Apply the `20261230020000_agent_attachments` migration. People can attach up to five images or documents to a message, each up to 4 MB and 10 MB in total. PDFs can have up to 50 pages. Files are stored privately in the database with the chat and are deleted with it. Each person can keep 200 MB of attachments. Uploads that are never sent expire after a day.
+
+Images and PDFs go to the model directly. The server extracts the text from Word, Excel, PowerPoint, OpenDocument, RTF, and plain text files. When a chat has attachments and the chosen model cannot read both images and PDFs, the chat switches to an available model that can, preferring the same provider and then a default model. Grok models through xAI count as image-only, because xAI accepts PDFs only through stored uploads. OpenRouter PDFs go only to the chosen host. If no available model reads PDFs, the PDF's extracted text is sent instead. What each model accepts comes from the provider or models.dev and refreshes with the daily sync.
+
 ### Children
 
-A person is treated as a child when they are a child member of any family, use a child sign-in, or have a birth date under 18. Children see only models marked for children. A separate call to the cheapest child-allowed model screens each message and reply, and the chat is refused if that check fails. Parents can turn AI access off in Settings → Family. After three blocked messages in a day, parents get an email with no message content. Self-harm and abuse signals get a supportive reply and are not logged or reported.
+A person is treated as a child when they are a child member of any family, use a child sign-in, or have a birth date under 18. Children see only models marked for children. A separate call to the cheapest child-allowed model screens each message, attachment, and reply, and the chat is refused if that check fails. Parents can turn AI access off in Settings → Family. After three blocked messages in a day, parents get an email with no message content. Self-harm and abuse signals get a supportive reply and are not logged or reported.
 
 Before launch, review each provider's current terms for use by minors, including any parental consent, disclosure, and zero-retention requirements. Gemini models start with child use off because the Gemini API terms bar apps likely to be accessed by people under 18. Confirm that Gemini can be offered at all in this app before setting `GEMINI_API_KEY`. OpenRouter models also start with child use off, because each model and host has its own terms. If Google Calendar or Google Tasks is enabled, also confirm that sending that data to AI providers meets Google's Limited Use requirements.
 

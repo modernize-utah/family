@@ -1,16 +1,25 @@
+import {
+  ATTACHMENTS_MAX_TOTAL_BYTES,
+  ATTACHMENTS_TOO_LARGE,
+  attachmentKind,
+  modelForAttachments,
+  NO_ATTACHMENT_MODEL,
+} from "@/lib/agent-attachments";
 import { unsafeChatMessage, type AiModel } from "@/lib/ai";
+import { attachmentPart, attachmentsIn, kindsOf, TURN_MAX_ATTACHMENTS, withInputs } from "@/server/ai/attachments";
 import { aiLimits, availableModels, defaultModel, startOfUtcDay, usageCost, type TokenUsage } from "@/server/ai/config";
 import {
   appendUserMessage,
   applyApprovals,
   chatRequestSchema,
   conversationTitle,
+  recentHistory,
   settleMessage,
   textMessage,
   type ChatMessage,
 } from "@/server/ai/conversation";
 import { looksLikeSelfHarm, replyContent, screen, shouldNotify, SUPPORT_REPLY, type Moderator, type SafetyCategory, type SafetyStage } from "@/server/ai/safety";
-import type { AiSafetyEventData, AiUsageData, PersonScope } from "@/server/db/ai-records";
+import type { AgentAttachmentData, AiSafetyEventData, AiUsageData, PersonScope } from "@/server/db/ai-records";
 
 export const TURN_TIMEOUT_MS = 240_000;
 
@@ -27,12 +36,18 @@ export type TurnStore = {
   recordUsage: (scope: PersonScope, data: AiUsageData) => Promise<void>;
   listSafety: (scope: PersonScope, since: Date) => Promise<AiSafetyEventData[]>;
   recordSafety: (scope: PersonScope, data: AiSafetyEventData) => Promise<void>;
+  /** Loads pending attachments when `conversationId` is null, otherwise those in that chat. */
+  loadAttachments: (scope: PersonScope, ids: string[], conversationId: string | null) => Promise<AgentAttachmentData[]>;
+  attach: (scope: PersonScope, ids: string[], conversationId: string) => Promise<void>;
+  discardAttachments: (scope: PersonScope, ids: string[]) => Promise<unknown>;
 };
 
 export type PreparedTurn = {
   request: ReturnType<typeof chatRequestSchema.parse>;
   model: AiModel;
   messages: ChatMessage[];
+  /** Contents of the recent attachments in `messages`. */
+  attachments: AgentAttachmentData[];
   child: boolean;
   /** Present for children. Screens content and records blocked attempts. */
   guard: ((stage: SafetyStage, content: string) => ReturnType<typeof screen>) | null;
@@ -67,6 +82,8 @@ export async function startTurn(
   deps: {
     store: TurnStore;
     moderator: (model: AiModel, record: (usage: TokenUsage) => Promise<void>) => Moderator;
+    /** Screens images and PDFs. Without it, children cannot attach them. */
+    fileModerator?: (model: AiModel, record: (usage: TokenUsage) => Promise<void>, files: AgentAttachmentData[]) => Moderator;
     notifyGuardians: () => Promise<void>;
     newId: () => string;
     env?: Record<string, string | undefined>;
@@ -96,9 +113,9 @@ export async function startTurn(
     return fail(400, unsafe);
   }
 
-  const models = availableModels(await store.listModels(), { child, env: deps.env });
-  const model = models.find((item) => item.id === request.modelId);
-  if (!model) {
+  const models = availableModels(await store.listModels(), { child, env: deps.env }).map(withInputs);
+  const requested = models.find((item) => item.id === request.modelId);
+  if (!requested) {
     return fail(403, defaultModel(models) ? "That model isn't available. Choose another one." : "AI chat isn't available right now.");
   }
   const limits = aiLimits(deps.env);
@@ -112,6 +129,24 @@ export async function startTurn(
     spent += cost;
   };
 
+  const attachmentIds = request.attachmentIds ?? [];
+  const loaded = attachmentIds.length ? await store.loadAttachments(scope, attachmentIds, null) : [];
+  const added = attachmentIds.flatMap((fileId) => loaded.filter((file) => file.id === fileId));
+  if (added.length !== attachmentIds.length) {
+    return fail(400, "An attachment is no longer available. Attach it again.");
+  }
+  if (added.reduce((sum, file) => sum + file.size, 0) > ATTACHMENTS_MAX_TOTAL_BYTES) {
+    return fail(400, ATTACHMENTS_TOO_LARGE);
+  }
+  const chosen = modelForAttachments(models, requested, kindsOf(added));
+  if (!chosen) {
+    return fail(400, NO_ATTACHMENT_MODEL);
+  }
+  if (!chosen.readsDocuments && added.some((file) => attachmentKind(file.mediaType) === "pdf" && !file.text)) {
+    return fail(400, "That PDF has no readable text, and none of the available models can open scanned PDFs.");
+  }
+  const isNew = Boolean(request.message || added.length);
+
   let guard: PreparedTurn["guard"] = null;
   if (child) {
     const checker = cheapestModel(models)!;
@@ -124,21 +159,51 @@ export async function startTurn(
       }
     };
     guard = (stage, content) => screen(moderate, stage, content, onBlocked);
+    const blocked = async (reply: string): Promise<TurnStart> => {
+      if (attachmentIds.length) {
+        await store.discardAttachments(scope, attachmentIds);
+      }
+      return { kind: "reply", text: reply };
+    };
     if (request.message) {
       const outcome = await guard("input", request.message);
       if (!outcome.allowed) {
-        return { kind: "reply", text: outcome.reply };
+        return blocked(outcome.reply);
+      }
+    }
+    if (added.length) {
+      const written = added.map((file) => [file.filename, file.text ?? ""].join("\n")).join("\n\n");
+      const outcome = await guard("input", written);
+      if (!outcome.allowed) {
+        return blocked(outcome.reply);
+      }
+      const visual = added.filter((file) => attachmentKind(file.mediaType) !== "text" && (chosen.readsDocuments || attachmentKind(file.mediaType) === "image"));
+      if (visual.length) {
+        const viewer = cheapestModel(models.filter((item) => kindsOf(visual).every((kind) => (kind === "image" ? item.readsImages : item.readsDocuments))));
+        const check: Moderator =
+          viewer && deps.fileModerator
+            ? deps.fileModerator(viewer, usageRecorder(store, scope, viewer, "moderation", addCost), visual)
+            : async () => {
+                throw new Error("No model can screen these files");
+              };
+        const seen = await screen(check, "input", visual.map((file) => file.filename).join("\n"), onBlocked);
+        if (!seen.allowed) {
+          return blocked(seen.reply);
+        }
       }
     }
   }
 
   const id = request.conversationId;
   let existing = await store.find(scope, id);
+  // Earlier attachments stay readable on later turns.
+  const earlier = attachmentsIn(recentHistory(existing?.messages ?? [], 29)).slice(-TURN_MAX_ATTACHMENTS);
+  const model = modelForAttachments(models, chosen, [...kindsOf(added), ...earlier.map((item) => item.kind)]) ?? chosen;
   if (!existing) {
-    if (!request.message) {
+    if (!isNew) {
       return fail(404, "That chat no longer exists.");
     }
-    await store.create(scope, { id, title: conversationTitle(request.message), modelId: model.id });
+    await store.create(scope, { id, title: conversationTitle(request.message || added[0].filename), modelId: model.id });
   }
   if (!(await store.claim(scope, id, model.id, TURN_TIMEOUT_MS + 60_000))) {
     return fail(409, "The assistant is still working on this chat. Try again in a moment.");
@@ -147,16 +212,33 @@ export async function startTurn(
     // Reread under the claim so a finished approval is never replayed.
     existing = await store.find(scope, id);
     const history = existing?.messages ?? [];
-    const messages = request.message
-      ? appendUserMessage(history, textMessage(deps.newId(), "user", request.message))
+    const messages = isNew
+      ? appendUserMessage(
+          history,
+          added.length
+            ? {
+                id: deps.newId(),
+                role: "user",
+                parts: [...added.map(attachmentPart), ...(request.message ? [{ type: "text", text: request.message }] : [])],
+              }
+            : textMessage(deps.newId(), "user", request.message ?? ""),
+        )
       : applyApprovals(history, request.approvals ?? []);
     if (!messages) {
       await store.release(scope, id);
       return fail(409, "That request was already answered.");
     }
+    const wanted = attachmentsIn(recentHistory(messages))
+      .slice(-TURN_MAX_ATTACHMENTS)
+      .map((item) => item.id)
+      .filter((fileId) => !attachmentIds.includes(fileId));
+    const attachments = [...(wanted.length ? await store.loadAttachments(scope, wanted, id) : []), ...added];
+    if (attachmentIds.length) {
+      await store.attach(scope, attachmentIds, id);
+    }
     const from = Math.max(0, history.length - 1);
     // Saving now consumes approvals before any action runs.
-    await store.save(scope, id, request.message ? messages : messages.map((m) => settleMessage(m, { keepApprovals: false })), from);
+    await store.save(scope, id, isNew ? messages : messages.map((m) => settleMessage(m, { keepApprovals: false })), from);
 
     let done = false;
     return {
@@ -165,6 +247,7 @@ export async function startTurn(
         request,
         model,
         messages,
+        attachments,
         child,
         guard,
         recordUsage: usageRecorder(store, scope, model, "chat", addCost),

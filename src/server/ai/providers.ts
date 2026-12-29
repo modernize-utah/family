@@ -51,6 +51,8 @@ export function languageModel(
     case "openrouter":
       return createOpenRouter({ apiKey, compatibility: "strict" }).chat(modelId, {
         usage: { include: true },
+        // PDFs go straight to the chosen host, never to a separate parsing service.
+        plugins: [{ id: "file-parser", pdf: { engine: "native" } }],
         provider: {
           // Only hosts that neither retain nor train on family data.
           data_collection: "deny",

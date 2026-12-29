@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AI_PROVIDERS, type AiRates } from "@/lib/ai";
 import { aiLimits, configuredProviders } from "@/server/ai/config";
-import { syncAiModels } from "@/server/ai/provider-models";
+import { fillModelInputs, syncAiModels } from "@/server/ai/provider-models";
 import { isAppAdminEmail } from "@/server/app-admin";
 import { runWithoutActingPerson } from "@/server/auth/acting-context";
 import { signedInUserId, type Actor } from "@/server/auth/actor";
@@ -12,6 +12,7 @@ import {
   listAiProviderModels,
   replaceAiProviderModels,
   updateAiModel,
+  updateAiModelInputs,
   updateAiModelRates,
 } from "@/server/db/ai-records";
 import { findUserEmail } from "@/server/db/canvas-records";
@@ -66,17 +67,22 @@ async function requireAppAdmin(actor: Actor): Promise<string> {
 }
 
 export async function syncAiModelCatalog() {
-  const result = await syncAiModels({ list: listAiModels, update: updateAiModelRates, replace: replaceAiProviderModels });
+  const result = await syncAiModels({ list: listAiModels, update: updateAiModelRates, replace: replaceAiProviderModels, updateInputs: updateAiModelInputs });
   if (result.failed.length > 0) {
     console.error("Some AI model sources failed", result.failed);
   }
   return result;
 }
 
+/** The catalog with each model's accepted inputs filled in where they can be found. */
+export async function listChatModels() {
+  return fillModelInputs(await listAiModels(), updateAiModelInputs);
+}
+
 export const aiCatalogService = {
   async list(actor: Actor) {
     await requireAppAdmin(actor);
-    return { models: await listAiModels(), providers: configuredProviders(), limits: aiLimits() };
+    return { models: await listChatModels(), providers: configuredProviders(), limits: aiLimits() };
   },
   async discovered(actor: Actor) {
     await requireAppAdmin(actor);

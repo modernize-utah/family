@@ -182,6 +182,7 @@ model Person {
   aiChildSetting  AiChildSetting?
   aiSafetyEvents  AiSafetyEvent[]
   agentConversations AgentConversation[]
+  agentAttachments   AgentAttachment[]
   secretPin       PersonSecretPin?
   secretAccessOwned SecretAccessEvent[] @relation("SecretAccessOwner")
   secretAccessViewed SecretAccessEvent[] @relation("SecretAccessViewer")
@@ -1337,6 +1338,8 @@ model AiModel {
   isDefault       Boolean   @default(false) @map("is_default")
   childAllowed    Boolean   @default(false) @map("child_allowed")
   sortOrder       Int       @default(100) @map("sort_order")
+  /// Inputs the model accepts, such as text, image, and pdf. Empty until known.
+  inputModalities String[]  @default([]) @map("input_modalities")
   inputRate       Float     @map("input_rate")
   outputRate      Float     @map("output_rate")
   cacheReadRate   Float?    @map("cache_read_rate")
@@ -1414,15 +1417,16 @@ model AiSafetyEvent {
 }
 
 model AgentConversation {
-  id        String         @id
-  personId  String         @map("person_id")
-  title     String         @default("")
-  modelId   String?        @map("model_id")
-  busyUntil DateTime?      @map("busy_until")
-  createdAt DateTime       @default(now()) @map("created_at")
-  updatedAt DateTime       @updatedAt @map("updated_at")
-  person    Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
-  messages  AgentMessage[]
+  id          String            @id
+  personId    String            @map("person_id")
+  title       String            @default("")
+  modelId     String?           @map("model_id")
+  busyUntil   DateTime?         @map("busy_until")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  person      Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
+  messages    AgentMessage[]
+  attachments AgentAttachment[]
 
   @@unique([id, personId])
   @@index([personId, updatedAt])
@@ -1443,6 +1447,25 @@ model AgentMessage {
   @@unique([conversationId, position])
   @@index([conversationId, personId])
   @@map("agent_messages")
+}
+
+/// A file uploaded to the assistant. It has no conversation until its message is sent.
+model AgentAttachment {
+  id             String             @id
+  personId       String             @map("person_id")
+  conversationId String?            @map("conversation_id")
+  filename       String
+  mediaType      String             @map("media_type")
+  size           Int
+  data           Bytes
+  text           String?            @db.Text
+  createdAt      DateTime           @default(now()) @map("created_at")
+  person         Person             @relation(fields: [personId], references: [id], onDelete: Cascade)
+  conversation   AgentConversation? @relation(fields: [conversationId, personId], references: [id, personId], onDelete: Cascade)
+
+  @@index([personId, createdAt])
+  @@index([conversationId, personId])
+  @@map("agent_attachments")
 }
 
 model McpOAuthClient {

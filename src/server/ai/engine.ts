@@ -20,6 +20,7 @@ import {
   type UIMessageChunk,
 } from "ai";
 import { z } from "zod";
+import { attachmentsIn, convertWithAttachments, nativeFile, withInputs } from "@/server/ai/attachments";
 import type { TokenUsage } from "@/server/ai/config";
 import {
   buildInstructions,
@@ -32,6 +33,7 @@ import {
 } from "@/server/ai/conversation";
 import { MODERATION_INSTRUCTIONS, readableText, SAFETY_CATEGORIES, type Moderator } from "@/server/ai/safety";
 import { reviewReply, TURN_TIMEOUT_MS, type PreparedTurn } from "@/server/ai/turn";
+import type { AgentAttachmentData } from "@/server/db/ai-records";
 import { needsApproval, TOOL_GROUPS, type ToolGroup, type ToolRisk } from "@/server/tools/types";
 
 const MAX_STEPS = 12;
@@ -73,6 +75,38 @@ export function createModerator(model: LanguageModel, record: (usage: TokenUsage
       }
     }
     return "safe";
+  };
+}
+
+/** Screens images and PDFs a child attached. */
+export function createFileModerator(
+  model: LanguageModel,
+  record: (usage: TokenUsage) => Promise<void>,
+  files: AgentAttachmentData[],
+  providerOptions?: Options,
+): Moderator {
+  return async (_stage, content) => {
+    const result = await generateText({
+      model,
+      instructions: `${MODERATION_INSTRUCTIONS}\n\nThese are files a child attached. Ordinary photos of people, pets, places, and school work are safe. Nudity or sexual content in any file is sexual.`,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: `Files attached by a child, with names encoded as a JSON string:\n${JSON.stringify(content)}` },
+            ...files.flatMap((file) => nativeFile(file, { readsImages: true, readsDocuments: true }) ?? []),
+          ],
+        },
+      ],
+      output: Output.object({ schema: z.object({ category: z.enum(SAFETY_CATEGORIES) }) }),
+      maxOutputTokens: 2000,
+      reasoning: "low",
+      maxRetries: 1,
+      timeout: 60_000,
+      providerOptions: providerOptions as never,
+    });
+    await record(tokenUsage(result.usage));
+    return result.output.category;
   };
 }
 
@@ -227,8 +261,11 @@ export async function runTurn(
       page: turn.request.page,
       timeZone: turn.request.timeZone,
       groups,
+      hasAttachments: attachmentsIn(history).length > 0,
     }),
-    messages: await convertToModelMessages(asUi(history), { tools, ignoreIncompleteToolCalls: true }),
+    messages: await convertWithAttachments(history, turn.attachments, withInputs(turn.model), (messages) =>
+      convertToModelMessages(asUi(messages), { tools, ignoreIncompleteToolCalls: true }),
+    ),
     tools,
     prepareStep: () => ({ activeTools: selection.active() }),
     toolApproval: ({ toolCall }) => {

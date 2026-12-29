@@ -61,6 +61,7 @@ export const FAMILY_TABLES = [
   "ai_safety_events",
   "agent_conversations",
   "agent_messages",
+  "agent_attachments",
   "mcp_oauth_clients",
   "mcp_oauth_codes",
   "mcp_oauth_grants",

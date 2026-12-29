@@ -11,7 +11,7 @@ export type CatalogEntry = {
   type?: unknown;
   tool_call?: unknown;
   release_date?: unknown;
-  modalities?: { output?: unknown };
+  modalities?: { input?: unknown; output?: unknown };
   cost?: { input?: unknown; output?: unknown; cache_read?: unknown; cache_write?: unknown };
   limit?: { context?: unknown; output?: unknown };
 };
@@ -46,6 +46,13 @@ const jumps = (before: number, after: number) =>
 export function catalogEntry(catalog: unknown, provider: string, modelId: string): CatalogEntry | null {
   const models = (catalog as Record<string, { models?: Record<string, CatalogEntry> }> | null)?.[provider]?.models;
   return models && Object.hasOwn(models, modelId) ? (models[modelId] ?? null) : null;
+}
+
+/** Normalizes published input modalities. Returns an empty list when none are given. */
+export function inputModalities(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const names = value.filter((item): item is string => typeof item === "string").map((item) => (item === "file" ? "pdf" : item.toLowerCase()));
+  return names.length ? ["text", ...["image", "pdf"].filter((name) => names.includes(name))] : [];
 }
 
 export function catalogQuote(entry: CatalogEntry): RateQuote {

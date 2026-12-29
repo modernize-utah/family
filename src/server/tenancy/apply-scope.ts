@@ -38,6 +38,7 @@ const USER_MODELS = new Set([
   "AiSafetyEvent",
   "AgentConversation",
   "AgentMessage",
+  "AgentAttachment",
   "Membership",
   "Profile",
   "Person",

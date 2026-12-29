@@ -6,6 +6,7 @@ import {
   catalogEntry,
   catalogQuote,
   fetchCatalog,
+  inputModalities,
   validLimit,
   validRate,
   type CatalogEntry,
@@ -34,6 +35,7 @@ type Listed = {
   contextWindow?: number;
   maxOutputTokens?: number;
   rates?: Pick<RateQuote, "inputRate" | "outputRate" | "cacheReadRate" | "cacheWriteRate">;
+  inputs?: string[];
   releasedAt?: Date | null;
   retiresAt?: Date | null;
   /** False keeps the model out of the saved list while still pricing it. */
@@ -159,6 +161,8 @@ const SOURCES: Partial<Record<AiProvider, Source>> = {
         return {
           modelId,
           aliases: strings(model.aliases),
+          // xAI lists only text and image, so PDF support comes from the catalog.
+          inputs: inputModalities(model.input_modalities),
           contextWindow: context.get(modelId) ?? 0,
           rates: {
             inputRate: xaiRate(model.prompt_text_token_price),
@@ -218,6 +222,7 @@ const SOURCES: Partial<Record<AiProvider, Source>> = {
             contextWindow: validLimit(best.host.context_length) || validLimit(model.context_length),
             maxOutputTokens: validLimit(best.host.max_completion_tokens),
             rates: best.rates,
+            inputs: inputModalities(obj(model.architecture).input_modalities),
             releasedAt: date(model.created),
             retiresAt: date(model.expiration_date),
             // Variants such as ":batch" and "~latest" aliases are not plain chat models.
@@ -265,6 +270,46 @@ function merge(provider: AiProvider, listed: Listed, catalog: unknown, now: Date
   };
 }
 
+const catalogInputs = (catalog: unknown, provider: AiProvider, modelId: string) =>
+  inputModalities((catalogEntry(catalog, provider, modelId) ?? catalogEntry(catalog, provider, modelId.replace(/-\d{4}-\d{2}-\d{2}$/, "")))?.modalities?.input);
+
+let lookup: { at: number; sources: Promise<{ catalog: unknown; router: Map<string, string[]> }> } | null = null;
+const LOOKUP_TTL_MS = 60 * 60_000;
+
+async function loadInputSources(fetcher: typeof fetch) {
+  const quick = ((url: string, init?: RequestInit) => fetcher(url, { ...init, signal: AbortSignal.timeout(6000) })) as typeof fetch;
+  const [catalog, router] = await Promise.all([
+    fetchCatalog(quick).catch(() => null),
+    quick("https://openrouter.ai/api/v1/models", { cache: "no-store" })
+      .then(async (response) => (response.ok ? list(obj(await response.json()).data) : []))
+      .catch(() => [] as Json[]),
+  ]);
+  return { catalog, router: new Map(router.map((model) => [str(model.id), inputModalities(obj(model.architecture).input_modalities)])) };
+}
+
+/** Fills in the inputs of models that have not been through a sync yet. */
+export async function fillModelInputs(
+  models: AiModel[],
+  save: (id: string, modalities: string[]) => Promise<void>,
+  fetcher: typeof fetch = fetch,
+): Promise<AiModel[]> {
+  if (models.every((model) => !model.enabled || model.inputModalities.length)) return models;
+  if (!lookup || Date.now() - lookup.at > LOOKUP_TTL_MS) {
+    lookup = { at: Date.now(), sources: loadInputSources(fetcher) };
+  }
+  const { catalog, router } = await lookup.sources;
+  return Promise.all(
+    models.map(async (model) => {
+      if (!model.enabled || model.inputModalities.length) return model;
+      const own = model.provider === "openrouter" ? (router.get(model.modelId) ?? []) : [];
+      const found = own.length ? own : catalogInputs(catalog, model.provider, model.modelId);
+      if (!found.length) return model;
+      await save(model.id, found).catch(() => console.error("Could not save AI model inputs"));
+      return { ...model, inputModalities: found };
+    }),
+  );
+}
+
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : "Request failed");
 
 /**
@@ -275,6 +320,7 @@ export async function syncAiModels(deps: {
   list: () => Promise<AiModel[]>;
   update: (id: string, data: RateUpdate) => Promise<void>;
   replace: (provider: AiProvider, models: StoredProviderModel[]) => Promise<void>;
+  updateInputs?: (id: string, modalities: string[]) => Promise<void>;
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   now?: Date;
@@ -312,6 +358,7 @@ export async function syncAiModels(deps: {
 
   const discovered: AiModelSyncResult["discovered"] = {};
   const quotes = new Map<string, RateQuote>();
+  const inputs = new Map<string, string[]>();
   for (const listing of listings) {
     if (!listing?.listed) {
       continue;
@@ -323,6 +370,15 @@ export async function syncAiModels(deps: {
         continue;
       }
       const model = merge(provider, item, catalog, now);
+      const ids = [model.modelId, ...model.aliases];
+      const listedInputs = ids.map((id) => inputModalities(catalogEntry(catalog, provider, id)?.modalities?.input)).find((found) => found.length) ?? [];
+      const own = item.inputs ?? [];
+      const modalities = own.length ? inputModalities([...own, ...(provider === "xai" && listedInputs.includes("pdf") ? ["pdf"] : [])]) : listedInputs;
+      if (modalities.length) {
+        for (const id of ids) {
+          if (id === model.modelId || !inputs.has(`${provider}:${id}`)) inputs.set(`${provider}:${id}`, modalities);
+        }
+      }
       for (const alias of model.aliases) {
         if (!quotes.has(`${provider}:${alias}`)) {
           quotes.set(`${provider}:${alias}`, model);
@@ -345,6 +401,15 @@ export async function syncAiModels(deps: {
 
   if (!catalog && Object.keys(discovered).length === 0) {
     throw new Error(`No model source answered: ${failed.map((item) => `${item.source} (${item.reason})`).join(", ")}`);
+  }
+
+  if (deps.updateInputs) {
+    for (const model of await deps.list()) {
+      const modalities = inputs.get(`${model.provider}:${model.modelId}`) ?? catalogInputs(catalog, model.provider, model.modelId);
+      if (modalities.length && modalities.join() !== (model.inputModalities ?? []).join()) {
+        await deps.updateInputs(model.id, modalities);
+      }
+    }
   }
 
   const result = await applyRates(

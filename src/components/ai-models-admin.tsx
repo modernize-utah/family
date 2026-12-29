@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { modelInputs } from "@/lib/agent-attachments";
 import {
   AI_PROVIDERS,
   AI_PROVIDER_LABELS,
@@ -77,6 +78,12 @@ function fromDraft(draft: Draft) {
     maxOutputTokens: Number(draft.maxOutputTokens),
     sortOrder: Number(draft.sortOrder),
   };
+}
+
+function readsLabel(model: AiModel) {
+  const { readsImages, readsDocuments } = modelInputs(model.provider, model.modelId, model.inputModalities ?? []);
+  if (readsImages && readsDocuments) return " · Reads images and documents";
+  return readsImages ? " · Reads images" : readsDocuments ? " · Reads documents" : "";
 }
 
 export function AiModelsAdmin() {
@@ -263,6 +270,7 @@ export function AiModelsAdmin() {
                 ${model.inputRate} in / ${model.outputRate} out · {model.enabled ? "Enabled" : "Disabled"}
                 {model.isDefault ? " · Default" : ""}
                 {model.childAllowed ? " · Children" : ""}
+                {readsLabel(model)}
               </p>
               <p className="text-xs text-muted-foreground">
                 {model.modelId} · rates from {model.ratesSource}
