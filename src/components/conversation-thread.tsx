@@ -2,12 +2,11 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useConversation, useConversationMessages, useMarkConversationRead, useSendMessage } from "@/hooks/use-chat";
 import { useMe } from "@/hooks/use-me";
-import { initialsFrom, profileColorOrNull, textColorOn } from "@/lib/person-avatar";
-import { cn } from "@/lib/utils";
 import type { ChatMessage } from "@/server/chat/types";
 
 function formatTime(value: string) {
@@ -123,19 +122,15 @@ export function ConversationThread({
           {groups.map((group) => {
             const mine = group.senderPersonId === me.data?.person.id;
             const name = mine ? "You" : group.senderName;
-            const color = profileColorOrNull(conversation.data.memberColors?.[group.senderPersonId]);
             return (
               <article key={group.items[0]?.id} className="flex gap-3">
-                <div
-                  className={cn(
-                    "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md text-xs font-semibold",
-                    color ? "rounded-full" : mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
-                  )}
-                  style={color ? { backgroundColor: color, border: `4px solid ${color}`, color: textColorOn(color) } : undefined}
+                <PersonAvatar
+                  name={group.senderName}
+                  image={conversation.data.memberImages?.[group.senderPersonId]}
+                  color={conversation.data.memberColors?.[group.senderPersonId]}
+                  className="mt-0.5 size-9"
                   aria-hidden
-                >
-                  {initialsFrom(color && mine ? group.senderName : name) || "?"}
-                </div>
+                />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm">
                     <span className="font-semibold">{name}</span>{" "}

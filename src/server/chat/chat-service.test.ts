@@ -63,6 +63,32 @@ describe("chat service", () => {
     expect(listMessagesForUser).not.toHaveBeenCalled();
   });
 
+  it("adds the member photos the viewer may see to a conversation", async () => {
+    jest.mocked(getConversationForUser).mockResolvedValue({
+      id: "conv_dm",
+      kind: "dm",
+      familyId: null,
+      title: "Byron",
+      unreadCount: 0,
+      lastMessage: null,
+      otherPersonId: "person_2",
+      memberPersonIds: ["person_1", "person_2"],
+      memberColors: { person_2: "#2563eb" },
+    });
+    const visibleImages = jest.fn().mockResolvedValue(new Map([["person_2", "https://example.com/byron.jpg"]]));
+    const chat = createChatService({ fields: { visibleImages } });
+    await expect(chat.get(actor, "conv_dm")).resolves.toMatchObject({
+      memberColors: { person_2: "#2563eb" },
+      memberImages: { person_2: "https://example.com/byron.jpg" },
+    });
+    expect(visibleImages).toHaveBeenCalledWith(actor, ["person_1", "person_2"]);
+
+    visibleImages.mockClear();
+    jest.mocked(getConversationForUser).mockResolvedValue(null);
+    await expect(chat.get(actor, "conv_hidden")).rejects.toBeInstanceOf(NotFoundError);
+    expect(visibleImages).not.toHaveBeenCalled();
+  });
+
   it("sends a message in a conversation the user belongs to", async () => {
     jest.mocked(createMessageForUser).mockResolvedValue({
       id: "msg_1",

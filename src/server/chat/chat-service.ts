@@ -13,6 +13,7 @@ import {
 import { findFamilyForUser, getDefaultFamilyForUser, getMembershipForUser } from "@/server/db/family-records";
 import { findCurrentPerson } from "@/server/db/profile-records";
 import type { ChatMessage, ConversationDetail, ConversationSummary } from "@/server/chat/types";
+import type { createFieldsService } from "@/server/privacy/fields-service";
 import { pushChatMessage } from "@/server/push/events";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -23,7 +24,9 @@ function requireUser(actor: Actor): string {
   return actor.userId;
 }
 
-export function createChatService() {
+export function createChatService(
+  deps: { fields?: Pick<ReturnType<typeof createFieldsService>, "visibleImages"> } = {},
+) {
   return {
     async list(actor: Actor): Promise<ConversationSummary[]> {
       return listConversationsForUser(requireUser(actor));
@@ -38,7 +41,11 @@ export function createChatService() {
       if (!conversation) {
         throw new NotFoundError("Conversation not found");
       }
-      return conversation;
+      if (!deps.fields) {
+        return conversation;
+      }
+      const images = await deps.fields.visibleImages(actor, conversation.memberPersonIds);
+      return { ...conversation, memberImages: Object.fromEntries(images) };
     },
 
     async listMessages(actor: Actor, conversationId: string): Promise<ChatMessage[]> {

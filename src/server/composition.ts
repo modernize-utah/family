@@ -111,7 +111,7 @@ export function getFamilyService() {
 }
 
 export function getChatService() {
-  return createChatService();
+  return createChatService({ fields: createFieldsService() });
 }
 
 export function getProxyService() {
