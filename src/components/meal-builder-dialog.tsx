@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -45,10 +45,7 @@ export function MealBuilderDialog({
   const ruleSet = ruleSets.find((set) => set.id === (canChooseRuleSet ? ruleSetId : defaultRuleSetId)) ?? null;
   const requireRules = ruleSet?.rules.filter((rule) => rule.kind === "require") ?? [];
   const forbidRules = ruleSet?.rules.filter((rule) => rule.kind === "forbid") ?? [];
-  const ready = useMemo(
-    () => items.length > 0 && mealSatisfiesRuleSet({ items, forbidChecks }, ruleSet?.rules ?? []),
-    [forbidChecks, items, ruleSet],
-  );
+  const ready = items.length > 0 && mealSatisfiesRuleSet({ items, forbidChecks }, ruleSet?.rules ?? []);
 
   function addItem() {
     const trimmed = itemName.trim();

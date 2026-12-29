@@ -65,7 +65,7 @@ export function MealsPanel() {
   const [planError, setPlanError] = useState("");
 
   const canManage = Boolean(overview.data?.canManage);
-  const ruleSets = overview.data?.ruleSets ?? [];
+  const ruleSets = useMemo(() => overview.data?.ruleSets ?? [], [overview.data?.ruleSets]);
   const meals = overview.data?.meals ?? [];
   const catalog = meals.filter((meal) => meal.status === "accepted");
   const suggestions = meals.filter((meal) => meal.status !== "accepted");
