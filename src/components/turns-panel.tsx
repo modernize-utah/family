@@ -461,6 +461,11 @@ function TurnForm({
           Keep the same people responsible and record whether the tasks were done for this interval.
         </p>
       ) : null}
+      {responsibility && rotate && tasksFromDrafts(tasks).length > 1 ? (
+        <p className="text-sm text-muted-foreground">
+          Each participant takes a task in order. Next interval, each person moves to the next task.
+        </p>
+      ) : null}
       {responsibility ? (
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="flex items-center gap-2 text-sm">
@@ -515,6 +520,30 @@ function recordedTaskCheck(turn: Turn, taskId: string, personId: string) {
   return turn.taskChecks.find(
     (item) => item.taskId === taskId && item.roundNumber === turn.roundNumber && item.personId === personId,
   );
+}
+
+function assignedTasksFor(turn: Turn, personId: string) {
+  const taskIds = turn.currentAssignments
+    .filter((assignment) => assignment.personId === personId && assignment.taskId)
+    .map((assignment) => assignment.taskId);
+  if (taskIds.length === 0) {
+    return turn.tasks;
+  }
+  return turn.tasks.filter((task) => taskIds.includes(task.id));
+}
+
+function groupedResponsibilityAssignments(turn: Turn) {
+  const groups: Array<{ personId: string; personName: string }> = [];
+  for (const assignment of turn.currentAssignments) {
+    if (!groups.some((group) => group.personId === assignment.personId)) {
+      groups.push({ personId: assignment.personId, personName: assignment.personName });
+    }
+  }
+  return groups;
+}
+
+function currentHolderNames(turn: Turn) {
+  return [...new Set(turn.currentAssignments.map((assignment) => assignment.personName))].join(", ");
 }
 
 function CompletionNote({
@@ -674,14 +703,14 @@ function ResponsibilityTasks({
 
   return (
     <div className="flex flex-col gap-3">
-      {turn.currentAssignments.map((assignment) => (
+      {groupedResponsibilityAssignments(turn).map((assignment) => (
         <div key={assignment.personId} className="rounded-lg border p-3">
           <p className="text-sm font-medium">{assignment.personName}</p>
           <p className="text-xs text-muted-foreground">
             {turn.rotate ? "Responsible this interval" : "Responsible"}
           </p>
           <ul className="mt-3 flex flex-col gap-3">
-            {turn.tasks.map((task) => {
+            {assignedTasksFor(turn, assignment.personId).map((task) => {
               const recorded = recordedTaskCheck(turn, task.id, assignment.personId);
               const assignee = currentPersonId === assignment.personId;
               const checker = currentPersonId !== assignment.personId;
@@ -1258,7 +1287,7 @@ export function TurnsPanel({ turnSlug, view = "turns" }: { turnSlug?: string; vi
               ) : null}
               {list.map((turn) => {
                 const active = turn.slug === turnSlug;
-                const holder = turn.currentAssignments[0]?.personName;
+                const holder = currentHolderNames(turn);
                 return (
                   <Item key={turn.id} asChild variant={active ? "muted" : "outline"} size="sm">
                     <Link href={viewPath(view, turn.slug)}>

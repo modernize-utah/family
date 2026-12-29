@@ -66,8 +66,18 @@ const slottedTurn: Turn = {
     {
       slotId: null,
       slotName: null,
+      taskId: "task_toilet",
+      taskTitle: "Toilet",
       personId: "person_cambry",
       personName: "Cambry Elizabeth Baddley",
+    },
+    {
+      slotId: null,
+      slotName: null,
+      taskId: "task_tub",
+      taskTitle: "Tub",
+      personId: "person_maiya",
+      personName: "Maiya Paige Baddley",
     },
   ],
   completions: [],
@@ -143,10 +153,37 @@ describe("turns panel", () => {
     expect(screen.getAllByRole("button", { name: "Done" }).length).toBeGreaterThan(0);
     expect(screen.getByText("Toilet")).toBeInTheDocument();
     expect(screen.getByText("Tub")).toBeInTheDocument();
+    expect(screen.getAllByText("Cambry Elizabeth Baddley").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Maiya Paige Baddley").length).toBeGreaterThan(0);
+    const cambry = screen.getAllByText("Cambry Elizabeth Baddley").find((node) => node.closest(".rounded-lg.border"));
+    const maiya = screen.getAllByText("Maiya Paige Baddley").find((node) => node.closest(".rounded-lg.border"));
+    expect(cambry).not.toBeNull();
+    expect(maiya).not.toBeNull();
+    expect(within(cambry?.closest(".rounded-lg.border") as HTMLElement).getByText("Toilet")).toBeInTheDocument();
+    expect(within(cambry?.closest(".rounded-lg.border") as HTMLElement).queryByText("Tub")).toBeNull();
+    expect(within(maiya?.closest(".rounded-lg.border") as HTMLElement).getByText("Tub")).toBeInTheDocument();
+    expect(within(maiya?.closest(".rounded-lg.border") as HTMLElement).queryByText("Toilet")).toBeNull();
   });
 
   it("records a non-rotating responsibility without Skip or Go To", () => {
-    currentTurn = { ...slottedTurn, rotate: false };
+    currentTurn = {
+      ...slottedTurn,
+      rotate: false,
+      currentAssignments: [
+        {
+          slotId: null,
+          slotName: null,
+          personId: "person_cambry",
+          personName: "Cambry Elizabeth Baddley",
+        },
+        {
+          slotId: null,
+          slotName: null,
+          personId: "person_maiya",
+          personName: "Maiya Paige Baddley",
+        },
+      ],
+    };
     render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
     expect(screen.getByRole("button", { name: "Next interval" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();

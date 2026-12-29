@@ -15,7 +15,7 @@ import {
   type TurnInterval,
   type TurnKind,
 } from "@/server/turns/constants";
-import { currentHolderIds } from "@/server/turns/rotation";
+import { completeQueue, currentHolderIds, currentTaskHolderIds } from "@/server/turns/rotation";
 import type {
   Turn,
   TurnComment,
@@ -124,10 +124,11 @@ function responsibilityClosed(
   checks: TurnTaskCheck[],
   completions: TurnCompletion[],
   roundNumber: number,
-  holderIds: string[],
+  assignments: Array<{ personId: string; taskId?: string | null }>,
   trackIfDone: boolean,
   requiresCheck: boolean,
 ): boolean {
+  const holderIds = [...new Set(assignments.map((assignment) => assignment.personId))];
   if (holderIds.length === 0 || (!trackIfDone && !requiresCheck)) {
     return false;
   }
@@ -135,6 +136,15 @@ function responsibilityClosed(
     return holderIds.every((personId) =>
       completions.some((item) => item.roundNumber === roundNumber && item.personId === personId && item.done),
     );
+  }
+  const taskAssignments = assignments.filter((assignment) => assignment.taskId);
+  if (taskAssignments.length > 0) {
+    return taskAssignments.every((assignment) => {
+      const task = tasks.find((item) => item.id === assignment.taskId);
+      return Boolean(
+        task && taskSatisfied(task, checks, roundNumber, assignment.personId, trackIfDone, requiresCheck),
+      );
+    });
   }
   return holderIds.every((personId) =>
     tasks.every((task) => taskSatisfied(task, checks, roundNumber, personId, trackIfDone, requiresCheck)),
@@ -222,20 +232,37 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
   );
   const queuePersonIds = asStringArray(row.queuePersonIds);
   const rotate = row.rotate !== false;
+  const kindValue = asString(row.kind);
+  const mappedKindForAssignments = isTurnKind(kindValue) ? kindValue : "turn";
+  const participantIds = participants.map((participant) => participant.personId);
+  const taskQueue = completeQueue(queuePersonIds, participantIds);
   const currentAssignments =
-    !rotate && slots.length === 0
-      ? participants.map((participant) => ({
+    mappedKindForAssignments === "responsibility" && rotate && tasks.length > 0
+      ? currentTaskHolderIds(taskQueue, tasks.length).map((personId, index) => ({
           slotId: null,
           slotName: null,
-          personId: participant.personId,
-          personName: participant.name,
-        }))
-      : currentHolderIds(queuePersonIds, slots.length).map((personId, index) => ({
-          slotId: slots[index]?.id ?? null,
-          slotName: slots[index]?.name ?? null,
+          taskId: tasks[index]?.id ?? null,
+          taskTitle: tasks[index]?.title ?? null,
           personId,
           personName: names.get(personId) ?? "Family member",
-        }));
+        }))
+      : !rotate && slots.length === 0
+        ? participants.map((participant) => ({
+            slotId: null,
+            slotName: null,
+            taskId: null,
+            taskTitle: null,
+            personId: participant.personId,
+            personName: participant.name,
+          }))
+        : currentHolderIds(queuePersonIds, slots.length).map((personId, index) => ({
+            slotId: slots[index]?.id ?? null,
+            slotName: slots[index]?.name ?? null,
+            taskId: null,
+            taskTitle: null,
+            personId,
+            personName: names.get(personId) ?? "Family member",
+          }));
   const slotNames = new Map(slots.map((slot) => [slot.id, slot.name]));
   const completions: TurnCompletion[] = completionRows.map((item) => {
     const slotId = asStringOrNull(item.slotId);
@@ -321,7 +348,6 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
   const deadline = asDate(row.deadline);
   const reminderBeforeMinutes = asNumberOrNull(row.reminderBeforeMinutes);
   const roundNumber = asNumberOrNull(row.roundNumber) ?? 1;
-  const holderIds = currentAssignments.map((assignment) => assignment.personId);
   const interval = asString(row.interval);
   const kind = asString(row.kind);
   const mappedInterval = isTurnInterval(interval) ? interval : "weekly";
@@ -374,7 +400,7 @@ async function hydrate(db: ScopedClient, row: Record<string, unknown>, detail: b
         taskChecks,
         completions,
         roundNumber,
-        holderIds,
+        currentAssignments,
         trackIfDone,
         requiresCheck,
       )
@@ -904,7 +930,9 @@ export async function listDueReminderTurns(userId: string): Promise<Turn[]> {
   });
 }
 
-export async function listReminderJobTurns(): Promise<Array<Turn & { assigneeEmail: string | null; assigneeName: string }>> {
+export async function listReminderJobTurns(): Promise<
+  Array<Turn & { assignees: Array<{ personId: string; name: string; email: string | null }> }>
+> {
   return withScope({ type: "assignment-job" }, async (db) => {
     const rows = await db.turn.findMany({
       where: {
@@ -912,18 +940,25 @@ export async function listReminderJobTurns(): Promise<Array<Turn & { assigneeEma
         reminderDismissedAt: null,
       },
     });
-    const due: Array<Turn & { assigneeEmail: string | null; assigneeName: string }> = [];
+    const due: Array<Turn & { assignees: Array<{ personId: string; name: string; email: string | null }> }> = [];
     for (const row of rows) {
       const mapped = await hydrate(db, row, false);
       if (!mapped.reminderActive || mapped.reminderEmailedAt) {
         continue;
       }
-      const holder = mapped.currentAssignments[0];
-      const person = holder ? await db.person.findFirst({ where: { id: holder.personId } }) : null;
+      const holderIds = [...new Set(mapped.currentAssignments.map((assignment) => assignment.personId))];
+      const assignees: Array<{ personId: string; name: string; email: string | null }> = [];
+      for (const personId of holderIds) {
+        const person = await db.person.findFirst({ where: { id: personId } });
+        assignees.push({
+          personId,
+          name: personName(person),
+          email: person ? asStringOrNull(person.email) : null,
+        });
+      }
       due.push({
         ...mapped,
-        assigneeEmail: person ? asStringOrNull(person.email) : null,
-        assigneeName: personName(person),
+        assignees,
       });
     }
     return due;

@@ -36,7 +36,17 @@ import {
   type TurnInterval,
   type TurnKind,
 } from "@/server/turns/constants";
-import { advanceQueue, gotoQueue, resetQueue, sameIdList, skipQueue, uniqueHolderIds } from "@/server/turns/rotation";
+import {
+  advanceQueue,
+  advanceTaskQueue,
+  completeQueue,
+  gotoQueue,
+  gotoTaskQueue,
+  resetQueue,
+  sameIdList,
+  skipQueue,
+  uniqueHolderIds,
+} from "@/server/turns/rotation";
 import type {
   Turn,
   TurnComment,
@@ -382,56 +392,78 @@ function currentHolderIdsFor(turn: Turn): string[] {
   return [...new Set(turn.currentAssignments.map((assignment) => assignment.personId))];
 }
 
+function assignedToTask(turn: Turn, personId: string, taskId: string): boolean {
+  const taskAssignments = turn.currentAssignments.filter((assignment) => assignment.taskId);
+  if (taskAssignments.length > 0) {
+    return taskAssignments.some((assignment) => assignment.personId === personId && assignment.taskId === taskId);
+  }
+  return currentHolderIdsFor(turn).includes(personId);
+}
+
+function responsibilitySlotCount(turn: Turn): number {
+  return turn.kind === "responsibility" ? turn.tasks.length : turn.slots.length;
+}
+
 async function maybeEmailReminder(
   turn: Turn,
-  contact: { name: string; email: string | null } | null,
+  contacts: Array<{ name: string; email: string | null }>,
 ): Promise<void> {
   if (!turn.reminderActive) {
     return;
   }
-  if (turn.reminderEmailedAt || !emailConfigured() || !contact?.email) {
+  const recipients = contacts.filter((contact) => contact.email);
+  if (turn.reminderEmailedAt || !emailConfigured() || recipients.length === 0) {
     if (!turn.reminderFiredAt) {
       await markTurnReminderJobProgress(turn.id, { reminderFiredAt: new Date() });
     }
     return;
   }
-  try {
-    await sendAssignmentReminderEmail({
-      to: contact.email,
-      assigneeName: contact.name,
-      assignmentTitle: turn.title,
-      deadlineLabel: turn.deadline
-        ? turn.interval === "once"
-          ? new Date(turn.deadline).toLocaleDateString()
-          : new Date(turn.deadline).toLocaleString()
-        : turn.nextDate || "",
-      assignmentUrl: responsibilityUrl(turn),
-    });
-    await markTurnReminderJobProgress(turn.id, {
-      reminderFiredAt: new Date(),
-      reminderEmailedAt: new Date(),
-    });
-  } catch {
-    await markTurnReminderJobProgress(turn.id, { reminderFiredAt: new Date() });
+  let emailed = false;
+  for (const contact of recipients) {
+    try {
+      await sendAssignmentReminderEmail({
+        to: contact.email as string,
+        assigneeName: contact.name,
+        assignmentTitle: turn.title,
+        deadlineLabel: turn.deadline
+          ? turn.interval === "once"
+            ? new Date(turn.deadline).toLocaleDateString()
+            : new Date(turn.deadline).toLocaleString()
+          : turn.nextDate || "",
+        assignmentUrl: responsibilityUrl(turn),
+      });
+      emailed = true;
+    } catch {
+      // Keep going so one failed recipient does not block the rest.
+    }
   }
+  await markTurnReminderJobProgress(turn.id, {
+    reminderFiredAt: new Date(),
+    ...(emailed ? { reminderEmailedAt: new Date() } : {}),
+  });
 }
 
 async function fireDueReminders(actor?: Actor): Promise<number> {
   if (actor?.userId) {
     const due = await listDueReminderTurns(actor.userId);
     for (const turn of due) {
-      const holder = turn.currentAssignments[0];
-      const contact = holder ? await personContact(actor.userId, holder.personId) : null;
-      await maybeEmailReminder(turn, contact);
+      const contacts = [];
+      for (const personId of currentHolderIdsFor(turn)) {
+        const contact = await personContact(actor.userId, personId);
+        if (contact) {
+          contacts.push(contact);
+        }
+      }
+      await maybeEmailReminder(turn, contacts);
     }
     return due.length;
   }
   const due = await listReminderJobTurns();
   for (const turn of due) {
-    await maybeEmailReminder(turn, {
-      name: turn.assigneeName,
-      email: turn.assigneeEmail,
-    });
+    await maybeEmailReminder(
+      turn,
+      turn.assignees.map((assignee) => ({ name: assignee.name, email: assignee.email })),
+    );
   }
   return due.length;
 }
@@ -739,10 +771,18 @@ export function createTurnService() {
         return loadTurn(userId, family.id, turn.id);
       }
       const participantIds = turn.participants.map((participant) => participant.personId);
-      const advanced = advanceQueue(turn.queuePersonIds, participantIds, turn.slots.length);
+      const taskRotation = turn.kind === "responsibility" && turn.tasks.length > 0;
+      const advanced = taskRotation
+        ? advanceTaskQueue(turn.queuePersonIds, participantIds, turn.tasks.length)
+        : advanceQueue(turn.queuePersonIds, participantIds, turn.slots.length);
       const updated = await updateTurnForUser(userId, family.id, turn.id, {
         queuePersonIds: advanced.queuePersonIds,
-        roundNumber: advanced.roundReset ? turn.roundNumber + 1 : turn.roundNumber,
+        roundNumber:
+          taskRotation && turn.tasks.length > 1
+            ? turn.roundNumber + 1
+            : advanced.roundReset
+              ? turn.roundNumber + 1
+              : turn.roundNumber,
         nextDate,
         reminderFiredAt: null,
         reminderDismissedAt: null,
@@ -779,11 +819,19 @@ export function createTurnService() {
       if (turn.slots.length > 0) {
         throw new ValidationError("Skip is only available when a turn has no slots");
       }
-      const holders = uniqueHolderIds(turn.queuePersonIds, turn.slots.length);
+      const slotCount = responsibilitySlotCount(turn);
+      const queuePersonIdsForSkip =
+        turn.kind === "responsibility" && turn.tasks.length > 0
+          ? completeQueue(
+              turn.queuePersonIds,
+              turn.participants.map((participant) => participant.personId),
+            )
+          : turn.queuePersonIds;
+      const holders = uniqueHolderIds(queuePersonIdsForSkip, slotCount);
       if (!holders.includes(personId)) {
         throw new ValidationError("Skip applies to a current holder");
       }
-      const queuePersonIds = skipQueue(turn.queuePersonIds, personId, turn.slots.length);
+      const queuePersonIds = skipQueue(queuePersonIdsForSkip, personId, slotCount);
       const updated = await updateTurnForUser(userId, family.id, turn.id, { queuePersonIds });
       if (!updated) {
         throw new NotFoundError("Turn not found");
@@ -811,7 +859,10 @@ export function createTurnService() {
       if (!participantIds.includes(personId)) {
         throw new ValidationError("Go To applies to a participant");
       }
-      const queuePersonIds = gotoQueue(participantIds, personId);
+      const queuePersonIds =
+        turn.kind === "responsibility" && turn.tasks.length > 0
+          ? gotoTaskQueue(participantIds, personId, turn.tasks.length)
+          : gotoQueue(participantIds, personId);
       const updated = await updateTurnForUser(userId, family.id, turn.id, { queuePersonIds });
       if (!updated) {
         throw new NotFoundError("Turn not found");
@@ -920,8 +971,7 @@ export function createTurnService() {
       if (!task) {
         throw new ValidationError("Task not found");
       }
-      const holders = currentHolderIdsFor(turn);
-      if (!holders.includes(input.personId)) {
+      if (!assignedToTask(turn, input.personId, task.id)) {
         throw new ValidationError("Only the person accomplishing this responsibility can check its tasks");
       }
       const editor = canManageFamilyMembers(membership);
@@ -988,8 +1038,7 @@ export function createTurnService() {
       if (!task || !checklistItem) {
         throw new ValidationError("Checklist item not found");
       }
-      const holders = currentHolderIdsFor(turn);
-      if (!holders.includes(input.personId)) {
+      if (!assignedToTask(turn, input.personId, task.id)) {
         throw new ValidationError("Only the person accomplishing this responsibility can check its tasks");
       }
       const editor = canManageFamilyMembers(membership);

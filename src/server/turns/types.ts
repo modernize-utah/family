@@ -15,6 +15,8 @@ export type TurnSlot = {
 export type TurnAssignment = {
   slotId: string | null;
   slotName: string | null;
+  taskId?: string | null;
+  taskTitle?: string | null;
   personId: string;
   personName: string;
 };

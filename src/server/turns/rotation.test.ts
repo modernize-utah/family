@@ -1,4 +1,14 @@
-import { advanceQueue, currentHolderIds, gotoQueue, skipQueue, uniqueHolderIds } from "@/server/turns/rotation";
+import {
+  advanceQueue,
+  advanceTaskQueue,
+  completeQueue,
+  currentHolderIds,
+  currentTaskHolderIds,
+  gotoQueue,
+  gotoTaskQueue,
+  skipQueue,
+  uniqueHolderIds,
+} from "@/server/turns/rotation";
 
 const ada = "person_ada";
 const ben = "person_ben";
@@ -83,5 +93,32 @@ describe("turn rotation", () => {
 
   it("rejects go to for someone who is not a participant", () => {
     expect(() => gotoQueue(order, "person_dee")).toThrow("Go To applies to a participant");
+  });
+
+  it("assigns each task to the matching participant and rotates tasks forward", () => {
+    const people = [ada, ben, cara, "person_dee"];
+    expect(currentTaskHolderIds(people, 4)).toEqual(people);
+    expect(advanceTaskQueue(people, people, 4)).toEqual({
+      queuePersonIds: ["person_dee", ada, ben, cara],
+      roundReset: false,
+    });
+    expect(currentTaskHolderIds(["person_dee", ada, ben, cara], 4)).toEqual(["person_dee", ada, ben, cara]);
+    expect(advanceTaskQueue([ben, cara, "person_dee", ada], people, 4)).toEqual({
+      queuePersonIds: people,
+      roundReset: true,
+    });
+  });
+
+  it("restores missing participants before rotating a task queue", () => {
+    expect(completeQueue([ben, cara], order)).toEqual([ben, cara, ada]);
+    expect(advanceTaskQueue([ben, cara], order, 3)).toEqual({
+      queuePersonIds: [ada, ben, cara],
+      roundReset: true,
+    });
+  });
+
+  it("keeps every participant in order when going to a person on a multi-task responsibility", () => {
+    expect(gotoTaskQueue(order, cara, 3)).toEqual([cara, ada, ben]);
+    expect(gotoTaskQueue(order, ben, 1)).toEqual([ben, cara]);
   });
 });

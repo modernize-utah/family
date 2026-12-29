@@ -313,6 +313,45 @@ describe("turn service", () => {
     await expect(service.skip(actor, "family_1", "family-prayer", "person_ada")).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it("rotates each participant to the next task on the following interval", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      interval: "weekly",
+      rotate: true,
+      queuePersonIds: ["person_ada", "person_ben", "person_cara", "person_dee"],
+      participants: [
+        { personId: "person_ada", name: "Ada", position: 0 },
+        { personId: "person_ben", name: "Ben", position: 1 },
+        { personId: "person_cara", name: "Cara", position: 2 },
+        { personId: "person_dee", name: "Dee", position: 3 },
+      ],
+      tasks: [
+        { id: "task_1", title: "Sink and Mirror", instructions: "", position: 0, checklist: [] },
+        { id: "task_2", title: "Toilet", instructions: "", position: 1, checklist: [] },
+        { id: "task_3", title: "Floor", instructions: "", position: 2, checklist: [] },
+        { id: "task_4", title: "Tub", instructions: "", position: 3, checklist: [] },
+      ],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Sink and Mirror", personId: "person_ada", personName: "Ada" },
+        { slotId: null, slotName: null, taskId: "task_2", taskTitle: "Toilet", personId: "person_ben", personName: "Ben" },
+        { slotId: null, slotName: null, taskId: "task_3", taskTitle: "Floor", personId: "person_cara", personName: "Cara" },
+        { slotId: null, slotName: null, taskId: "task_4", taskTitle: "Tub", personId: "person_dee", personName: "Dee" },
+      ],
+    });
+    const service = createTurnService();
+    await service.next(actor, "family_1", "family-prayer");
+    expect(updateTurnForUser).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      "turn_1",
+      expect.objectContaining({
+        queuePersonIds: ["person_dee", "person_ada", "person_ben", "person_cara"],
+        roundNumber: 2,
+      }),
+    );
+  });
+
   it("lets the responsible person check off a task", async () => {
     jest.mocked(getTurnForUser).mockResolvedValue({
       ...turn,
@@ -322,7 +361,9 @@ describe("turn service", () => {
       requiresCheck: false,
       tasks: [{ id: "task_1", title: "Toilet", instructions: "", position: 0, checklist: [] }],
       checklistChecks: [],
-      currentAssignments: [{ slotId: null, slotName: null, personId: "person_ada", personName: "Ada" }],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Toilet", personId: "person_ada", personName: "Ada" },
+      ],
     });
     const service = createTurnService();
     await expect(
@@ -332,6 +373,33 @@ describe("turn service", () => {
         done: true,
       }),
     ).resolves.toMatchObject({ id: "turn_1" });
+  });
+
+  it("rejects checking a task assigned to someone else", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      trackCompletion: true,
+      trackIfDone: true,
+      requiresCheck: false,
+      tasks: [
+        { id: "task_1", title: "Toilet", instructions: "", position: 0, checklist: [] },
+        { id: "task_2", title: "Tub", instructions: "", position: 1, checklist: [] },
+      ],
+      checklistChecks: [],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Toilet", personId: "person_ada", personName: "Ada" },
+        { slotId: null, slotName: null, taskId: "task_2", taskTitle: "Tub", personId: "person_ben", personName: "Ben" },
+      ],
+    });
+    const service = createTurnService();
+    await expect(
+      service.checkTask(actor, "family_1", "family-prayer", {
+        taskId: "task_2",
+        personId: "person_ada",
+        done: true,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 
   it("rejects marking a checklist task done before every item is checked", async () => {
@@ -373,7 +441,9 @@ describe("turn service", () => {
       requiresCheck: false,
       tasks: [{ id: "task_1", title: "Toilet", instructions: "", position: 0, checklist: [] }],
       checklistChecks: [],
-      currentAssignments: [{ slotId: null, slotName: null, personId: "person_ben", personName: "Ben" }],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Toilet", personId: "person_ben", personName: "Ben" },
+      ],
     });
     const service = createTurnService();
     await expect(
