@@ -920,6 +920,9 @@ function ResponsibilityTasks({
                     personId: openTask.personId,
                     done: !openRecorded?.done,
                   });
+                  if (!openRecorded?.done) {
+                    setOpenCard(null);
+                  }
                 }}
               >
                 {openRecorded?.done ? "Undo" : "Ready for Check"}
@@ -1160,7 +1163,7 @@ function TurnDetail({
           </CardAction>
         ) : null}
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className={`flex flex-col ${responsibility ? "gap-3" : "gap-4"}`}>
         {turn.reminderActive ? (
           <div className="rounded-lg border border-border bg-muted px-3 py-2 text-sm">
             <p className="font-medium">Reminder: {turn.title}</p>
@@ -1194,40 +1197,41 @@ function TurnDetail({
         ) : null}
 
         {responsibility ? (
-          <div className="flex flex-wrap gap-2">
-            <Badge variant="outline">{turn.priority}</Badge>
-            {turn.tags.map((tag) => (
-              <Badge key={tag} variant="outline">
-                {tag}
-              </Badge>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="outline">{turn.priority}</Badge>
+                {turn.tags.map((tag) => (
+                  <Badge key={tag} variant="outline">
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {intervalLabel(turn)}
+                {whenLabel(turn) ? ` · ${whenLabel(turn)}` : ""}
+                {turn.interval === "once"
+                  ? ` · Goal: ${formatGoal(turn.deadline)}`
+                  : turn.nextDate
+                    ? ` · Next date: ${turn.nextDate}`
+                    : ""}
+                {` · Reminder: ${reminderLabel(turn.reminderBeforeMinutes)}`}
+              </p>
+            </div>
+            {showHeaderNext ? (
+              <Button type="button" size="sm" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
+                {nextLabel}
+              </Button>
+            ) : null}
           </div>
         ) : null}
-        {responsibility ? (
-          <p className="text-sm">
-            {intervalLabel(turn)}
-            {whenLabel(turn) ? ` · ${whenLabel(turn)}` : ""}
-            {turn.interval === "once"
-              ? ` · Goal: ${formatGoal(turn.deadline)}`
-              : turn.nextDate
-                ? ` · Next date: ${turn.nextDate}`
-                : ""}
-          </p>
-        ) : null}
-        {responsibility ? <p className="text-sm">Reminder: {reminderLabel(turn.reminderBeforeMinutes)}</p> : null}
 
-        {showHeaderNext ? (
+        {showHeaderNext && !responsibility ? (
           <div className="flex justify-end">
             <Button type="button" size="sm" disabled={advance.isPending} onClick={() => void advance.mutateAsync()}>
               {nextLabel}
             </Button>
           </div>
-        ) : null}
-
-        {!rotating ? (
-          <p className="text-sm text-muted-foreground">
-            The same people stay responsible. Record whether the tasks were done for this interval.
-          </p>
         ) : null}
 
         {responsibility ? (

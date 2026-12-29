@@ -211,7 +211,10 @@ describe("turns panel", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Ready for Check" })).toBeInTheDocument();
     expect(within(dialog).getAllByRole("button", { name: "Close" }).length).toBeGreaterThan(0);
-    fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ready for Check" }));
+    expect(screen.queryByText("Scrub the bowl and wipe the seat.")).toBeNull();
+    fireEvent.click(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement);
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
     fireEvent.click(screen.getByText("Maiya").closest(".rounded-lg.border") as HTMLElement);
     expect(screen.queryByText("Instructions and checklist for this task.")).toBeNull();
     expect(screen.queryByText("Checklist for this task.")).toBeNull();
@@ -335,8 +338,8 @@ describe("turns panel", () => {
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Go To" })).toBeNull();
     expect(
-      screen.getByText("The same people stay responsible. Record whether the tasks were done for this interval."),
-    ).toBeInTheDocument();
+      screen.queryByText("The same people stay responsible. Record whether the tasks were done for this interval."),
+    ).toBeNull();
   });
 
   it("keeps Next and Skip with the current person on a simple turn", () => {
