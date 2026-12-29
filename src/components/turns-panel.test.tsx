@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { TurnsPanel } from "./turns-panel";
 import type { Turn } from "@/server/turns/types";
 
@@ -150,19 +150,65 @@ describe("turns panel", () => {
     expect(screen.queryByText("Kid's Weekly Bathroom Chores")).toBeNull();
     expect(screen.queryByLabelText("Description")).toBeNull();
     expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Done" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Ready for Check" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    expect(screen.queryByText("Responsible this interval")).toBeNull();
     expect(screen.getByText("Toilet")).toBeInTheDocument();
     expect(screen.getByText("Tub")).toBeInTheDocument();
-    expect(screen.getAllByText("Cambry Elizabeth Baddley").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Maiya Paige Baddley").length).toBeGreaterThan(0);
-    const cambry = screen.getAllByText("Cambry Elizabeth Baddley").find((node) => node.closest(".rounded-lg.border"));
-    const maiya = screen.getAllByText("Maiya Paige Baddley").find((node) => node.closest(".rounded-lg.border"));
+    expect(screen.getByText("Cambry")).toBeInTheDocument();
+    expect(screen.getByText("Maiya")).toBeInTheDocument();
+    const cambry = screen.getByText("Cambry").closest(".rounded-lg.border");
+    const maiya = screen.getByText("Maiya").closest(".rounded-lg.border");
     expect(cambry).not.toBeNull();
     expect(maiya).not.toBeNull();
-    expect(within(cambry?.closest(".rounded-lg.border") as HTMLElement).getByText("Toilet")).toBeInTheDocument();
-    expect(within(cambry?.closest(".rounded-lg.border") as HTMLElement).queryByText("Tub")).toBeNull();
-    expect(within(maiya?.closest(".rounded-lg.border") as HTMLElement).getByText("Tub")).toBeInTheDocument();
-    expect(within(maiya?.closest(".rounded-lg.border") as HTMLElement).queryByText("Toilet")).toBeNull();
+    expect(within(cambry as HTMLElement).getByText("Toilet")).toBeInTheDocument();
+    expect(within(cambry as HTMLElement).queryByText("Tub")).toBeNull();
+    expect(within(maiya as HTMLElement).getByText("Tub")).toBeInTheDocument();
+    expect(within(maiya as HTMLElement).queryByText("Toilet")).toBeNull();
+    expect(within(cambry as HTMLElement).queryByText("Cambry Elizabeth Baddley")).toBeNull();
+  });
+
+  it("opens task instructions and checklist from a compact card", () => {
+    currentTurn = {
+      ...slottedTurn,
+      requiresCheck: true,
+      tasks: [
+        {
+          id: "task_toilet",
+          title: "Toilet",
+          instructions: "Scrub the bowl and wipe the seat.",
+          position: 0,
+          checklist: [{ id: "item_flush", title: "Flush", position: 0 }],
+        },
+        { id: "task_tub", title: "Tub", instructions: "", position: 1, checklist: [] },
+      ],
+      checklistChecks: [
+        {
+          id: "check_flush",
+          taskId: "task_toilet",
+          itemId: "item_flush",
+          roundNumber: 1,
+          personId: "person_cambry",
+          done: true,
+          checkedAt: null,
+          checkedByPersonId: null,
+          checkedByName: null,
+        },
+      ],
+    };
+    render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
+    expect(screen.queryByText("Scrub the bowl and wipe the seat.")).toBeNull();
+    expect(screen.queryByLabelText("Check Flush for Toilet")).toBeNull();
+    expect(screen.getByLabelText("Check Toilet for Cambry")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement).getByRole("button", { name: "Ready for Check" }));
+    expect(screen.queryByText("Scrub the bowl and wipe the seat.")).toBeNull();
+    fireEvent.click(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement);
+    expect(screen.getByText("Scrub the bowl and wipe the seat.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Check Flush for Toilet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByText("Maiya").closest(".rounded-lg.border") as HTMLElement);
+    expect(screen.queryByText("Instructions and checklist for this task.")).toBeNull();
+    expect(screen.queryByText("Checklist for this task.")).toBeNull();
   });
 
   it("records a non-rotating responsibility without Skip or Go To", () => {

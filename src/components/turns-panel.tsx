@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HiOutlinePencil, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
+import { HiOutlineArrowRight, HiOutlinePencil, HiOutlinePlus, HiOutlineTrash, HiOutlineXMark } from "react-icons/hi2";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,6 +60,18 @@ type TurnsView = "turns" | "responsibilities";
 
 function memberName(member: FamilyMember) {
   return member.person.displayName || personFullName(member.person) || "Family member";
+}
+
+function personFirstName(personName: string, members: FamilyMember[], personId: string) {
+  const givenName = members.find((member) => member.personId === personId)?.person.givenName?.trim();
+  if (givenName) {
+    return givenName;
+  }
+  return personName.trim().split(/\s+/)[0] || personName;
+}
+
+function taskHasDetails(task: Turn["tasks"][number]) {
+  return Boolean(task.instructions.trim()) || task.checklist.length > 0;
 }
 
 function intervalLabel(turn: Turn) {
@@ -532,14 +544,23 @@ function assignedTasksFor(turn: Turn, personId: string) {
   return turn.tasks.filter((task) => taskIds.includes(task.id));
 }
 
-function groupedResponsibilityAssignments(turn: Turn) {
-  const groups: Array<{ personId: string; personName: string }> = [];
+function responsibilityTaskCards(turn: Turn) {
+  const cards: Array<{ personId: string; personName: string; task: Turn["tasks"][number] }> = [];
+  const seen = new Set<string>();
   for (const assignment of turn.currentAssignments) {
-    if (!groups.some((group) => group.personId === assignment.personId)) {
-      groups.push({ personId: assignment.personId, personName: assignment.personName });
+    const tasks = assignment.taskId
+      ? turn.tasks.filter((task) => task.id === assignment.taskId)
+      : assignedTasksFor(turn, assignment.personId);
+    for (const task of tasks) {
+      const key = `${assignment.personId}-${task.id}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      cards.push({ personId: assignment.personId, personName: assignment.personName, task });
     }
   }
-  return groups;
+  return cards;
 }
 
 function currentHolderNames(turn: Turn) {
@@ -688,129 +709,166 @@ function taskChecklistComplete(turn: Turn, task: Turn["tasks"][number], personId
 
 function ResponsibilityTasks({
   turn,
+  members,
   currentPersonId,
   canHelp,
 }: {
   turn: Turn;
+  members: FamilyMember[];
   currentPersonId: string;
   canHelp: boolean;
 }) {
   const check = useCheckTurnTask(turn.familyId, turn.slug);
   const checklist = useCheckTurnChecklistItem(turn.familyId, turn.slug);
+  const [openCard, setOpenCard] = useState<{ personId: string; taskId: string } | null>(null);
   if (turn.tasks.length === 0) {
     return null;
   }
 
+  const cards = responsibilityTaskCards(turn);
+  const openTask = openCard ? cards.find((card) => card.personId === openCard.personId && card.task.id === openCard.taskId) : null;
+  const openFirstName = openTask ? personFirstName(openTask.personName, members, openTask.personId) : "";
+  const openAssignee = openTask ? currentPersonId === openTask.personId : false;
+  const openChecker = openTask ? currentPersonId !== openTask.personId : false;
+  const openCanCheckItems = openTask
+    ? (turn.requiresCheck && !turn.trackIfDone && openChecker) ||
+      (turn.trackIfDone && (openAssignee || canHelp)) ||
+      (turn.requiresCheck && turn.trackIfDone && (openAssignee || openChecker || canHelp))
+    : false;
+
   return (
-    <div className="flex flex-col gap-3">
-      {groupedResponsibilityAssignments(turn).map((assignment) => (
-        <div key={assignment.personId} className="rounded-lg border p-3">
-          <p className="text-sm font-medium">{assignment.personName}</p>
-          <p className="text-xs text-muted-foreground">
-            {turn.rotate ? "Responsible this interval" : "Responsible"}
-          </p>
-          <ul className="mt-3 flex flex-col gap-3">
-            {assignedTasksFor(turn, assignment.personId).map((task) => {
-              const recorded = recordedTaskCheck(turn, task.id, assignment.personId);
-              const assignee = currentPersonId === assignment.personId;
-              const checker = currentPersonId !== assignment.personId;
-              const canMarkDone = turn.trackIfDone && (assignee || canHelp);
-              const canVerify = turn.requiresCheck && checker;
-              const canCheckItems =
-                (turn.requiresCheck && !turn.trackIfDone && checker) ||
-                (turn.trackIfDone && (assignee || canHelp)) ||
-                (turn.requiresCheck && turn.trackIfDone && (assignee || checker || canHelp));
-              const checklistReady = taskChecklistComplete(turn, task, assignment.personId);
-              return (
-                <li key={`${assignment.personId}-${task.id}`} className="rounded-md border p-3">
-                  <p className="text-sm font-medium">{task.title}</p>
-                  {task.instructions ? <p className="mt-1 text-sm whitespace-pre-wrap">{task.instructions}</p> : null}
-                  {task.checklist.length > 0 ? (
-                    <ul className="mt-2 flex flex-col gap-1">
-                      {task.checklist.map((item) => {
-                        const itemCheck = checklistItemChecked(turn, item.id, assignment.personId);
-                        return (
-                          <li key={item.id} className="flex items-start gap-2">
-                            <input
-                              type="checkbox"
-                              className="mt-1"
-                              checked={Boolean(itemCheck)}
-                              disabled={!canCheckItems || checklist.isPending}
-                              aria-label={`Check ${item.title} for ${task.title}`}
-                              onChange={(event) => {
-                                void checklist.mutateAsync({
-                                  itemId: item.id,
-                                  personId: assignment.personId,
-                                  done: event.target.checked,
-                                });
-                              }}
-                            />
-                            <span className="text-sm">{item.title}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {turn.trackIfDone ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={recorded?.done ? "outline" : "default"}
-                        disabled={!canMarkDone || check.isPending || (!recorded?.done && !checklistReady)}
-                        onClick={() => {
-                          void check.mutateAsync({
-                            taskId: task.id,
-                            personId: assignment.personId,
-                            done: !recorded?.done,
-                          });
-                        }}
-                      >
-                        {recorded?.done ? "Undo done" : "Done"}
-                      </Button>
-                    ) : null}
-                    {turn.requiresCheck ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={recorded?.verified ? "outline" : "default"}
-                        disabled={!canVerify || check.isPending || (!recorded?.verified && !checklistReady)}
-                        onClick={() => {
-                          void check.mutateAsync({
-                            taskId: task.id,
-                            personId: assignment.personId,
-                            done: !recorded?.verified,
-                            verified: true,
-                          });
-                        }}
-                      >
-                        {recorded?.verified ? "Undo check" : "Check"}
-                      </Button>
-                    ) : null}
-                  </div>
-                  {recorded?.done ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Done
-                      {formatCheckedAt(recorded.doneAt ?? recorded.checkedAt)
-                        ? ` · ${formatCheckedAt(recorded.doneAt ?? recorded.checkedAt)}`
-                        : ""}
-                    </p>
-                  ) : null}
-                  {recorded?.verified ? (
-                    <p className="text-xs text-muted-foreground">
-                      Checked
-                      {recorded.verifiedByName ? ` by ${recorded.verifiedByName}` : ""}
-                      {formatCheckedAt(recorded.verifiedAt) ? ` · ${formatCheckedAt(recorded.verifiedAt)}` : ""}
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+    <div className="flex flex-col gap-2">
+      {cards.map((card) => {
+        const recorded = recordedTaskCheck(turn, card.task.id, card.personId);
+        const assignee = currentPersonId === card.personId;
+        const checker = currentPersonId !== card.personId;
+        const canMarkDone = turn.trackIfDone && (assignee || canHelp);
+        const canVerify = turn.requiresCheck && checker;
+        const checklistReady = taskChecklistComplete(turn, card.task, card.personId);
+        const firstName = personFirstName(card.personName, members, card.personId);
+        const hasDetails = taskHasDetails(card.task);
+        return (
+          <div
+            key={`${card.personId}-${card.task.id}`}
+            className={`rounded-lg border px-3 py-2 ${hasDetails ? "cursor-pointer" : ""}`}
+            onClick={() => {
+              if (hasDetails) {
+                setOpenCard({ personId: card.personId, taskId: card.task.id });
+              }
+            }}
+          >
+            <p className="flex items-center gap-1.5 text-sm font-medium">
+              <span>{firstName}</span>
+              <HiOutlineArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span>{card.task.title}</span>
+            </p>
+            <div
+              className="mt-1.5 flex flex-wrap items-center gap-2"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {turn.trackIfDone ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={recorded?.done ? "outline" : "default"}
+                  disabled={!canMarkDone || check.isPending || (!recorded?.done && !checklistReady)}
+                  onClick={() => {
+                    void check.mutateAsync({
+                      taskId: card.task.id,
+                      personId: card.personId,
+                      done: !recorded?.done,
+                    });
+                  }}
+                >
+                  {recorded?.done ? "Undo" : "Ready for Check"}
+                </Button>
+              ) : null}
+              {turn.requiresCheck ? (
+                <label className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(recorded?.verified)}
+                    disabled={!canVerify || check.isPending || (!recorded?.verified && !checklistReady)}
+                    aria-label={`Check ${card.task.title} for ${firstName}`}
+                    onChange={() => {
+                      void check.mutateAsync({
+                        taskId: card.task.id,
+                        personId: card.personId,
+                        done: !recorded?.verified,
+                        verified: true,
+                      });
+                    }}
+                  />
+                  Check
+                </label>
+              ) : null}
+            </div>
+            {recorded?.done || recorded?.verified ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {recorded?.verified
+                  ? `Checked${recorded.verifiedByName ? ` by ${recorded.verifiedByName}` : ""}`
+                  : "Ready for check"}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
       {check.error ? <p className="text-sm text-destructive">{check.error.message}</p> : null}
       {checklist.error ? <p className="text-sm text-destructive">{checklist.error.message}</p> : null}
+      <Dialog
+        open={Boolean(openTask)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setOpenCard(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-1.5">
+              <span>{openFirstName}</span>
+              <HiOutlineArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span>{openTask?.task.title}</span>
+            </DialogTitle>
+            <DialogDescription>
+              {openTask?.task.instructions.trim() && openTask.task.checklist.length > 0
+                ? "Instructions and checklist for this task."
+                : openTask?.task.instructions.trim()
+                  ? "Instructions for this task."
+                  : "Checklist for this task."}
+            </DialogDescription>
+          </DialogHeader>
+          {openTask?.task.instructions.trim() ? (
+            <p className="text-sm whitespace-pre-wrap">{openTask.task.instructions}</p>
+          ) : null}
+          {openTask && openTask.task.checklist.length > 0 ? (
+            <ul className="mt-3 flex flex-col gap-1.5">
+              {openTask.task.checklist.map((item) => {
+                const itemCheck = checklistItemChecked(turn, item.id, openTask.personId);
+                return (
+                  <li key={item.id} className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={Boolean(itemCheck)}
+                      disabled={!openCanCheckItems || checklist.isPending}
+                      aria-label={`Check ${item.title} for ${openTask.task.title}`}
+                      onChange={(event) => {
+                        void checklist.mutateAsync({
+                          itemId: item.id,
+                          personId: openTask.personId,
+                          done: event.target.checked,
+                        });
+                      }}
+                    />
+                    <span className="text-sm">{item.title}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1005,7 +1063,12 @@ function TurnDetail({
         ) : null}
 
         {responsibility ? (
-          <ResponsibilityTasks turn={turn} currentPersonId={currentPersonId} canHelp={canHelp} />
+          <ResponsibilityTasks
+            turn={turn}
+            members={members}
+            currentPersonId={currentPersonId}
+            canHelp={canHelp}
+          />
         ) : (
           <ul className="flex flex-col gap-2">
             {turn.currentAssignments.map((assignment, index) => {
@@ -1089,9 +1152,9 @@ function TurnDetail({
               const recorded = recordedCompletion(turn, assignment);
               const assignee = currentPersonId === assignment.personId;
               return (
-                <div key={assignment.personId} className="rounded-lg border p-3">
-                  <p className="text-sm font-medium">{assignment.personName}</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
+                <div key={assignment.personId} className="rounded-lg border px-3 py-2">
+                  <p className="text-sm font-medium">{personFirstName(assignment.personName, members, assignment.personId)}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     {turn.trackIfDone ? (
                       <Button
                         type="button"
@@ -1104,33 +1167,28 @@ function TurnDetail({
                           });
                         }}
                       >
-                        {recorded?.done ? "Undo done" : "Done"}
+                        {recorded?.done ? "Undo" : "Ready for Check"}
                       </Button>
                     ) : null}
                     {turn.requiresCheck ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={complete.isPending || assignee}
-                        onClick={() => {
-                          void complete.mutateAsync({
-                            personId: assignment.personId,
-                            done: true,
-                            verified: true,
-                          });
-                        }}
-                      >
+                      <label className="flex items-center gap-1.5 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(recorded?.done)}
+                          disabled={complete.isPending || assignee}
+                          aria-label={`Check ${personFirstName(assignment.personName, members, assignment.personId)}`}
+                          onChange={() => {
+                            void complete.mutateAsync({
+                              personId: assignment.personId,
+                              done: true,
+                              verified: true,
+                            });
+                          }}
+                        />
                         Check
-                      </Button>
+                      </label>
                     ) : null}
                   </div>
-                  {recorded?.done ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Done
-                      {formatCheckedAt(recorded.checkedAt) ? ` · ${formatCheckedAt(recorded.checkedAt)}` : ""}
-                    </p>
-                  ) : null}
                 </div>
               );
             })
