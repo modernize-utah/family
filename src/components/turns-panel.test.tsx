@@ -199,16 +199,49 @@ describe("turns panel", () => {
     render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
     expect(screen.queryByText("Scrub the bowl and wipe the seat.")).toBeNull();
     expect(screen.queryByLabelText("Check Flush for Toilet")).toBeNull();
-    expect(screen.getByLabelText("Check Toilet for Cambry")).toBeInTheDocument();
+    expect(screen.getByLabelText("Checked Toilet for Cambry")).toBeInTheDocument();
+    expect(screen.getAllByText("Checked").length).toBeGreaterThan(0);
     fireEvent.click(within(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement).getByRole("button", { name: "Ready for Check" }));
     expect(screen.queryByText("Scrub the bowl and wipe the seat.")).toBeNull();
     fireEvent.click(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement);
     expect(screen.getByText("Scrub the bowl and wipe the seat.")).toBeInTheDocument();
     expect(screen.getByLabelText("Check Flush for Toilet")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Ready for Check" })).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("button", { name: "Close" }).length).toBeGreaterThan(0);
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
     fireEvent.click(screen.getByText("Maiya").closest(".rounded-lg.border") as HTMLElement);
     expect(screen.queryByText("Instructions and checklist for this task.")).toBeNull();
     expect(screen.queryByText("Checklist for this task.")).toBeNull();
+  });
+
+  it("checks a checklist item immediately", () => {
+    currentTurn = {
+      ...slottedTurn,
+      requiresCheck: true,
+      tasks: [
+        {
+          id: "task_toilet",
+          title: "Toilet",
+          instructions: "Scrub the bowl and wipe the seat.",
+          position: 0,
+          checklist: [{ id: "item_flush", title: "Flush", position: 0 }],
+        },
+        { id: "task_tub", title: "Tub", instructions: "", position: 1, checklist: [] },
+      ],
+    };
+    mutateAsync.mockImplementation(() => new Promise(() => undefined));
+    render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
+    fireEvent.click(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement);
+    const item = screen.getByLabelText("Check Flush for Toilet") as HTMLInputElement;
+    expect(item.checked).toBe(false);
+    fireEvent.click(item);
+    expect(item.checked).toBe(true);
+    expect(mutateAsync).toHaveBeenCalledWith({
+      itemId: "item_flush",
+      personId: "person_cambry",
+      done: true,
+    });
   });
 
   it("records a non-rotating responsibility without Skip or Go To", () => {

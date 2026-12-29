@@ -7,7 +7,7 @@ import { HiOutlineArrowRight, HiOutlinePencil, HiOutlinePlus, HiOutlineTrash, Hi
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
@@ -703,8 +703,30 @@ function checklistItemChecked(turn: Turn, itemId: string, personId: string) {
   );
 }
 
-function taskChecklistComplete(turn: Turn, task: Turn["tasks"][number], personId: string) {
-  return task.checklist.every((item) => Boolean(checklistItemChecked(turn, item.id, personId)));
+function checklistOverrideKey(personId: string, itemId: string) {
+  return `${personId}:${itemId}`;
+}
+
+function checklistItemDone(
+  turn: Turn,
+  itemId: string,
+  personId: string,
+  optimistic: Record<string, boolean>,
+) {
+  const key = checklistOverrideKey(personId, itemId);
+  if (Object.prototype.hasOwnProperty.call(optimistic, key)) {
+    return optimistic[key];
+  }
+  return Boolean(checklistItemChecked(turn, itemId, personId));
+}
+
+function taskChecklistComplete(
+  turn: Turn,
+  task: Turn["tasks"][number],
+  personId: string,
+  optimistic: Record<string, boolean> = {},
+) {
+  return task.checklist.every((item) => checklistItemDone(turn, item.id, personId, optimistic));
 }
 
 function ResponsibilityTasks({
@@ -721,6 +743,7 @@ function ResponsibilityTasks({
   const check = useCheckTurnTask(turn.familyId, turn.slug);
   const checklist = useCheckTurnChecklistItem(turn.familyId, turn.slug);
   const [openCard, setOpenCard] = useState<{ personId: string; taskId: string } | null>(null);
+  const [optimisticChecklist, setOptimisticChecklist] = useState<Record<string, boolean>>({});
   if (turn.tasks.length === 0) {
     return null;
   }
@@ -735,6 +758,23 @@ function ResponsibilityTasks({
       (turn.trackIfDone && (openAssignee || canHelp)) ||
       (turn.requiresCheck && turn.trackIfDone && (openAssignee || openChecker || canHelp))
     : false;
+  const openRecorded = openTask ? recordedTaskCheck(turn, openTask.task.id, openTask.personId) : undefined;
+  const openCanMarkDone = Boolean(openTask && turn.trackIfDone && (openAssignee || canHelp));
+  const openChecklistReady = openTask
+    ? taskChecklistComplete(turn, openTask.task, openTask.personId, optimisticChecklist)
+    : false;
+
+  function setChecklistItem(personId: string, itemId: string, done: boolean) {
+    const key = checklistOverrideKey(personId, itemId);
+    setOptimisticChecklist((current) => ({ ...current, [key]: done }));
+    void checklist.mutateAsync({ itemId, personId, done }).catch(() => {
+      setOptimisticChecklist((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+    });
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -744,7 +784,7 @@ function ResponsibilityTasks({
         const checker = currentPersonId !== card.personId;
         const canMarkDone = turn.trackIfDone && (assignee || canHelp);
         const canVerify = turn.requiresCheck && checker;
-        const checklistReady = taskChecklistComplete(turn, card.task, card.personId);
+        const checklistReady = taskChecklistComplete(turn, card.task, card.personId, optimisticChecklist);
         const firstName = personFirstName(card.personName, members, card.personId);
         const hasDetails = taskHasDetails(card.task);
         return (
@@ -789,7 +829,7 @@ function ResponsibilityTasks({
                     type="checkbox"
                     checked={Boolean(recorded?.verified)}
                     disabled={!canVerify || check.isPending || (!recorded?.verified && !checklistReady)}
-                    aria-label={`Check ${card.task.title} for ${firstName}`}
+                    aria-label={`Checked ${card.task.title} for ${firstName}`}
                     onChange={() => {
                       void check.mutateAsync({
                         taskId: card.task.id,
@@ -799,7 +839,7 @@ function ResponsibilityTasks({
                       });
                     }}
                   />
-                  Check
+                  Checked
                 </label>
               ) : null}
             </div>
@@ -844,21 +884,17 @@ function ResponsibilityTasks({
           {openTask && openTask.task.checklist.length > 0 ? (
             <ul className="mt-3 flex flex-col gap-1.5">
               {openTask.task.checklist.map((item) => {
-                const itemCheck = checklistItemChecked(turn, item.id, openTask.personId);
+                const itemDone = checklistItemDone(turn, item.id, openTask.personId, optimisticChecklist);
                 return (
                   <li key={item.id} className="flex items-start gap-2">
                     <input
                       type="checkbox"
                       className="mt-1"
-                      checked={Boolean(itemCheck)}
-                      disabled={!openCanCheckItems || checklist.isPending}
+                      checked={itemDone}
+                      disabled={!openCanCheckItems}
                       aria-label={`Check ${item.title} for ${openTask.task.title}`}
                       onChange={(event) => {
-                        void checklist.mutateAsync({
-                          itemId: item.id,
-                          personId: openTask.personId,
-                          done: event.target.checked,
-                        });
+                        setChecklistItem(openTask.personId, item.id, event.target.checked);
                       }}
                     />
                     <span className="text-sm">{item.title}</span>
@@ -867,6 +903,28 @@ function ResponsibilityTasks({
               })}
             </ul>
           ) : null}
+          <DialogFooter className="mt-4">
+            {turn.trackIfDone && openTask ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={openRecorded?.done ? "outline" : "default"}
+                disabled={!openCanMarkDone || check.isPending || (!openRecorded?.done && !openChecklistReady)}
+                onClick={() => {
+                  void check.mutateAsync({
+                    taskId: openTask.task.id,
+                    personId: openTask.personId,
+                    done: !openRecorded?.done,
+                  });
+                }}
+              >
+                {openRecorded?.done ? "Undo" : "Ready for Check"}
+              </Button>
+            ) : null}
+            <Button type="button" size="sm" variant="outline" onClick={() => setOpenCard(null)}>
+              Close
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -1176,7 +1234,7 @@ function TurnDetail({
                           type="checkbox"
                           checked={Boolean(recorded?.done)}
                           disabled={complete.isPending || assignee}
-                          aria-label={`Check ${personFirstName(assignment.personName, members, assignment.personId)}`}
+                          aria-label={`Checked ${personFirstName(assignment.personName, members, assignment.personId)}`}
                           onChange={() => {
                             void complete.mutateAsync({
                               personId: assignment.personId,
@@ -1185,7 +1243,7 @@ function TurnDetail({
                             });
                           }}
                         />
-                        Check
+                        Checked
                       </label>
                     ) : null}
                   </div>

@@ -10,12 +10,40 @@ import type {
   TurnInput,
   TurnPatch,
   TurnTaskCheckInput,
+  TurnTaskChecklistCheck,
   TurnTaskChecklistCheckInput,
 } from "@/server/turns/types";
 
 function invalidateTurns(queryClient: ReturnType<typeof useQueryClient>, familyId: string) {
   void queryClient.invalidateQueries({ queryKey: ["families", familyId, "turns"] });
   void queryClient.invalidateQueries({ queryKey: ["turns"] });
+}
+
+function applyChecklistCheck(turn: Turn, input: TurnTaskChecklistCheckInput): Turn {
+  const task = turn.tasks.find((item) => item.checklist.some((checklistItem) => checklistItem.id === input.itemId));
+  if (!task) {
+    return turn;
+  }
+  const existing = turn.checklistChecks.find(
+    (item) => item.itemId === input.itemId && item.roundNumber === turn.roundNumber && item.personId === input.personId,
+  );
+  const nextCheck: TurnTaskChecklistCheck = {
+    id: existing?.id ?? `optimistic-${input.personId}-${input.itemId}`,
+    taskId: task.id,
+    itemId: input.itemId,
+    roundNumber: turn.roundNumber,
+    personId: input.personId,
+    done: input.done,
+    checkedAt: input.done ? new Date().toISOString() : null,
+    checkedByPersonId: existing?.checkedByPersonId ?? null,
+    checkedByName: existing?.checkedByName ?? null,
+  };
+  return {
+    ...turn,
+    checklistChecks: existing
+      ? turn.checklistChecks.map((item) => (item === existing ? nextCheck : item))
+      : [...turn.checklistChecks, nextCheck],
+  };
 }
 
 export function useTurns(familyId: string, kind?: TurnKind) {
@@ -137,13 +165,38 @@ export function useCheckTurnTask(familyId: string, turnSlug: string) {
 
 export function useCheckTurnChecklistItem(familyId: string, turnSlug: string) {
   const queryClient = useQueryClient();
+  const turnKey = ["turns", familyId, turnSlug] as const;
   return useMutation({
     mutationFn: (input: TurnTaskChecklistCheckInput) =>
       api<{ turn: Turn }>(`/api/v1/families/${familyId}/turns/${turnSlug}/checklist`, {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    onSuccess: () => invalidateTurns(queryClient, familyId),
+    onMutate: async (input) => {
+      await queryClient.cancelQueries({ queryKey: turnKey });
+      await queryClient.cancelQueries({ queryKey: ["families", familyId, "turns"] });
+      const previousTurn = queryClient.getQueryData<Turn>(turnKey);
+      const previousLists = queryClient.getQueriesData<Turn[]>({ queryKey: ["families", familyId, "turns"] });
+      if (previousTurn) {
+        queryClient.setQueryData(turnKey, applyChecklistCheck(previousTurn, input));
+      }
+      queryClient.setQueriesData<Turn[]>({ queryKey: ["families", familyId, "turns"] }, (turns) =>
+        turns?.map((turn) => (turn.slug === turnSlug ? applyChecklistCheck(turn, input) : turn)),
+      );
+      return { previousTurn, previousLists };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previousTurn) {
+        queryClient.setQueryData(turnKey, context.previousTurn);
+      }
+      for (const [queryKey, data] of context?.previousLists ?? []) {
+        queryClient.setQueryData(queryKey, data);
+      }
+    },
+    onSuccess: (body) => {
+      queryClient.setQueryData(turnKey, body.turn);
+    },
+    onSettled: () => invalidateTurns(queryClient, familyId),
   });
 }
 
