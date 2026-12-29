@@ -25,6 +25,7 @@ import {
   useCheckTurnChecklistItem,
   useCheckTurnTask,
   useCompleteTurn,
+  useReviewTurnTask,
   useCreateTurn,
   useDeleteTurn,
   useDismissResponsibilityReminder,
@@ -742,7 +743,10 @@ function ResponsibilityTasks({
 }) {
   const check = useCheckTurnTask(turn.familyId, turn.slug);
   const checklist = useCheckTurnChecklistItem(turn.familyId, turn.slug);
+  const review = useReviewTurnTask(turn.familyId, turn.slug);
   const [openCard, setOpenCard] = useState<{ personId: string; taskId: string } | null>(null);
+  const [reviewCard, setReviewCard] = useState<{ personId: string; taskId: string } | null>(null);
+  const [reviewChecks, setReviewChecks] = useState<Record<string, boolean>>({});
   const [optimisticChecklist, setOptimisticChecklist] = useState<Record<string, boolean>>({});
   if (turn.tasks.length === 0) {
     return null;
@@ -750,19 +754,22 @@ function ResponsibilityTasks({
 
   const cards = responsibilityTaskCards(turn);
   const openTask = openCard ? cards.find((card) => card.personId === openCard.personId && card.task.id === openCard.taskId) : null;
+  const reviewing = reviewCard
+    ? cards.find((card) => card.personId === reviewCard.personId && card.task.id === reviewCard.taskId)
+    : null;
   const openFirstName = openTask ? personFirstName(openTask.personName, members, openTask.personId) : "";
+  const reviewFirstName = reviewing ? personFirstName(reviewing.personName, members, reviewing.personId) : "";
   const openAssignee = openTask ? currentPersonId === openTask.personId : false;
-  const openChecker = openTask ? currentPersonId !== openTask.personId : false;
-  const openCanCheckItems = openTask
-    ? (turn.requiresCheck && !turn.trackIfDone && openChecker) ||
-      (turn.trackIfDone && (openAssignee || canHelp)) ||
-      (turn.requiresCheck && turn.trackIfDone && (openAssignee || openChecker || canHelp))
-    : false;
+  const openCanCheckItems = Boolean(openTask && (openAssignee || canHelp));
   const openRecorded = openTask ? recordedTaskCheck(turn, openTask.task.id, openTask.personId) : undefined;
   const openCanMarkDone = Boolean(openTask && turn.trackIfDone && (openAssignee || canHelp));
   const openChecklistReady = openTask
     ? taskChecklistComplete(turn, openTask.task, openTask.personId, optimisticChecklist)
     : false;
+  const reviewCheckedIds = reviewing
+    ? reviewing.task.checklist.filter((item) => reviewChecks[item.id]).map((item) => item.id)
+    : [];
+  const reviewAllChecked = reviewing ? reviewing.task.checklist.every((item) => Boolean(reviewChecks[item.id])) : false;
 
   function setChecklistItem(personId: string, itemId: string, done: boolean) {
     const key = checklistOverrideKey(personId, itemId);
@@ -824,23 +831,19 @@ function ResponsibilityTasks({
                 </Button>
               ) : null}
               {turn.requiresCheck ? (
-                <label className="flex items-center gap-1.5 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(recorded?.verified)}
-                    disabled={!canVerify || check.isPending || (!recorded?.verified && !checklistReady)}
-                    aria-label={`Checked ${card.task.title} for ${firstName}`}
-                    onChange={() => {
-                      void check.mutateAsync({
-                        taskId: card.task.id,
-                        personId: card.personId,
-                        done: !recorded?.verified,
-                        verified: true,
-                      });
-                    }}
-                  />
-                  Checked
-                </label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={recorded?.verified ? "outline" : "default"}
+                  disabled={!canVerify || review.isPending}
+                  onClick={() => {
+                    setOpenCard(null);
+                    setReviewChecks({});
+                    setReviewCard({ personId: card.personId, taskId: card.task.id });
+                  }}
+                >
+                  Check
+                </Button>
               ) : null}
             </div>
             {recorded?.done || recorded?.verified ? (
@@ -855,6 +858,7 @@ function ResponsibilityTasks({
       })}
       {check.error ? <p className="text-sm text-destructive">{check.error.message}</p> : null}
       {checklist.error ? <p className="text-sm text-destructive">{checklist.error.message}</p> : null}
+      {review.error ? <p className="text-sm text-destructive">{review.error.message}</p> : null}
       <Dialog
         open={Boolean(openTask)}
         onOpenChange={(open) => {
@@ -922,6 +926,112 @@ function ResponsibilityTasks({
               </Button>
             ) : null}
             <Button type="button" size="sm" variant="outline" onClick={() => setOpenCard(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(reviewing)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReviewCard(null);
+            setReviewChecks({});
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-1.5">
+              <span>{reviewFirstName}</span>
+              <HiOutlineArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span>{reviewing?.task.title}</span>
+            </DialogTitle>
+            <DialogDescription>Check off each item that looks right.</DialogDescription>
+          </DialogHeader>
+          {reviewing && reviewing.task.checklist.length > 0 ? (
+            <ul className="flex flex-col gap-1.5">
+              {reviewing.task.checklist.map((item) => (
+                <li key={item.id} className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={Boolean(reviewChecks[item.id])}
+                    aria-label={`Review ${item.title} for ${reviewing.task.title}`}
+                    onChange={(event) => {
+                      setReviewChecks((current) => ({ ...current, [item.id]: event.target.checked }));
+                    }}
+                  />
+                  <span className="text-sm">{item.title}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">This task has no checklist items.</p>
+          )}
+          <DialogFooter className="mt-4">
+            {reviewing && reviewAllChecked ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={review.isPending}
+                onClick={() => {
+                  void review
+                    .mutateAsync({
+                      taskId: reviewing.task.id,
+                      personId: reviewing.personId,
+                      checkedItemIds: reviewCheckedIds,
+                      approved: true,
+                    })
+                    .then(() => {
+                      setReviewCard(null);
+                      setReviewChecks({});
+                    });
+                }}
+              >
+                Approved
+              </Button>
+            ) : null}
+            {reviewing && reviewing.task.checklist.length > 0 && !reviewAllChecked ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={review.isPending}
+                onClick={() => {
+                  const unchecked = reviewing.task.checklist.filter((item) => !reviewChecks[item.id]);
+                  setOptimisticChecklist((current) => {
+                    const next = { ...current };
+                    for (const item of unchecked) {
+                      next[checklistOverrideKey(reviewing.personId, item.id)] = false;
+                    }
+                    return next;
+                  });
+                  void review
+                    .mutateAsync({
+                      taskId: reviewing.task.id,
+                      personId: reviewing.personId,
+                      checkedItemIds: reviewCheckedIds,
+                      approved: false,
+                    })
+                    .then(() => {
+                      setReviewCard(null);
+                      setReviewChecks({});
+                    });
+                }}
+              >
+                Fix Issues
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setReviewCard(null);
+                setReviewChecks({});
+              }}
+            >
               Close
             </Button>
           </DialogFooter>
@@ -1229,22 +1339,21 @@ function TurnDetail({
                       </Button>
                     ) : null}
                     {turn.requiresCheck ? (
-                      <label className="flex items-center gap-1.5 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(recorded?.done)}
-                          disabled={complete.isPending || assignee}
-                          aria-label={`Checked ${personFirstName(assignment.personName, members, assignment.personId)}`}
-                          onChange={() => {
-                            void complete.mutateAsync({
-                              personId: assignment.personId,
-                              done: true,
-                              verified: true,
-                            });
-                          }}
-                        />
-                        Checked
-                      </label>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={complete.isPending || assignee}
+                        onClick={() => {
+                          void complete.mutateAsync({
+                            personId: assignment.personId,
+                            done: true,
+                            verified: true,
+                          });
+                        }}
+                      >
+                        Check
+                      </Button>
                     ) : null}
                   </div>
                 </div>

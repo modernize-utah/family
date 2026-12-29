@@ -179,6 +179,13 @@ const turnTaskChecklistCheckInput = z.object({
   done: z.boolean(),
 });
 
+const turnTaskReviewInput = z.object({
+  taskId: z.string(),
+  personId: z.string(),
+  checkedItemIds: z.array(z.string()),
+  approved: z.boolean(),
+});
+
 const turnCommentInput = z.object({
   body: z.string(),
   notifyEmail: z.boolean().optional(),
@@ -1333,6 +1340,29 @@ export function createApi(deps: {
     try {
       return c.json({
         turn: await deps.turns.checkChecklistItem(
+          c.get("actor"),
+          c.req.param("familyId"),
+          c.req.param("turnSlug"),
+          parsed.data,
+        ),
+      });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/families/:familyId/turns/:turnSlug/review", async (c) => {
+    if (!deps.turns) {
+      return c.json({ error: "not found" }, 404);
+    }
+    const parsed = turnTaskReviewInput.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      return c.json({
+        turn: await deps.turns.reviewTask(
           c.get("actor"),
           c.req.param("familyId"),
           c.req.param("turnSlug"),

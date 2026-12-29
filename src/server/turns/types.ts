@@ -221,3 +221,10 @@ export type TurnTaskChecklistCheckInput = {
   personId: string;
   done: boolean;
 };
+
+export type TurnTaskReviewInput = {
+  taskId: string;
+  personId: string;
+  checkedItemIds: string[];
+  approved: boolean;
+};

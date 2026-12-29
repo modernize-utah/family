@@ -133,6 +133,7 @@ jest.mock("../hooks/use-turns", () => ({
   useCompleteTurn: () => ({ mutateAsync, isPending: false, isError: false }),
   useCheckTurnTask: () => ({ mutateAsync, isPending: false, isError: false, error: null }),
   useCheckTurnChecklistItem: () => ({ mutateAsync, isPending: false, isError: false, error: null }),
+  useReviewTurnTask: () => ({ mutateAsync, isPending: false, isError: false, error: null }),
   useAddTurnComment: () => ({ mutateAsync, isPending: false, isError: false }),
   useDismissResponsibilityReminder: () => ({ mutateAsync, isPending: false }),
 }));
@@ -201,8 +202,7 @@ describe("turns panel", () => {
     render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
     expect(screen.queryByText("Scrub the bowl and wipe the seat.")).toBeNull();
     expect(screen.queryByLabelText("Check Flush for Toilet")).toBeNull();
-    expect(screen.getByLabelText("Checked Toilet for Cambry")).toBeInTheDocument();
-    expect(screen.getAllByText("Checked").length).toBeGreaterThan(0);
+    expect(within(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement).getByRole("button", { name: "Check" })).toBeInTheDocument();
     fireEvent.click(within(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement).getByRole("button", { name: "Ready for Check" }));
     expect(screen.queryByText("Scrub the bowl and wipe the seat.")).toBeNull();
     fireEvent.click(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement);
@@ -215,6 +215,71 @@ describe("turns panel", () => {
     fireEvent.click(screen.getByText("Maiya").closest(".rounded-lg.border") as HTMLElement);
     expect(screen.queryByText("Instructions and checklist for this task.")).toBeNull();
     expect(screen.queryByText("Checklist for this task.")).toBeNull();
+  });
+
+  it("lets a checker review the checklist and request fixes", () => {
+    currentTurn = {
+      ...slottedTurn,
+      requiresCheck: true,
+      tasks: [
+        {
+          id: "task_toilet",
+          title: "Toilet",
+          instructions: "Scrub the bowl and wipe the seat.",
+          position: 0,
+          checklist: [
+            { id: "item_flush", title: "Flush", position: 0 },
+            { id: "item_wipe", title: "Wipe", position: 1 },
+          ],
+        },
+        { id: "task_tub", title: "Tub", instructions: "", position: 1, checklist: [] },
+      ],
+      checklistChecks: [
+        {
+          id: "check_flush",
+          taskId: "task_toilet",
+          itemId: "item_flush",
+          roundNumber: 1,
+          personId: "person_cambry",
+          done: true,
+          checkedAt: null,
+          checkedByPersonId: null,
+          checkedByName: null,
+        },
+        {
+          id: "check_wipe",
+          taskId: "task_toilet",
+          itemId: "item_wipe",
+          roundNumber: 1,
+          personId: "person_cambry",
+          done: true,
+          checkedAt: null,
+          checkedByPersonId: null,
+          checkedByName: null,
+        },
+      ],
+    };
+    render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
+    fireEvent.click(within(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement).getByRole("button", { name: "Check" }));
+    const dialog = screen.getByRole("dialog");
+    const flush = within(dialog).getByLabelText("Review Flush for Toilet") as HTMLInputElement;
+    const wipe = within(dialog).getByLabelText("Review Wipe for Toilet") as HTMLInputElement;
+    expect(flush.checked).toBe(false);
+    expect(wipe.checked).toBe(false);
+    expect(within(dialog).getByRole("button", { name: "Fix Issues" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Approved" })).toBeNull();
+    fireEvent.click(flush);
+    fireEvent.click(wipe);
+    expect(within(dialog).getByRole("button", { name: "Approved" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Fix Issues" })).toBeNull();
+    fireEvent.click(wipe);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fix Issues" }));
+    expect(mutateAsync).toHaveBeenCalledWith({
+      taskId: "task_toilet",
+      personId: "person_cambry",
+      checkedItemIds: ["item_flush"],
+      approved: false,
+    });
   });
 
   it("checks a checklist item immediately", () => {

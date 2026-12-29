@@ -55,6 +55,7 @@ import type {
   TurnTaskCheckInput,
   TurnTaskChecklistCheckInput,
   TurnTaskInput,
+  TurnTaskReviewInput,
 } from "@/server/turns/types";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 
@@ -1041,11 +1042,7 @@ export function createTurnService() {
         throw new ValidationError("Only the person accomplishing this responsibility can check its tasks");
       }
       const editor = canManageFamilyMembers(membership);
-      if (turn.requiresCheck && !turn.trackIfDone) {
-        if (person.id === input.personId) {
-          throw new ForbiddenError("Someone else must check this checklist");
-        }
-      } else if (person.id !== input.personId && !editor && !(turn.requiresCheck && person.id !== input.personId)) {
+      if (person.id !== input.personId && !editor) {
         throw new ForbiddenError("Only the person accomplishing this responsibility can check its tasks");
       }
       await upsertTurnTaskChecklistCheck(userId, family.id, {
@@ -1064,6 +1061,92 @@ export function createTurnService() {
         personId: input.personId,
         roundNumber: turn.roundNumber,
         detail: input.done ? `Checked ${checklistItem.title}` : `Unchecked ${checklistItem.title}`,
+      });
+      return loadTurn(userId, family.id, turn.id);
+    },
+
+    async reviewTask(
+      actor: Actor,
+      familyIdOrSlug: string,
+      slugOrId: string,
+      input: TurnTaskReviewInput,
+    ): Promise<Turn> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyIdOrSlug);
+      const { person } = await requireMemberPerson(userId, family.id);
+      const turn = await loadTurn(userId, family.id, slugOrId);
+      if (turn.kind !== "responsibility") {
+        throw new ValidationError("Tasks belong to responsibilities");
+      }
+      if (!turn.requiresCheck) {
+        throw new ValidationError("This responsibility does not require a check");
+      }
+      const task = turn.tasks.find((item) => item.id === input.taskId);
+      if (!task) {
+        throw new ValidationError("Task not found");
+      }
+      if (!assignedToTask(turn, input.personId, task.id)) {
+        throw new ValidationError("Only the person accomplishing this responsibility can check its tasks");
+      }
+      if (person.id === input.personId) {
+        throw new ForbiddenError("Someone else must check this task");
+      }
+      const checkedItemIds = new Set(input.checkedItemIds);
+      if (input.approved) {
+        if (task.checklist.some((item) => !checkedItemIds.has(item.id))) {
+          throw new ValidationError("Check off every checklist item before approving");
+        }
+        if (!checklistComplete(turn, task.id, input.personId)) {
+          throw new ValidationError("Check off every checklist item before this task can be done");
+        }
+        await upsertTurnTaskCheck(userId, family.id, {
+          turnId: turn.id,
+          taskId: task.id,
+          roundNumber: turn.roundNumber,
+          personId: input.personId,
+          verified: true,
+          checkedByPersonId: person.id,
+        });
+        await addTurnEvent(userId, family.id, {
+          turnId: turn.id,
+          kind: "completion",
+          actorPersonId: person.id,
+          personId: input.personId,
+          roundNumber: turn.roundNumber,
+          detail: `Approved ${task.title}`,
+        });
+        return loadTurn(userId, family.id, turn.id);
+      }
+      for (const item of task.checklist) {
+        if (checkedItemIds.has(item.id)) {
+          continue;
+        }
+        await upsertTurnTaskChecklistCheck(userId, family.id, {
+          turnId: turn.id,
+          taskId: task.id,
+          itemId: item.id,
+          roundNumber: turn.roundNumber,
+          personId: input.personId,
+          done: false,
+          checkedByPersonId: person.id,
+        });
+      }
+      await upsertTurnTaskCheck(userId, family.id, {
+        turnId: turn.id,
+        taskId: task.id,
+        roundNumber: turn.roundNumber,
+        personId: input.personId,
+        done: false,
+        verified: false,
+        checkedByPersonId: person.id,
+      });
+      await addTurnEvent(userId, family.id, {
+        turnId: turn.id,
+        kind: "completion",
+        actorPersonId: person.id,
+        personId: input.personId,
+        roundNumber: turn.roundNumber,
+        detail: `Fix issues for ${task.title}`,
       });
       return loadTurn(userId, family.id, turn.id);
     },

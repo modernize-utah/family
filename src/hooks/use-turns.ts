@@ -12,6 +12,7 @@ import type {
   TurnTaskCheckInput,
   TurnTaskChecklistCheck,
   TurnTaskChecklistCheckInput,
+  TurnTaskReviewInput,
 } from "@/server/turns/types";
 
 function invalidateTurns(queryClient: ReturnType<typeof useQueryClient>, familyId: string) {
@@ -197,6 +198,18 @@ export function useCheckTurnChecklistItem(familyId: string, turnSlug: string) {
       queryClient.setQueryData(turnKey, body.turn);
     },
     onSettled: () => invalidateTurns(queryClient, familyId),
+  });
+}
+
+export function useReviewTurnTask(familyId: string, turnSlug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TurnTaskReviewInput) =>
+      api<{ turn: Turn }>(`/api/v1/families/${familyId}/turns/${turnSlug}/review`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => invalidateTurns(queryClient, familyId),
   });
 }
 

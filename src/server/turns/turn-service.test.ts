@@ -444,6 +444,72 @@ describe("turn service", () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it("unchecks the assignee items a checker left unchecked", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      trackCompletion: true,
+      trackIfDone: true,
+      requiresCheck: true,
+      tasks: [
+        {
+          id: "task_1",
+          title: "Toilet",
+          instructions: "",
+          position: 0,
+          checklist: [
+            { id: "item_1", title: "Flush", position: 0 },
+            { id: "item_2", title: "Wipe", position: 1 },
+          ],
+        },
+      ],
+      checklistChecks: [
+        {
+          id: "check_1",
+          taskId: "task_1",
+          itemId: "item_1",
+          roundNumber: 1,
+          personId: "person_ben",
+          done: true,
+          checkedAt: null,
+          checkedByPersonId: "person_ben",
+          checkedByName: "Ben",
+        },
+        {
+          id: "check_2",
+          taskId: "task_1",
+          itemId: "item_2",
+          roundNumber: 1,
+          personId: "person_ben",
+          done: true,
+          checkedAt: null,
+          checkedByPersonId: "person_ben",
+          checkedByName: "Ben",
+        },
+      ],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Toilet", personId: "person_ben", personName: "Ben" },
+      ],
+    });
+    const service = createTurnService();
+    await service.reviewTask(actor, "family_1", "family-prayer", {
+      taskId: "task_1",
+      personId: "person_ben",
+      checkedItemIds: ["item_1"],
+      approved: false,
+    });
+    expect(upsertTurnTaskChecklistCheck).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ itemId: "item_2", personId: "person_ben", done: false }),
+    );
+    expect(upsertTurnTaskChecklistCheck).not.toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ itemId: "item_1", done: false }),
+    );
+  });
+
   it("rejects a viewer checking someone else's task", async () => {
     jest.mocked(getMembershipForUser).mockResolvedValue(membership("viewer"));
     jest.mocked(getTurnForUser).mockResolvedValue({
