@@ -31,8 +31,9 @@ export type GoogleCalendarSource = {
 export type CalendarEventRecord = {
   id: string;
   familyId: string;
-  sourceId: string;
-  googleEventId: string;
+  /** Null when the event is stored only in Family. */
+  sourceId: string | null;
+  googleEventId: string | null;
   googleRecurringEventId: string | null;
   etag: string;
   title: string;

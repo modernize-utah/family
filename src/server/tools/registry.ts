@@ -201,6 +201,10 @@ export function apiCaller(dispatch: (request: Request) => Promise<Response> | Re
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     );
+    if (response.ok && response.headers.get("content-type")?.startsWith("text/calendar")) {
+      const filename = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "calendar.ics";
+      return { filename, ics: await response.text() };
+    }
     const payload: unknown = response.status === 204 ? { ok: true } : await response.json().catch(() => null);
     const data = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as ToolOutput) : null;
     if (!response.ok) {

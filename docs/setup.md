@@ -90,6 +90,12 @@ Children can import recipes only while their AI access is on, and imported text 
 
 Members who install Family from Chrome or Android can turn on notifications for new messages, responsibility alerts, and meal requests. Generate a key pair with `npx web-push generate-vapid-keys`, then set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (`https://familyis.life` or a `mailto:` address). Add the same variables to Vercel production. Keep the keys stable, because changing them requires every device to reopen the app. Without these variables notifications stay hidden.
 
+## Calendar
+
+Apply the `20261230050000_manual_calendar_events` migration. Members can add events to My calendar or Family calendar in the app, through the API, and with the `calendar_event_create` MCP tool, with or without Google Calendar. A new event goes to Google only when a writable Google calendar is set up for that destination. Otherwise it is saved in Family, where it stays even if Google Calendar is connected later.
+
+`GET /api/v1/families/:familyId/calendar/export` downloads an `.ics` file. Pass `eventId` for one event, `from` for one day, or `from` and `to` (both included, as YYYY-MM-DD) for a range. `timeZone` decides which day a timed event falls on and defaults to UTC. The `calendar_export` tool returns the same file.
+
 ## Google Calendar
 
 Google Calendar is an optional Settings integration. Sign-in stays on Modernize Utah. Each member can connect their own Google account. The family owner chooses which writable Google calendar is the family calendar.

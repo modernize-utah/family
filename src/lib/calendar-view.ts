@@ -195,6 +195,15 @@ export function visibleRange(cursor: Date, view: CalendarView) {
   return { start: days[0], end: addDays(days[days.length - 1], 1) };
 }
 
+/** The first and last day an export of this view starts with. */
+export function exportRange(cursor: Date, view: CalendarView) {
+  const { start, end } =
+    view === "month"
+      ? { start: new Date(cursor.getFullYear(), cursor.getMonth(), 1), end: new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1) }
+      : visibleRange(cursor, view);
+  return { from: localDateKey(start), to: localDateKey(addDays(end, -1)) };
+}
+
 export function yearOptions(selectedYear: number, now = new Date()) {
   const start = Math.min(selectedYear, now.getFullYear() - 10);
   const end = Math.max(selectedYear, now.getFullYear() + 10);

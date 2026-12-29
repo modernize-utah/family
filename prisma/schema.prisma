@@ -927,8 +927,9 @@ model FamilyCalendarSetting {
 model CalendarEvent {
   id                      String               @id
   familyId                String               @map("family_id")
-  sourceId                String               @map("source_id")
-  googleEventId           String               @map("google_event_id")
+  // Both are null for events stored only in Family.
+  sourceId                String?              @map("source_id")
+  googleEventId           String?              @map("google_event_id")
   googleRecurringEventId  String?              @map("google_recurring_event_id")
   etag                    String               @default("")
   title                   String               @default("")
@@ -945,7 +946,7 @@ model CalendarEvent {
   createdAt               DateTime             @default(now()) @map("created_at")
   updatedAt               DateTime             @updatedAt @map("updated_at")
   family                  Family               @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  source                  GoogleCalendarSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  source                  GoogleCalendarSource? @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   createdBy               Person?              @relation(fields: [createdByPersonId], references: [id], onDelete: SetNull)
   mealPrepItems           MealPrepItem[]
 

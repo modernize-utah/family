@@ -31,6 +31,11 @@ export function isPrivateGoogleVisibility(visibility: string): boolean {
   return visibility === "private" || visibility === "confidential";
 }
 
+/** Groups events stored only in Family, so they get a stable color and filter like a synced calendar. */
+export function localSourceId(destination: string, ownerPersonId: string) {
+  return destination === "family" ? "local_family" : `local_${ownerPersonId}`;
+}
+
 export function redactCalendarEvent(
   event: CalendarEventRecord,
   input: {
@@ -44,7 +49,7 @@ export function redactCalendarEvent(
   return {
     id: event.id,
     familyId: event.familyId,
-    sourceId: event.sourceId,
+    sourceId: event.sourceId ?? localSourceId(event.destination, input.ownerPersonId),
     title: busyOnly ? "Busy" : event.title || "Busy",
     description: busyOnly ? "" : event.description,
     location: busyOnly ? "" : event.location,

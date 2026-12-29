@@ -57,8 +57,8 @@ function mapEvent(row: Record<string, unknown>): CalendarEventRecord {
   return {
     id: asString(row.id),
     familyId: asString(row.familyId),
-    sourceId: asString(row.sourceId),
-    googleEventId: asString(row.googleEventId),
+    sourceId: asStringOrNull(row.sourceId),
+    googleEventId: asStringOrNull(row.googleEventId),
     googleRecurringEventId: asStringOrNull(row.googleRecurringEventId),
     etag: asString(row.etag),
     title: asString(row.title),
@@ -414,6 +414,38 @@ export async function upsertCalendarEvent(
       },
     });
     return mapEvent(created);
+  });
+}
+
+type LocalEventFields = {
+  title: string;
+  description: string;
+  location: string;
+  startsAt: Date;
+  endsAt: Date;
+  allDay: boolean;
+  timeZone: string;
+};
+
+/** Stores an event in Family alone, with no Google source. */
+export async function createLocalCalendarEvent(
+  userId: string,
+  familyId: string,
+  input: LocalEventFields & { createdByPersonId: string; destination: string },
+) {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const created = await db.calendarEvent.create({
+      data: { id: createId("cev"), familyId, sourceId: null, googleEventId: null, ...input },
+    });
+    return mapEvent(created);
+  });
+}
+
+export async function updateLocalCalendarEvent(userId: string, familyId: string, eventId: string, input: LocalEventFields) {
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    await db.calendarEvent.updateMany({ where: { id: eventId, familyId, sourceId: null }, data: input });
+    const row = await db.calendarEvent.findFirst({ where: { id: eventId, familyId, sourceId: null } });
+    return row ? mapEvent(row) : null;
   });
 }
 

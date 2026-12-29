@@ -52,8 +52,6 @@ const mockMembers = [
 ];
 let mockSearch = "";
 let mockEvents: object[] = [];
-let mockIntegration: object = {};
-const connected = { connected: true, calendars: [{ selected: true, writable: true }], familyCalendar: { sourceId: "s" } };
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: jest.fn() }),
@@ -68,7 +66,6 @@ jest.mock("../hooks/use-me", () => ({
 }));
 jest.mock("../hooks/use-calendar", () => ({
   useCalendarEvents: () => ({ data: mockEvents, isLoading: false, isError: false }),
-  useCalendarIntegration: () => ({ data: mockIntegration, isLoading: false }),
 }));
 jest.mock("../hooks/use-recipes", () => ({ useRecipes: () => ({ data: undefined }) }));
 jest.mock("../hooks/use-meals", () => {
@@ -88,7 +85,6 @@ beforeEach(() => {
   mockOverview = baseOverview;
   mockSearch = "";
   mockEvents = [];
-  mockIntegration = connected;
 });
 
 describe("MealsSettingsPanel", () => {
@@ -224,12 +220,16 @@ describe("MealsPanel", () => {
     );
   });
 
-  it("offers calendar setup when none is connected", () => {
-    mockIntegration = { connected: false, calendars: [], familyCalendar: null };
+  it("offers both calendars without Google Calendar", () => {
     render(<MealsPanel />);
     fireEvent.click(day(tuesday));
     fireEvent.click(details().getByRole("button", { name: "Add item" }));
-    expect(details().getByRole("link", { name: "Connect Google Calendar" })).toHaveAttribute("href", "/settings/integrations");
+    fireEvent.change(details().getByLabelText("Time (optional)"), { target: { value: "16:00" } });
+    fireEvent.click(details().getByLabelText(/Add to calendar/));
+    const calendar = details().getByLabelText("Calendar");
+    expect(calendar).toHaveValue("family");
+    expect(calendar).toHaveTextContent("My calendar");
+    expect(details().queryByRole("link", { name: "Connect Google Calendar" })).not.toBeInTheDocument();
   });
 
   it("shows a linked prep item once in the schedule", () => {

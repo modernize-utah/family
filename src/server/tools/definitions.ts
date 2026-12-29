@@ -89,13 +89,17 @@ const turnPatch = z.object(turnShape).omit({ kind: true }).partial().shape;
 
 const eventShape = {
   title: str(),
-  startsAt: str("Start as an ISO 8601 timestamp with offset."),
-  endsAt: str("End as an ISO 8601 timestamp with offset."),
+  startsAt: str("Start as an ISO 8601 timestamp with offset. For an all-day event, the first day as YYYY-MM-DD."),
+  endsAt: str(
+    "End as an ISO 8601 timestamp with offset. For an all-day event, the day after the last day as YYYY-MM-DD. The same date as startsAt also means a single day.",
+  ),
   description: opt(),
   location: opt(),
-  allDay: flag(),
+  allDay: flag("True for an event that lasts whole days."),
   timeZone,
-  destination: z.enum(["personal", "family"]).describe("Which Google calendar holds the event."),
+  destination: z
+    .enum(["personal", "family"])
+    .describe('"personal" is the caller\'s own calendar and "family" is the shared family calendar. Family members can see both.'),
 };
 
 const taskShape = { title: str(), notes: opt(), due: date("Due date").nullable().optional(), completed: flag() };
@@ -319,7 +323,12 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
   }),
   turns("responsibility_reminder_dismiss", "write", `POST ${T}/reminder/dismiss`, "Dismiss a responsibility reminder."),
 
-  calendar("calendar_status", "read", "GET /integrations/google-calendar", "Check whether Google Calendar is connected."),
+  calendar(
+    "calendar_status",
+    "read",
+    "GET /integrations/google-calendar",
+    "Check whether Google Calendar is connected. Events can be created without it.",
+  ),
   calendar(
     "calendar_events",
     "read",
@@ -328,9 +337,25 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
     { from: date("First day").optional(), to: date("Last day").optional() },
     { query: [], output: filterEvents },
   ),
-  calendar("calendar_event_create", "write", `POST ${F}/calendar/events`, "Create a calendar event.", eventShape),
+  calendar(
+    "calendar_event_create",
+    "write", `POST ${F}/calendar/events`, "Create an appointment or event on the calendar. Works with or without Google Calendar. The event goes to the matching Google calendar when one is set up, and is otherwise saved in Family.",
+    eventShape,
+  ),
   calendar("calendar_event_update", "write", `PATCH ${F}/calendar/events/:eventId`, "Replace a calendar event. Send every field to keep.", eventShape),
   calendar("calendar_event_delete", "destroy", `DELETE ${F}/calendar/events/:eventId`, "Delete a calendar event."),
+  calendar(
+    "calendar_export",
+    "read",
+    `GET ${F}/calendar/export`,
+    "Export one event, one day, or a range of days in iCalendar (.ics) format. Send eventId, or from with an optional to. Returns a filename and the file contents.",
+    {
+      eventId: opt("ID of a single event, from calendar_events."),
+      from: date("First day, or the only day").optional(),
+      to: date("Last day, included").optional(),
+      timeZone: opt("IANA time zone that decides which day an event falls on. Defaults to UTC."),
+    },
+  ),
   calendar("calendar_sync", "write", `POST ${F}/calendar/sync`, "Sync the calendar now."),
 
   lists("lists_status", "read", "GET /integrations/google-tasks", "Check whether Google Tasks is connected."),

@@ -25,6 +25,10 @@ When someone wants to suggest a meal:
 5. Confirm the meal name and its items, then call `meal_create` with `submit: true`. Save a draft with `submit: false` only when the person asks for that. Pass `ruleSetId` only when the person manages meals and chose a specific rule set.
 6. Tell them the meal was submitted.
 
+## Calendar
+
+`calendar_event_create` adds appointments and events whether or not Google Calendar is connected, so there is no need to check `calendar_status` first. Send times with an offset and include the person's `timeZone`. Use `calendar_export` when someone asks for an `.ics` file.
+
 ## People and gift ideas
 
 1. Find the person with `people_search`, then call `profile_get`.

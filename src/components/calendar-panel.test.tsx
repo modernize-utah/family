@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CalendarPanel } from "./calendar-panel";
 import type { VisibleCalendarEvent } from "@/server/calendar/types";
 
@@ -48,8 +48,10 @@ const newYear: VisibleCalendarEvent = {
   endsAt: new Date(2027, 0, 1, 12, 0).toISOString(),
 };
 
+let mockEvents: VisibleCalendarEvent[];
+
 jest.mock("../hooks/use-calendar", () => ({
-  useCalendarEvents: () => ({ isLoading: false, isError: false, data: [picnic, newYear] }),
+  useCalendarEvents: () => ({ isLoading: false, isError: false, data: mockEvents }),
   useCalendarIntegration: () => ({ data: { connected: false, familyCalendar: { sourceId: "source_1" } } }),
   useCreateCalendarEvent: () => ({ mutateAsync, reset: jest.fn(), isPending: false, isError: false }),
   useUpdateCalendarEvent: () => ({ mutateAsync, reset: jest.fn(), isPending: false, isError: false }),
@@ -63,6 +65,7 @@ jest.mock("../hooks/use-canvas", () => ({
 
 describe("calendar panel", () => {
   beforeEach(() => {
+    mockEvents = [picnic, newYear];
     push.mockReset();
     replace.mockReset();
     jest.useFakeTimers();
@@ -138,6 +141,57 @@ describe("calendar panel", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Family");
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(screen.getByLabelText("Title")).toHaveValue("Park picnic");
+  });
+
+  it("creates an event without a personal Google connection", async () => {
+    mutateAsync.mockReset();
+    render(<CalendarPanel view="month" date="2026-12-30" />);
+    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+    expect(screen.getByLabelText("Start")).toHaveValue("2026-12-30T09:00");
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Checkup" } });
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "2026-12-30T14:00" } });
+    expect(screen.getByLabelText("End")).toHaveValue("2026-12-30T15:00");
+    fireEvent.click(screen.getByLabelText("My calendar"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create event" }));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Checkup", destination: "personal", startsAt: new Date(2026, 11, 30, 14).toISOString() }),
+      ),
+    );
+  });
+
+  it("keeps the length of an all-day event when editing", async () => {
+    mutateAsync.mockReset();
+    mockEvents = [{ ...picnic, allDay: true, startsAt: "2026-12-28T00:00:00.000Z", endsAt: "2026-12-29T00:00:00.000Z" }];
+    render(<CalendarPanel view="day" date="2026-12-28" />);
+    fireEvent.click(screen.getByRole("button", { name: /^Park picnic/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("End")).toHaveValue("2026-12-28");
+    fireEvent.click(screen.getByRole("button", { name: "Save event" }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ endsAt: "2026-12-29T00:00:00.000Z" })));
+  });
+
+  it("offers .ics downloads for an event, a day, and a range", () => {
+    mockEvents = [{ ...picnic, canEdit: false }, newYear];
+    render(<CalendarPanel view="month" date="2026-12-28" />);
+    expect(screen.getByRole("link", { name: "Download this day as .ics" }).getAttribute("href")).toContain("from=2026-12-28&to=2026-12-28");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Park picnic/ }));
+    const link = screen.getByRole("link", { name: "Download .ics" });
+    expect(link).toHaveAttribute("href", "/api/v1/families/family_1/calendar/export?eventId=event_picnic");
+    expect(link).toHaveAttribute("download", "park-picnic.ics");
+    fireEvent.keyDown(link, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Download calendar" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Download calendar" }));
+    expect(dialog.getByLabelText("First day")).toHaveValue("2026-12-01");
+    expect(dialog.getByLabelText("Last day")).toHaveValue("2026-12-31");
+    expect(dialog.getByRole("status")).toHaveTextContent("1 event will be downloaded.");
+    fireEvent.change(dialog.getByLabelText("Last day"), { target: { value: "2027-01-01" } });
+    expect(dialog.getByRole("status")).toHaveTextContent("2 events");
+    expect(dialog.getByRole("link", { name: "Download .ics" })).toHaveAttribute("download", "calendar-2026-12-01-to-2027-01-01.ics");
+    fireEvent.change(dialog.getByLabelText("Last day"), { target: { value: "2026-12-02" } });
+    expect(dialog.getByRole("button", { name: "Download .ics" })).toBeDisabled();
   });
 
   it("jumps with the month and year dropdowns", () => {

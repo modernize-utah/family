@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { EventExportLink } from "@/components/calendar-export";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useNow } from "@/hooks/use-now";
@@ -73,20 +74,22 @@ function EventPopover({
         </p>
         {event.location ? <p>{event.location}</p> : null}
         {event.description ? <p className="break-words whitespace-pre-line text-muted-foreground">{event.description}</p> : null}
-        {onEdit && event.canEdit ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="self-start"
-            onClick={() => {
-              setOpen(false);
-              onEdit(event);
-            }}
-          >
-            Edit
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {onEdit && event.canEdit ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setOpen(false);
+                onEdit(event);
+              }}
+            >
+              Edit
+            </Button>
+          ) : null}
+          <EventExportLink event={event} />
+        </div>
         {footer?.(event)}
       </PopoverContent>
     </Popover>

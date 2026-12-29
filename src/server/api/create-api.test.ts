@@ -593,6 +593,17 @@ describe("calendar API", () => {
     expect(body.events[0]?.title).toBe("Dinner");
   });
 
+  it("downloads calendar events as an .ics file", async () => {
+    const app = calendarApp("session");
+    const response = await app.request("http://localhost/api/v1/families/family_1/calendar/export?from=2026-12-28");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/calendar");
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="calendar-2026-12-28.ics"');
+    expect(await response.text()).toContain("SUMMARY:Dinner");
+    expect((await app.request("http://localhost/api/v1/families/family_1/calendar/export")).status).toBe(400);
+    expect((await app.request("http://localhost/api/v1/families/family_1/calendar/export?eventId=nope")).status).toBe(404);
+  });
+
   it("creates a family calendar event", async () => {
     const response = await calendarApp("session").request("http://localhost/api/v1/families/family_1/calendar/events", {
       method: "POST",

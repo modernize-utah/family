@@ -127,8 +127,8 @@ export default function PrivacyPolicyPage() {
         <h2>Who can see information</h2>
         <p>
           Immediate family members can see family workspace data according to membership and field visibility rules.
-          Public profile pages show only fields marked public. Secret field values stay hidden until unlocked. Synced
-          calendar events are visible to immediate family members. Google events marked private or confidential show as
+          Public profile pages show only fields marked public. Secret field values stay hidden until unlocked. Calendar
+          events are visible to immediate family members. Google events marked private or confidential show as
           busy to other family members. Synced Google Tasks lists are visible to immediate family members. Only the list
           owner can change a list or its tasks. Canvas due work and school calendar events are visible to the student and
           to qualifying parents. Siblings do not see each other’s Canvas items.

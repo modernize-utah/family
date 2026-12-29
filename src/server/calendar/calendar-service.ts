@@ -1,9 +1,12 @@
 import { randomBytes } from "node:crypto";
+import { isIanaTimeZone } from "@/lib/assignment-schedule";
+import { parseUtcDateKey, wallClockToInstant } from "@/lib/calendar-ics";
 import type { Actor } from "@/server/auth/actor";
 import { decryptSecret, encryptSecret } from "@/server/privacy/crypto";
 import { findFamilyForUser, getDefaultFamilyForUser, getMembershipForUser } from "@/server/db/family-records";
 import {
   clearFamilyCalendarSetting,
+  createLocalCalendarEvent,
   currentCalendarPerson,
   deleteCalendarEvent,
   deleteCalendarEventByGoogleId,
@@ -25,6 +28,7 @@ import {
   setFamilyCalendarSetting,
   setSourceSelection,
   updateConnectionTokens,
+  updateLocalCalendarEvent,
   updateSourceSyncState,
   upsertCalendarEvent,
   upsertConnectionForPerson,
@@ -63,6 +67,7 @@ import {
 } from "@/server/calendar/google-oauth";
 import type {
   CalendarEventInput,
+  CalendarEventRecord,
   CalendarIntegrationStatus,
   GoogleCalendarConnection,
   GoogleCalendarSource,
@@ -476,7 +481,15 @@ export function createCalendarService() {
       const sources = await listSourcesForFamily(userId, family.id);
       const connections = new Map<string, GoogleCalendarConnection>();
       const visible: VisibleCalendarEvent[] = [];
+      const names = new Map<string, string>();
       for (const event of events) {
+        if (!event.sourceId) {
+          if (isOrphanedLocalEvent(event)) {
+            continue;
+          }
+          visible.push(await presentLocalEvent(userId, family.id, personId, event, names));
+          continue;
+        }
         const source = sources.find((item) => item.id === event.sourceId);
         if (!source || !source.selected) {
           continue;
@@ -511,6 +524,14 @@ export function createCalendarService() {
       const { userId, family, personId } = await requireMember(actor, familyIdOrSlug);
       const parsed = parseEventInput(input);
       const target = await resolveWriteTarget(userId, family.id, personId, parsed.destination);
+      if (!target) {
+        const local = await createLocalCalendarEvent(userId, family.id, {
+          ...localFields(parsed),
+          createdByPersonId: personId,
+          destination: parsed.destination,
+        });
+        return presentLocalEvent(userId, family.id, personId, local);
+      }
       const accessToken = await accessTokenForConnection(target.connection, {
         type: "family",
         familyId: family.id,
@@ -548,6 +569,19 @@ export function createCalendarService() {
       if (!existing) {
         throw new NotFoundError("Event not found");
       }
+      if (!existing.sourceId || !existing.googleEventId) {
+        requireLocalEditor(existing, personId, "edit");
+        const parsed = parseEventInput({
+          ...input,
+          timeZone: input.timeZone?.trim() || existing.timeZone,
+          destination: existing.destination === DESTINATION_FAMILY ? "family" : "personal",
+        });
+        const updated = await updateLocalCalendarEvent(userId, family.id, eventId, localFields(parsed));
+        if (!updated) {
+          throw new NotFoundError("Event not found");
+        }
+        return presentLocalEvent(userId, family.id, personId, updated);
+      }
       const source = await getSourceById(existing.sourceId, { type: "family", familyId: family.id, userId });
       if (!source) {
         throw new NotFoundError("Event not found");
@@ -575,6 +609,11 @@ export function createCalendarService() {
       const existing = await getEventForFamily(userId, family.id, eventId);
       if (!existing) {
         throw new NotFoundError("Event not found");
+      }
+      if (!existing.sourceId || !existing.googleEventId) {
+        requireLocalEditor(existing, personId, "delete");
+        await deleteCalendarEvent(userId, family.id, eventId);
+        return { deleted: true };
       }
       const source = await getSourceById(existing.sourceId, { type: "family", familyId: family.id, userId });
       if (!source) {
@@ -652,6 +691,67 @@ async function getConnectionForPersonBySource(userId: string, familyId: string, 
   return connection;
 }
 
+/** A personal event whose owner no longer exists. */
+function isOrphanedLocalEvent(event: CalendarEventRecord) {
+  return event.destination !== DESTINATION_FAMILY && !event.createdByPersonId;
+}
+
+function canEditLocalEvent(event: CalendarEventRecord, personId: string) {
+  return event.destination === DESTINATION_FAMILY || event.createdByPersonId === personId;
+}
+
+function requireLocalEditor(event: CalendarEventRecord, personId: string, action: "edit" | "delete") {
+  if (isOrphanedLocalEvent(event)) {
+    throw new NotFoundError("Event not found");
+  }
+  if (!canEditLocalEvent(event, personId)) {
+    throw new ForbiddenError(`Only the calendar owner can ${action} this event`);
+  }
+}
+
+async function presentLocalEvent(
+  userId: string,
+  familyId: string,
+  viewerPersonId: string,
+  event: CalendarEventRecord,
+  names = new Map<string, string>(),
+) {
+  const ownerPersonId = event.createdByPersonId ?? "";
+  let sourceLabel = "Family calendar";
+  if (event.destination !== DESTINATION_FAMILY) {
+    sourceLabel = names.get(ownerPersonId) ?? (await personDisplayName(userId, familyId, ownerPersonId));
+    names.set(ownerPersonId, sourceLabel);
+  }
+  return redactCalendarEvent(event, {
+    viewerPersonId,
+    ownerPersonId,
+    sourceLabel,
+    canEdit: canEditLocalEvent(event, viewerPersonId),
+  });
+}
+
+function localFields(parsed: ReturnType<typeof parseEventInput>) {
+  if (parsed.title.length > 500) {
+    throw new ValidationError("Title must be 500 characters or fewer");
+  }
+  if (parsed.location.length > 500) {
+    throw new ValidationError("Location must be 500 characters or fewer");
+  }
+  if (parsed.description.length > 10_000) {
+    throw new ValidationError("Description must be 10,000 characters or fewer");
+  }
+  return {
+    title: parsed.title,
+    description: parsed.description,
+    location: parsed.location,
+    startsAt: new Date(parsed.startsAt),
+    endsAt: new Date(parsed.endsAt),
+    allDay: parsed.allDay,
+    timeZone: parsed.timeZone,
+  };
+}
+
+/** The Google calendar that takes new events for a destination, or null to store them in Family. */
 async function resolveWriteTarget(
   userId: string,
   familyId: string,
@@ -661,30 +761,54 @@ async function resolveWriteTarget(
   if (destination === DESTINATION_PERSONAL) {
     const connection = await getConnectionForPerson(userId, familyId, personId);
     if (!connection) {
-      throw new ValidationError("Connect Google Calendar to add an event to your calendar");
+      return null;
     }
     const sources = await listSourcesForConnection(userId, familyId, connection.id);
     const source =
       sources.find((item) => item.selected && item.writable && item.role !== "family") ??
       sources.find((item) => item.selected && item.writable);
-    if (!source) {
-      throw new ValidationError("Choose a writable personal calendar in Settings");
-    }
-    return { connection, source };
+    return source ? { connection, source } : null;
   }
   const setting = await getFamilyCalendarSetting(userId, familyId);
   if (!setting) {
-    throw new ValidationError("The family owner needs to choose a family calendar");
+    return null;
   }
   const source = await getSourceById(setting.sourceId, { type: "family", familyId, userId });
   if (!source || !source.writable) {
-    throw new ValidationError("The family calendar is not available");
+    return null;
   }
   const connection = await getConnectionByIdForJob(source.connectionId);
   if (!connection) {
     throw new ValidationError("The family calendar needs to be reconnected");
   }
   return { connection, source };
+}
+
+const LOCAL_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
+
+/** Reads a timestamp. One without an offset is wall-clock time in `timeZone`. */
+function parseInstant(value: string, timeZone: string | undefined) {
+  const local = timeZone ? LOCAL_TIME.exec(value.trim()) : null;
+  if (!local || !timeZone) {
+    return new Date(value);
+  }
+  const [, day, hour, minute, second = "0"] = local;
+  const midnight = parseUtcDateKey(day);
+  if (!midnight || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) {
+    return new Date(Number.NaN);
+  }
+  const wall = midnight.getTime() + ((Number(hour) * 60 + Number(minute)) * 60 + Number(second)) * 1000;
+  return new Date(wallClockToInstant(wall, timeZone));
+}
+
+/** All-day events keep the date as written and are stored at UTC midnight. */
+function parseAllDay(value: string) {
+  const written = /^\d{4}-\d{2}-\d{2}/.exec(value.trim())?.[0];
+  if (written) {
+    return parseUtcDateKey(written) ?? new Date(Number.NaN);
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? parsed : new Date(parsed.toISOString().slice(0, 10));
 }
 
 function parseEventInput(input: CalendarEventInput) {
@@ -695,8 +819,17 @@ function parseEventInput(input: CalendarEventInput) {
   if (!isCalendarDestination(input.destination)) {
     throw new ValidationError("Choose My calendar or Family calendar");
   }
-  const startsAt = new Date(input.startsAt);
-  const endsAt = new Date(input.endsAt);
+  const givenZone = input.timeZone?.trim() || undefined;
+  if (givenZone && !isIanaTimeZone(givenZone)) {
+    throw new ValidationError("Choose a valid time zone");
+  }
+  const allDay = Boolean(input.allDay);
+  const read = (value: string) => (allDay ? parseAllDay(value) : parseInstant(value, givenZone));
+  const startsAt = read(input.startsAt);
+  let endsAt = read(input.endsAt);
+  if (allDay && endsAt.getTime() === startsAt.getTime()) {
+    endsAt = new Date(startsAt.getTime() + 86_400_000);
+  }
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) {
     throw new ValidationError("Event end must be after the start");
   }
@@ -706,8 +839,8 @@ function parseEventInput(input: CalendarEventInput) {
     location: input.location?.trim() ?? "",
     startsAt: startsAt.toISOString(),
     endsAt: endsAt.toISOString(),
-    allDay: Boolean(input.allDay),
-    timeZone: input.timeZone?.trim() || "UTC",
+    allDay,
+    timeZone: givenZone ?? "UTC",
     destination: input.destination,
   };
 }

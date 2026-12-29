@@ -1,14 +1,12 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import Link from "next/link";
 import { CalendarCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { mealErrorMessage, mealSelectClass } from "@/components/meal-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useCalendarIntegration } from "@/hooks/use-calendar";
 import { useCreateMealPrepItem, useDeleteMealPrepItem, useUpdateMealPrepItem } from "@/hooks/use-meals";
 import {
   formatMealDate,
@@ -22,30 +20,17 @@ import type { MealPrepItem, MealPrepItemInput } from "@/server/meals/types";
 
 type Destination = "personal" | "family";
 
-function ConnectCalendarLink() {
-  return (
-    <p className="text-sm text-muted-foreground">
-      <Link href="/settings/integrations" className="underline underline-offset-2">
-        Connect Google Calendar
-      </Link>{" "}
-      to add timed items to the calendar.
-    </p>
-  );
-}
+const DESTINATIONS: Destination[] = ["family", "personal"];
 
 function PrepForm({
   date,
   item,
-  destinations,
-  calendarKnown,
   saving,
   onSave,
   onCancel,
 }: {
   date: string;
   item: MealPrepItem | null;
-  destinations: Destination[];
-  calendarKnown: boolean;
   saving: boolean;
   onSave: (input: MealPrepItemInput) => Promise<void>;
   onCancel: () => void;
@@ -56,10 +41,8 @@ function PrepForm({
   const [dueDate, setDueDate] = useState(item?.dueDate ?? date);
   const [time, setTime] = useState(item?.time ?? "");
   const [addToCalendar, setAddToCalendar] = useState(linked);
-  const [chosen, setChosen] = useState<Destination | null>(null);
+  const [destination, setDestination] = useState<Destination>("family");
   const [error, setError] = useState("");
-  const destination = chosen && destinations.includes(chosen) ? chosen : destinations[0];
-  const canLink = linked || Boolean(destination);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -72,7 +55,7 @@ function PrepForm({
         dueDate: dueDate || date,
         time: time || null,
         timeZone: item?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-        addToCalendar: Boolean(time) && canLink && addToCalendar,
+        addToCalendar: Boolean(time) && addToCalendar,
         destination,
       });
     } catch (caught) {
@@ -118,36 +101,32 @@ function PrepForm({
           <Input id="prep-time" type="time" value={time} onChange={(event) => setTime(event.target.value)} />
         </div>
       </div>
-      {canLink ? (
-        <div className="flex flex-col gap-2">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={Boolean(time) && addToCalendar}
-              disabled={!time}
-              onChange={(event) => setAddToCalendar(event.target.checked)}
-            />
-            {linked ? "Keep on calendar" : "Add to calendar"}
-            {time ? null : <span className="text-muted-foreground">(needs a time)</span>}
-          </label>
-          {!linked && time && addToCalendar ? (
-            <select
-              aria-label="Calendar"
-              className={mealSelectClass}
-              value={destination}
-              onChange={(event) => setChosen(event.target.value as Destination)}
-            >
-              {destinations.map((value) => (
-                <option key={value} value={value}>
-                  {value === "family" ? "Family calendar" : "My calendar"}
-                </option>
-              ))}
-            </select>
-          ) : null}
-        </div>
-      ) : calendarKnown ? (
-        <ConnectCalendarLink />
-      ) : null}
+      <div className="flex flex-col gap-2">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={Boolean(time) && addToCalendar}
+            disabled={!time}
+            onChange={(event) => setAddToCalendar(event.target.checked)}
+          />
+          {linked ? "Keep on calendar" : "Add to calendar"}
+          {time ? null : <span className="text-muted-foreground">(needs a time)</span>}
+        </label>
+        {!linked && time && addToCalendar ? (
+          <select
+            aria-label="Calendar"
+            className={mealSelectClass}
+            value={destination}
+            onChange={(event) => setDestination(event.target.value as Destination)}
+          >
+            {DESTINATIONS.map((value) => (
+              <option key={value} value={value}>
+                {value === "family" ? "Family calendar" : "My calendar"}
+              </option>
+            ))}
+          </select>
+        ) : null}
+      </div>
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}
@@ -176,20 +155,12 @@ export function MealPrepItems({
   items: MealPrepItem[];
   canManage: boolean;
 }) {
-  const integration = useCalendarIntegration();
   const createItem = useCreateMealPrepItem(familyId);
   const updateItem = useUpdateMealPrepItem(familyId);
   const deleteItem = useDeleteMealPrepItem(familyId);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const destinations: Destination[] = [];
-  if (integration.data?.familyCalendar) {
-    destinations.push("family");
-  }
-  if (integration.data?.connected && integration.data.calendars.some((calendar) => calendar.selected && calendar.writable)) {
-    destinations.push("personal");
-  }
   const busy = createItem.isPending || updateItem.isPending || deleteItem.isPending;
 
   async function run(action: () => Promise<unknown>, fallback: string) {
@@ -207,8 +178,6 @@ export function MealPrepItems({
         key={item?.id ?? "new"}
         date={date}
         item={item}
-        destinations={destinations}
-        calendarKnown={!integration.isLoading}
         saving={busy}
         onCancel={() => setEditing(null)}
         onSave={async (input) => {
@@ -282,7 +251,7 @@ export function MealPrepItems({
                     </div>
                   ) : null}
                 </div>
-                {canManage && item.time && !item.calendarEventId && destinations[0] ? (
+                {canManage && item.time && !item.calendarEventId ? (
                   <Button
                     type="button"
                     size="xs"
@@ -302,7 +271,7 @@ export function MealPrepItems({
                               time: item.time,
                               timeZone: item.timeZone,
                               addToCalendar: true,
-                              destination: destinations[0],
+                              destination: "family",
                             },
                           }),
                         "Could not add this to the calendar",
@@ -318,9 +287,6 @@ export function MealPrepItems({
         ))}
       </ul>
       {editing === "new" ? form(null) : null}
-      {canManage && !editing && !integration.isLoading && destinations.length === 0 && items.some((item) => item.time && !item.calendarEventId) ? (
-        <ConnectCalendarLink />
-      ) : null}
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           {error}

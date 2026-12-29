@@ -2,8 +2,9 @@
 
 import { FormEvent, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { HiOutlineCalendarDays, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineArrowDownTray, HiOutlineCalendarDays, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlinePlus } from "react-icons/hi2";
 import { CalendarDayTimeline } from "@/components/calendar-day-timeline";
+import { CalendarExportDialog, DayExportLink, EventExportLink } from "@/components/calendar-export";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,7 @@ import {
   WEEKDAY_LABELS,
   calendarPath,
   eventsOnDay,
+  exportRange,
   formatEventTime,
   isCalendarView,
   localDateKey,
@@ -40,6 +42,7 @@ import {
   yearOptions,
   type CalendarView,
 } from "@/lib/calendar-view";
+import { shiftDateKey } from "@/lib/calendar-ics";
 import type { VisibleCalendarEvent } from "@/server/calendar/types";
 
 const selectClass = "h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm";
@@ -54,6 +57,24 @@ function localInputValue(iso: string, allDay: boolean) {
   }
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The form shows the last day of an all-day event, while storage keeps the day after. */
+function endInputValue(event: VisibleCalendarEvent) {
+  const end = localInputValue(event.endsAt, event.allDay);
+  if (!event.allDay || !end) {
+    return end;
+  }
+  const start = localInputValue(event.startsAt, true);
+  return end > start ? shiftDateKey(end, -1) : start;
+}
+
+/** A one-hour slot on the chosen day, starting next hour when that day is today. */
+function defaultTimes(day: Date) {
+  const now = new Date();
+  const hour = localDateKey(day) === localDateKey(now) ? Math.min(now.getHours() + 1, 22) : 9;
+  const at = (value: number) => `${localDateKey(day)}T${String(value).padStart(2, "0")}:00`;
+  return { start: at(hour), end: at(hour + 1) };
 }
 
 function toIso(value: string, allDay: boolean, exclusiveEnd = false) {
@@ -116,6 +137,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
   const cursorKey = localDateKey(cursor);
   const canonicalPath = calendarPath(view, cursor);
   const [formOpen, setFormOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [editing, setEditing] = useState<VisibleCalendarEvent | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -139,6 +161,8 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
     router.push(calendarPath(nextView, nextDate));
   }
 
+  const defaultDestination = integration.data?.connected && !integration.data.familyCalendar ? "personal" : "family";
+
   function resetForm() {
     setEditing(null);
     setTitle("");
@@ -147,30 +171,61 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
     setStartsAt("");
     setEndsAt("");
     setAllDay(false);
-    setDestination(integration.data?.familyCalendar ? "family" : "personal");
+    setDestination(defaultDestination);
     setFormOpen(false);
   }
 
   function startCreate() {
+    const times = defaultTimes(cursor);
+    createEvent.reset();
+    updateEvent.reset();
     setEditing(null);
     setTitle("");
     setDescription("");
     setLocation("");
-    setStartsAt("");
-    setEndsAt("");
+    setStartsAt(times.start);
+    setEndsAt(times.end);
     setAllDay(false);
-    setDestination(integration.data?.familyCalendar ? "family" : "personal");
+    setDestination(defaultDestination);
     setFormOpen(true);
   }
 
+  function toggleAllDay(next: boolean) {
+    const times = defaultTimes(cursor);
+    const convert = (value: string, fallback: string) => {
+      if (!value) {
+        return value;
+      }
+      return next ? value.slice(0, 10) : `${value.slice(0, 10)}${fallback.slice(10)}`;
+    };
+    setStartsAt(convert(startsAt, times.start));
+    setEndsAt(convert(endsAt, times.end));
+    setAllDay(next);
+  }
+
+  function changeStart(next: string) {
+    setStartsAt(next);
+    // Skip partial years typed into the date field.
+    if (!next || !startsAt || !endsAt || next < "1900" || startsAt < "1900") {
+      return;
+    }
+    // Keep the event's length when its start moves.
+    const length = Date.parse(toIso(endsAt, allDay)) - Date.parse(toIso(startsAt, allDay));
+    if (length >= 0) {
+      setEndsAt(localInputValue(new Date(Date.parse(toIso(next, allDay)) + length).toISOString(), allDay));
+    }
+  }
+
   function startEdit(event: VisibleCalendarEvent) {
+    createEvent.reset();
+    updateEvent.reset();
     setEditing(event);
     setTitle(event.title);
     setDescription(event.description);
     setLocation(event.location);
     setAllDay(event.allDay);
     setStartsAt(localInputValue(event.startsAt, event.allDay));
-    setEndsAt(localInputValue(event.endsAt, event.allDay));
+    setEndsAt(endInputValue(event));
     setDestination(event.destination === "personal" ? "personal" : "family");
     setFormOpen(true);
   }
@@ -191,10 +246,15 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       destination,
     };
-    if (editing) {
-      await updateEvent.mutateAsync({ id: editing.id, ...payload });
-    } else {
-      await createEvent.mutateAsync(payload);
+    try {
+      if (editing) {
+        await updateEvent.mutateAsync({ id: editing.id, ...payload });
+      } else {
+        await createEvent.mutateAsync(payload);
+      }
+    } catch {
+      // The form shows the mutation error.
+      return;
     }
     resetForm();
   }
@@ -290,6 +350,16 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
                   Sync now
                 </Button>
               ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Download calendar"
+                title="Download calendar as .ics"
+                onClick={() => setExportOpen(true)}
+              >
+                <HiOutlineArrowDownTray aria-hidden />
+              </Button>
               <Button type="button" size="icon" aria-label="Create event" onClick={startCreate}>
                 <HiOutlinePlus aria-hidden />
               </Button>
@@ -436,7 +506,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
       {view === "day" ? null : (
         <aside className="flex h-[45%] min-h-0 w-full shrink-0 flex-col md:h-auto md:w-80" aria-label="Day schedule">
           <Card size="sm" className="min-h-0 flex-1">
-            <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-2">
+            <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-2">
               <CardTitle>
                 {cursor.toLocaleDateString(undefined, {
                   weekday: "long",
@@ -444,6 +514,11 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
                   day: "numeric",
                 })}
               </CardTitle>
+              {eventsOnDay(allEvents ?? [], cursor).length > 0 ? (
+                <DayExportLink familyId={familyId} day={cursorKey} size="sm" aria-label="Download this day as .ics">
+                  .ics
+                </DayExportLink>
+              ) : null}
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
               <div className="flex min-h-0 flex-1 flex-col border-t border-border">
@@ -453,6 +528,15 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
           </Card>
         </aside>
       )}
+
+      {exportOpen ? (
+        <CalendarExportDialog
+          familyId={familyId}
+          events={allEvents ?? []}
+          initial={exportRange(cursor, view)}
+          onClose={() => setExportOpen(false)}
+        />
+      ) : null}
 
       <Modal
         open={formOpen}
@@ -467,7 +551,11 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
         header={
           <ModalHeader
             title={editing ? "Edit event" : "Create event"}
-            description="Choose My calendar or Family calendar as the destination."
+            description={
+              editing
+                ? `On ${destination === "family" ? "Family calendar" : "My calendar"}.`
+                : "Add an appointment or event to My calendar or Family calendar."
+            }
           />
         }
         content={
@@ -483,7 +571,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
                   id="event-start"
                   type={allDay ? "date" : "datetime-local"}
                   value={startsAt}
-                  onChange={(event) => setStartsAt(event.target.value)}
+                  onChange={(event) => changeStart(event.target.value)}
                   required
                 />
               </div>
@@ -499,7 +587,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
               </div>
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={allDay} onChange={(event) => setAllDay(event.target.checked)} />
+              <input type="checkbox" checked={allDay} onChange={(event) => toggleAllDay(event.target.checked)} />
               All day
             </label>
             <div className="flex flex-col gap-1.5">
@@ -514,35 +602,36 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
                 onChange={(event) => setDescription(event.target.value)}
               />
             </div>
-            <fieldset className="flex flex-col gap-2">
-              <legend className="text-sm font-medium">Destination</legend>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="destination"
-                  checked={destination === "personal"}
-                  onChange={() => setDestination("personal")}
-                  disabled={!integration.data?.connected}
-                />
-                My calendar
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="destination"
-                  checked={destination === "family"}
-                  onChange={() => setDestination("family")}
-                  disabled={!integration.data?.familyCalendar}
-                />
-                Family calendar
-              </label>
-            </fieldset>
+            {editing ? null : (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium">Destination</legend>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="destination"
+                    checked={destination === "personal"}
+                    onChange={() => setDestination("personal")}
+                  />
+                  My calendar
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="destination"
+                    checked={destination === "family"}
+                    onChange={() => setDestination("family")}
+                  />
+                  Family calendar
+                </label>
+              </fieldset>
+            )}
             {createEvent.isError ? <p className="text-sm text-destructive">{createEvent.error.message}</p> : null}
             {updateEvent.isError ? <p className="text-sm text-destructive">{updateEvent.error.message}</p> : null}
           </ModalContent>
         }
         footer={
           <ModalFooter>
+            {editing ? <EventExportLink event={editing} size="default" /> : null}
             {editing ? (
               <Button
                 type="button"

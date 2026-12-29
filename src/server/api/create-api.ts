@@ -22,6 +22,7 @@ import type { ProfileService } from "@/server/profile/profile-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import type { TurnService } from "@/server/turns/turn-service";
 import type { CalendarService } from "@/server/calendar/calendar-service";
+import { planCalendarExport } from "@/server/calendar/export";
 import type { TasksService } from "@/server/tasks/tasks-service";
 import type { CanvasService } from "@/server/canvas/canvas-service";
 import type { MealsService } from "@/server/meals/meals-service";
@@ -1720,6 +1721,28 @@ export function createApi(deps: {
         ? await deps.canvas.listVisibleCalendarEvents(c.get("actor"), c.req.param("familyId"))
         : [];
       return c.json({ events: [...events, ...canvasEvents] });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.get("/families/:familyId/calendar/export", async (c) => {
+    if (!deps.calendar) {
+      return c.json({ error: "not found" }, 404);
+    }
+    try {
+      const build = planCalendarExport(c.req.query());
+      const events = await deps.calendar.listEvents(c.get("actor"), c.req.param("familyId"));
+      const canvasEvents = deps.canvas
+        ? await deps.canvas.listVisibleCalendarEvents(c.get("actor"), c.req.param("familyId"))
+        : [];
+      const file = build([...events, ...canvasEvents]);
+      return c.body(file.ics, 200, {
+        "Content-Type": "text/calendar; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${file.filename}"`,
+        "Cache-Control": "private, no-store",
+      });
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);
