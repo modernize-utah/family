@@ -167,7 +167,7 @@ export function MealsSettingsPanel() {
                   aria-describedby="rule-set-instructions-help"
                 />
                 <p id="rule-set-instructions-help" className="text-sm text-muted-foreground">
-                  These show up when someone adds or plans a meal with this set.
+                  These show up when someone adds or edits a meal, or reviews a suggestion, with this set.
                 </p>
               </div>
               <label className="flex items-center gap-2 text-sm">

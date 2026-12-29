@@ -196,7 +196,8 @@ describe("MealsPanel", () => {
     expect(screen.queryByTestId("catalog-meal_1")).not.toBeInTheDocument();
     expect(within(day(monday)).getByRole("img", { name: "Suggested by Ada" })).toBeInTheDocument();
     fireEvent.click(day(monday));
-    expect(details().getByText("Include a vegetable.")).toBeInTheDocument();
+    expect(details().getByLabelText("Rule set")).toHaveValue("set_1");
+    expect(details().queryByText("Include a vegetable.")).not.toBeInTheDocument();
     expect(details().getByRole("button", { name: "Edit meal" })).toBeInTheDocument();
     fireEvent.change(details().getByLabelText("Rule set"), { target: { value: "set_2" } });
     await waitFor(() =>
@@ -273,6 +274,14 @@ describe("MealsPanel", () => {
     await waitFor(() =>
       expect(mockCall("useCreateMeal")).toHaveBeenCalledWith(expect.objectContaining({ name: "Soup", requestId: "mreq_1" })),
     );
+  });
+
+  it("leaves rule set instructions out of a member's day panel", () => {
+    mockOverview = { ...baseOverview, canManage: false, viewerPersonId: "person_2", plans: [plan] };
+    render(<MealsPanel />);
+    fireEvent.click(day(monday));
+    expect(details().getByText("Suggested by Ada")).toBeInTheDocument();
+    expect(details().queryByText("Include a vegetable.")).not.toBeInTheDocument();
   });
 
   it("shows the instructions beside a suggestion waiting for review", () => {

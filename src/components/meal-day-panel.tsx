@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { MealAvatar, mealSelectClass } from "@/components/meal-avatar";
 import { MealItemLinks } from "@/components/meal-item-links";
-import { MealInstructions } from "@/components/meal-instructions";
 import { MealPrepItems } from "@/components/meal-prep-items";
 import { MealRequestCard } from "@/components/meal-requests";
 import { Button } from "@/components/ui/button";
@@ -210,7 +209,6 @@ export function MealDayPanel({
               ) : null}
             </>
           ) : null}
-          <MealInstructions ruleSet={chosenRuleSet} />
         </div>
         <Schedule familyId={familyId} date={date} prepItems={prepItems} />
         <MealPrepItems
