@@ -13,6 +13,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { PersonAvatar } from "@/components/person-avatar";
 import { ProxyBanner, ProxySwitcher } from "@/components/proxy-switcher";
 import { PushPrompt } from "@/components/push-prompt";
+import { ThemeSwitcher } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -237,8 +238,9 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
           {splitLayout ? children : <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">{children}</div>}
         </main>
         {splitLayout ? null : (
-          <footer className="flex h-12 shrink-0 items-center border-t border-border px-4 text-sm text-muted-foreground">
-            {defaultFamily?.name ?? ""}
+          <footer className="flex h-12 shrink-0 items-center gap-3 border-t border-border px-4 text-sm text-muted-foreground">
+            <span className="truncate">{defaultFamily?.name ?? ""}</span>
+            <ThemeSwitcher className="ml-auto" />
           </footer>
         )}
       </div>

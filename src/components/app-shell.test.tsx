@@ -114,6 +114,18 @@ describe("AppShell sidebar brand", () => {
     expect(screen.getByRole("navigation", { name: "App" }).closest("aside")).toHaveClass("w-16");
   });
 
+  it("puts the theme switcher on the right of the footer", () => {
+    render(
+      <AppShell user={{ name: "Ada Lovelace", email: "ada@example.com" }}>
+        <p>Workspace</p>
+      </AppShell>,
+    );
+
+    const switcher = screen.getByRole("button", { name: "Change theme" });
+    expect(screen.getByRole("contentinfo").lastElementChild).toBe(switcher);
+    expect(switcher).toHaveClass("ml-auto");
+  });
+
   it("puts Dashboard first and links the logo to it", () => {
     render(
       <AppShell user={{ name: "Ada Lovelace", email: "ada@example.com" }}>
