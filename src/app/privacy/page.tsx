@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <PolicyPage title="Privacy policy" updated="December 28, 2026">
+    <PolicyPage title="Privacy policy" updated="December 29, 2026">
       <section className="flex flex-col gap-2">
         <h2>Who we are</h2>
         <p>
@@ -26,6 +26,7 @@ export default function PrivacyPolicyPage() {
         <ul>
           <li>Account details from Modernize Utah sign-in, such as name, email, and account identifiers.</li>
           <li>Family membership, profiles, relationships, messages, turns, responsibilities, calendar events, and task lists you create or sync.</li>
+          <li>Recipes you add, including ingredients, instructions, dish photos, and the original link or photos used to import them.</li>
           <li>Custom profile fields, including secret fields that stay encrypted until an authorized person unlocks them.</li>
           <li>Session cookies, API keys, and security records needed to keep the workspace signed in and scoped to the right family.</li>
           <li>If you connect Google Calendar, Google account email, calendar list, selected calendar events, and encrypted OAuth tokens.</li>
@@ -57,6 +58,53 @@ export default function PrivacyPolicyPage() {
         </p>
       </section>
       <section className="flex flex-col gap-2">
+        <h2>AI assistant and connected agents</h2>
+        <p>
+          The AI assistant is optional. When you use it, Family sends your messages, earlier messages in that chat, and
+          the family information the assistant looks up for you to the provider of the model you choose: OpenAI,
+          Anthropic, Google, xAI, or OpenRouter. OpenRouter passes the request to a company that hosts the chosen
+          model and does not retain it. That information can include profiles, messages, calendar events, lists, school
+          work, and meals that you are allowed to see. Some providers also receive a one-way identifier used to detect
+          abuse. Secret field values are never sent to an AI provider. They are shown only in your browser after you
+          unlock them. Family does not use your chats to train AI models.
+        </p>
+        <p>
+          Family stores your assistant chats so you can return to them, and you can delete them from the assistant
+          panel. We also record how much each request used and its estimated cost to enforce daily limits.
+        </p>
+        <p>
+          Children get a limited assistant. Their messages and the replies are checked by an AI model before they are
+          shown or saved. When a message is blocked, we record the time and general category without the message, and
+          parents may be emailed after several blocks in one day. Parents can turn the assistant off for a child.
+        </p>
+        <p>
+          If you connect an outside AI agent, it can read and change information on your behalf within the access you
+          approve. That agent&apos;s own privacy policy applies to what it receives. You can disconnect agents and revoke
+          API keys in Settings.
+        </p>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h2>Recipes and AI import</h2>
+        <p>
+          Recipes are visible to your immediate family. The person who added a recipe, or a parent who manages meals,
+          can share it with connected extended families, who can read it but cannot change it. Sharing includes the
+          recipe, your family name, the dish photo, and the original link or photos. Turning sharing off removes that
+          access.
+        </p>
+        <p>
+          When you import a recipe, Family sends the photos you provide or the text of the public web page you link to
+          an AI model through Vercel AI Gateway. The model provider, OpenAI by default, processes that content to fill
+          in the recipe. For children, the result is also checked by an AI model for age-appropriate content, and a
+          parent can turn AI features off. Family saves the recipe only after you review it. Before then, we record
+          only the time of each import for your family to enforce a daily limit.
+        </p>
+        <p>
+          Recipe photos are stored in Vercel Blob with embedded metadata such as location removed. Anyone who has the
+          direct address of a photo can open it. Photos from an import you do not save expire after about one day.
+          Deleting a recipe also deletes its photos.
+        </p>
+      </section>
+      <section className="flex flex-col gap-2">
         <h2>Who can see information</h2>
         <p>
           Immediate family members can see family workspace data according to membership and field visibility rules.
@@ -70,9 +118,9 @@ export default function PrivacyPolicyPage() {
       <section className="flex flex-col gap-2">
         <h2>Service providers</h2>
         <p>
-          Family uses Modernize Utah for sign-in, Vercel for hosting, PostgreSQL for storage, and Resend for email. Google
+          Family uses Modernize Utah for sign-in, Vercel for hosting, photo storage, and AI Gateway, PostgreSQL for storage, and Resend for email. Google
           is used only when a member connects Google Calendar or Google Tasks. Canvas is used only when a member connects
-          a school account or calendar feed.
+          a school account or calendar feed. OpenAI, Anthropic, Google Gemini, xAI, and OpenRouter are used only when a member chats with the AI assistant.
         </p>
       </section>
       <section className="flex flex-col gap-2">
@@ -81,7 +129,7 @@ export default function PrivacyPolicyPage() {
           We keep workspace data while the family account is active. Disconnecting Google Calendar removes stored Google
           tokens and imported events from that connection. Disconnecting Google Tasks removes stored Google tokens and
           imported lists from that connection. Disconnecting Canvas removes stored tokens, planner items, calendar feeds,
-          and school events from that connection. You can ask a family owner to remove a member or delete family data.
+          and school events from that connection. Deleting an assistant chat removes its messages. You can ask a family owner to remove a member or delete family data.
         </p>
       </section>
       <section className="flex flex-col gap-2">

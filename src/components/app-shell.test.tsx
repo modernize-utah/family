@@ -15,6 +15,10 @@ jest.mock("../hooks/use-families", () => ({
   }),
 }));
 
+jest.mock("../hooks/use-agent", () => ({
+  useAgentStatus: () => ({ data: undefined }),
+}));
+
 jest.mock("../hooks/use-chat", () => ({
   useConversations: () => ({ data: { unreadCount: 0 } }),
 }));

@@ -151,12 +151,21 @@ export async function issueApiKey(tenantId: string, name: string, userId?: strin
 
 export async function listApiKeys(tenantId: string) {
   return withScope({ type: "tenant", tenantId }, async (db) => {
-    const keys = await db.apiKey.findMany({ orderBy: { createdAt: "desc" } });
+    const keys = await db.apiKey.findMany({ where: { revokedAt: null }, orderBy: { createdAt: "desc" } });
     return keys.map((key) => ({
       id: key.id,
       name: typeof key.name === "string" ? key.name : "",
       prefix: typeof key.prefix === "string" ? key.prefix : "",
       createdAt: key.createdAt instanceof Date ? key.createdAt.toISOString() : String(key.createdAt),
     }));
+  });
+}
+
+export async function revokeApiKey(tenantId: string, id: string): Promise<boolean> {
+  return withScope({ type: "tenant", tenantId }, async (db) => {
+    const result = (await db.apiKey.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } })) as {
+      count: number;
+    };
+    return result.count > 0;
   });
 }

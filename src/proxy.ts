@@ -11,12 +11,14 @@ const protectedPrefixes = [
   "/tasks",
   "/responsibilities",
   "/meals",
+  "/recipes",
   "/people",
   "/profile",
   "/onboarding",
   "/workspace",
   "/settings",
   "/home",
+  "/oauth",
 ];
 
 function isProtectedPath(pathname: string) {

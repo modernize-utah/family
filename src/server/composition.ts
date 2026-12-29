@@ -1,14 +1,18 @@
-import { authenticateApiKey, authenticateRequest } from "@/server/auth/authenticate";
+import { authenticateRequest } from "@/server/auth/authenticate";
+import { authenticateMcpRequest, signAgentToken } from "@/server/auth/mcp-auth";
+import { oauthStore } from "@/server/db/oauth-records";
+import { createOAuthServer } from "@/server/oauth/server";
 import type { Actor } from "@/server/auth/actor";
 import { verifyAccessToken, signAccessToken } from "@/server/auth/jwt";
 import { authenticateSessionActor } from "@/server/auth/session-actor";
 import { createChatService } from "@/server/chat/chat-service";
 import { createFamilyService } from "@/server/family/family-service";
-import { createProxyService } from "@/server/family/proxy-service";
+import { applyAgentProxy, createProxyService } from "@/server/family/proxy-service";
 import { createNotesService } from "@/server/notes/notes-service";
 import { createProfileService } from "@/server/profile/profile-service";
 import { createFieldsService } from "@/server/privacy/fields-service";
 import { createFavoritesService } from "@/server/favorites/favorites-service";
+import { createRecipesService } from "@/server/recipes/recipes-service";
 import { createTurnService } from "@/server/turns/turn-service";
 import { createCalendarService } from "@/server/calendar/calendar-service";
 import { createTasksService } from "@/server/tasks/tasks-service";
@@ -17,6 +21,7 @@ import { createMealsService } from "@/server/meals/meals-service";
 import { hasDatabase } from "@/server/db/client";
 import {
   confirmMembership,
+  findTenantIdForUser,
   createTenantNote,
   findActiveApiKey,
   issueApiKey,
@@ -56,11 +61,35 @@ export async function authenticateProduction(request: Request): Promise<Actor | 
   return authenticateSessionActor(request);
 }
 
+export function getOAuthServer() {
+  const secret = process.env.AUTH_SECRET;
+  if (!hasDatabase() || !secret) {
+    return null;
+  }
+  return createOAuthServer({ store: oauthStore, origin: tokenIssuer(), secret, tenantFor: findTenantIdForUser });
+}
+
 export async function authenticateMcp(request: Request): Promise<Actor | "unavailable" | null> {
-  if (!hasDatabase()) {
+  const oauth = getOAuthServer();
+  if (!oauth) {
     return "unavailable";
   }
-  return authenticateApiKey(request, findActiveApiKey);
+  return authenticateMcpRequest(request, {
+    secret: process.env.AUTH_SECRET ?? "",
+    issuer: tokenIssuer(),
+    findApiKey: findActiveApiKey,
+    verifyJwt: verifyAppJwt,
+    confirmMembership,
+    verifyOAuth: oauth.authenticate,
+    applyProxy: applyAgentProxy,
+  });
+}
+
+export async function issueAgentToken(actor: Actor): Promise<string | null> {
+  const secret = process.env.AUTH_SECRET;
+  const signedIn = actor.signedInUserId ?? actor.userId;
+  const signedInTenantId = signedIn ? await findTenantIdForUser(signedIn) : null;
+  return secret && signedInTenantId ? signAgentToken(actor, { secret, issuer: tokenIssuer(), signedInTenantId }) : null;
 }
 
 export function getNotesService() {
@@ -92,6 +121,14 @@ export function getFieldsService() {
 
 export function getFavoritesService() {
   return createFavoritesService();
+}
+
+export function getRecipesService() {
+  return createRecipesService(undefined, async (actor) => {
+    const { resolveAgentAccess } = await import("@/server/ai/access");
+    const access = await resolveAgentAccess(actor);
+    return { child: access?.child ?? true, enabled: access?.chatEnabled ?? false };
+  });
 }
 
 export function getTurnService() {

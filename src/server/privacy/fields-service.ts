@@ -1,3 +1,4 @@
+import type { ResolvedField } from "@/lib/ai";
 import { householdName, visiblePersonName } from "@/lib/person-name";
 import type { Favorite } from "@/lib/favorites";
 import { listPublicFavorites } from "@/server/db/favorite-records";
@@ -99,6 +100,13 @@ function requireUser(actor: Actor): string {
 function requireSession(actor: Actor) {
   if (actor.method !== "session") {
     throw new ForbiddenError("A browser session is required");
+  }
+}
+
+/** Secret fields and templates can only be changed from a browser session. */
+function requireSessionForSecret(actor: Actor, ...secret: Array<boolean | undefined>) {
+  if (actor.method !== "session" && secret.some(Boolean)) {
+    throw new ForbiddenError("Secret fields can only be managed in the app");
   }
 }
 
@@ -282,8 +290,7 @@ export function createFieldsService() {
         families,
         relationships,
         customFields: fields,
-        // The MCP profile tool tokenizes and does not include favorites.
-        favorites: options?.tokenize ? [] : await listVisibleFavorites(userId, person.id, index),
+        favorites: await listVisibleFavorites(userId, person.id, index),
         visibilities: own ? visibilities : undefined,
         unlocked,
       };
@@ -313,6 +320,55 @@ export function createFieldsService() {
         });
       }
       return people.sort((a, b) => Number(b.self) - Number(a.self) || a.name.localeCompare(b.name));
+    },
+
+    /** Finds immediate and extended family by any name the viewer may see. */
+    async searchPeople(actor: Actor, query = "") {
+      const userId = requireUser(actor);
+      const index = await loadRelationshipIndex(userId);
+      if (!index.viewerPersonId) {
+        throw new NotFoundError("Person not found");
+      }
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const results = [];
+      for (const personId of new Set([index.viewerPersonId, ...index.extended, ...index.parentedChildren])) {
+        const person = await findPersonById(userId, personId);
+        if (!person) {
+          continue;
+        }
+        const visibilities = await listVisibilities(userId, person.id);
+        const extras = person.userId && !person.preferredName ? await findProfileByUserId(userId, person.userId) : null;
+        const visible = redactPerson(person, visibilities, index, { preferredName: extras?.preferredName }).person;
+        const [family] = canViewBuiltinField("families", visibilities.families, person.id, index)
+          ? await listFamiliesForPerson(userId, personId)
+          : [];
+        const haystack = [
+          visible.householdName,
+          visible.displayName,
+          visible.givenName,
+          visible.middleName,
+          visible.familyName,
+          visible.preferredName,
+          visible.familyTitle,
+          family?.name,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!words.every((word) => haystack.includes(word))) {
+          continue;
+        }
+        const self = person.id === index.viewerPersonId;
+        results.push({
+          personId: person.id,
+          name: visiblePersonName(visible),
+          displayName: visiblePersonName({ ...visible, householdName: "" }),
+          relation: self ? "self" : index.immediate.has(person.id) ? "immediate" : "extended",
+          familyName: family?.name ?? "",
+        });
+      }
+      const order = ["self", "immediate", "extended"];
+      return results.sort((a, b) => order.indexOf(a.relation) - order.indexOf(b.relation) || a.name.localeCompare(b.name));
     },
 
     /** Profile images for the given people, limited to those the viewer may see. */
@@ -421,6 +477,7 @@ export function createFieldsService() {
       const valueKind = input.valueKind && isValueKind(input.valueKind) ? input.valueKind : "short";
       const visibility = input.visibility && isVisibility(input.visibility) ? input.visibility : "immediate";
       const secret = Boolean(input.secret);
+      requireSessionForSecret(actor, secret);
       assertSecretVisibility(secret, visibility);
       const value = normalizeValue(input.value ?? "", valueKind);
       const label = normalizeLabel(input.label);
@@ -515,6 +572,7 @@ export function createFieldsService() {
         }
       }
       const secret = input.secret ?? field.secret;
+      requireSessionForSecret(actor, field.secret, secret);
       const visibility = input.visibility && isVisibility(input.visibility) ? input.visibility : field.visibility;
       assertSecretVisibility(secret, visibility);
       if (field.secret && input.value !== undefined) {
@@ -558,6 +616,7 @@ export function createFieldsService() {
       if (!field || !personId) {
         throw new NotFoundError("Field not found");
       }
+      requireSessionForSecret(actor, field.secret);
       if (field.templateId) {
         throw new ForbiddenError("Inherited fields cannot be deleted");
       }
@@ -600,6 +659,7 @@ export function createFieldsService() {
       const valueKind = input.valueKind && isValueKind(input.valueKind) ? input.valueKind : "short";
       const visibility = input.visibility && isVisibility(input.visibility) ? input.visibility : "immediate";
       const secret = Boolean(input.secret);
+      requireSessionForSecret(actor, secret);
       assertSecretVisibility(secret, visibility);
       const template = await createTemplate(userId, {
         familyId: resolvedFamilyId,
@@ -640,6 +700,7 @@ export function createFieldsService() {
       }
       const visibility = input.visibility && isVisibility(input.visibility) ? input.visibility : template.visibility;
       const secret = input.secret ?? template.secret;
+      requireSessionForSecret(actor, template.secret, secret);
       assertSecretVisibility(secret, visibility);
       return updateTemplate(userId, resolvedFamilyId, templateId, {
         ...(input.label !== undefined ? { label: normalizeLabel(input.label) } : {}),
@@ -651,6 +712,13 @@ export function createFieldsService() {
 
     async deleteFamilyTemplate(actor: Actor, familyId: string, templateId: string) {
       const { userId, familyId: resolvedFamilyId } = await this.requireParentEditor(actor, familyId);
+      if (actor.method !== "session") {
+        const template = await findTemplate(userId, resolvedFamilyId, templateId);
+        if (!template) {
+          throw new NotFoundError("Template not found");
+        }
+        requireSessionForSecret(actor, template.secret);
+      }
       await deleteTemplate(userId, resolvedFamilyId, templateId);
     },
 
@@ -836,11 +904,39 @@ export function createFieldsService() {
       }
     },
 
+    /** Resolves tokens for display in the browser. Secret values need an unlock grant. */
+    async resolveTokens(actor: Actor, tokens: string[], cookieHeader: string | null) {
+      requireSession(actor);
+      const userId = requireUser(actor);
+      const index = await loadRelationshipIndex(userId);
+      const unlocked = Boolean(index.viewerPersonId) && readUnlockGrant(cookieHeader, userId, index.viewerPersonId ?? "");
+      const fields: Record<string, ResolvedField> = {};
+      for (const token of new Set(tokens.slice(0, 100))) {
+        const parsed = parseFieldToken(token);
+        const field = parsed ? await findCustomField(userId, parsed.fieldId) : null;
+        if (!parsed || !field || field.personId !== parsed.personId || field.tokenNonce !== parsed.nonce) {
+          continue;
+        }
+        const shown = presentField(field, index, unlocked, false);
+        if (shown) {
+          fields[token] = {
+            fieldId: shown.id,
+            label: shown.label,
+            secret: shown.secret,
+            locked: shown.locked,
+            value: shown.value,
+            valueKind: shown.valueKind,
+          };
+        }
+      }
+      return { unlocked, fields };
+    },
+
     async interpolateTokens(actor: Actor, tokens: string[]) {
       const userId = requireUser(actor);
       const index = await loadRelationshipIndex(userId);
       const values: Record<string, string> = {};
-      for (const token of tokens) {
+      for (const token of tokens.slice(0, 100)) {
         const parsed = parseFieldToken(token);
         if (!parsed) {
           continue;

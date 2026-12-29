@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { MealAvatar, mealSelectClass } from "@/components/meal-avatar";
+import { MealItemLinks } from "@/components/meal-item-links";
 import { MealInstructions } from "@/components/meal-instructions";
 import { MealPrepItems } from "@/components/meal-prep-items";
 import { MealRequestCard } from "@/components/meal-requests";
@@ -135,7 +136,7 @@ export function MealDayPanel({
               <div className="min-w-0">
                 <p className="font-medium break-words">{plan.mealName}</p>
                 {meal?.items.length ? (
-                  <p className="break-words text-muted-foreground">{meal.items.map((item) => item.name).join(", ")}</p>
+                  <p className="break-words text-muted-foreground"><MealItemLinks items={meal.items} /></p>
                 ) : null}
                 {meal?.createdByName ? <p className="text-xs text-muted-foreground">Suggested by {meal.createdByName}</p> : null}
               </div>

@@ -10,4 +10,13 @@ const config: Config = {
   testPathIgnorePatterns: ["<rootDir>/e2e/", "<rootDir>/.next/", "<rootDir>/src/generated/"],
 };
 
-export default createJestConfig(config);
+const jestConfig = async () => {
+  const resolved = await createJestConfig(config)();
+  // The AI SDK ships only ES modules.
+  resolved.transformIgnorePatterns = (resolved.transformIgnorePatterns ?? []).map((pattern) =>
+    pattern.startsWith("/node_modules/") ? "/node_modules/(?!(ai|@ai-sdk|@openrouter|@workflow|eventsource-parser|@vercel/oidc|zod)/)" : pattern,
+  );
+  return resolved;
+};
+
+export default jestConfig;

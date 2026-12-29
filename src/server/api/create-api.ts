@@ -3,6 +3,8 @@ import { z } from "zod";
 import { apiError } from "@/server/api/errors";
 import { registerFavoritesRoutes } from "@/server/api/favorites-routes";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
+import { registerRecipesRoutes } from "@/server/api/recipes-routes";
+import type { RecipesService } from "@/server/recipes/recipes-service";
 import type { Actor } from "@/server/auth/actor";
 import { isProxying } from "@/server/auth/actor";
 import { cookieMutationAllowed } from "@/server/auth/origin";
@@ -72,7 +74,7 @@ const mealRuleSetInput = z.object({
 const mealInput = z.object({
   name: z.string(),
   ruleSetId: z.string().nullable().optional(),
-  items: z.array(z.object({ name: z.string() })).optional(),
+  items: z.array(z.object({ name: z.string(), recipeId: z.string().max(200).nullable().optional() })).optional(),
   submit: z.boolean().optional(),
   requestId: z.string().nullable().optional(),
 });
@@ -283,6 +285,7 @@ export function createApi(deps: {
   proxy?: ProxyService;
   fields?: FieldsService;
   favorites?: FavoritesService;
+  recipes?: RecipesService;
   turns?: TurnService;
   calendar?: CalendarService;
   canvas?: CanvasService;
@@ -972,6 +975,7 @@ export function createApi(deps: {
   });
 
   registerFavoritesRoutes(app, deps.favorites);
+  registerRecipesRoutes(app, deps.recipes);
 
   app.get("/profile/fields", async (c) => {
     if (!deps.fields) {
@@ -1269,6 +1273,27 @@ export function createApi(deps: {
       const grant = await deps.fields.unlock(c.get("actor"), body ?? {});
       c.header("Set-Cookie", unlockCookie(grant));
       return c.json({ unlocked: true });
+    } catch (error) {
+      const mapped = handleError(error);
+      return c.json(mapped.body, mapped.status);
+    }
+  });
+
+  app.post("/secrets/resolve", async (c) => {
+    if (!deps.fields) {
+      return c.json({ error: "not found" }, 404);
+    }
+    if (c.get("actor").method !== "session") {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    const parsed = z.object({ tokens: z.array(z.string().max(300)).max(100) }).safeParse(await readJson(c));
+    if (!parsed.success) {
+      return c.json({ error: "invalid request" }, 400);
+    }
+    try {
+      const resolved = await deps.fields.resolveTokens(c.get("actor"), parsed.data.tokens, c.req.raw.headers.get("cookie"));
+      c.header("Cache-Control", "no-store");
+      return c.json(resolved);
     } catch (error) {
       const mapped = handleError(error);
       return c.json(mapped.body, mapped.status);

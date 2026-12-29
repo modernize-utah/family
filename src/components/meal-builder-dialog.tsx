@@ -1,16 +1,19 @@
 "use client";
 
+import { ChefHat } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { MealInstructions } from "@/components/meal-instructions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Meal, MealInput, MealRuleSet } from "@/server/meals/types";
+import type { Recipe } from "@/lib/recipes";
+import type { Meal, MealInput, MealItemInput, MealRuleSet } from "@/server/meals/types";
 
 const selectClass = "h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm";
 
-type DraftItem = { name: string };
+type DraftItem = MealItemInput;
+type RecipeOption = Pick<Recipe, "id" | "title" | "shared" | "familyName">;
 
 export function MealBuilderDialog({
   open,
@@ -22,6 +25,7 @@ export function MealBuilderDialog({
   saving,
   onSave,
   requestNote,
+  recipes = [],
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -32,11 +36,12 @@ export function MealBuilderDialog({
   saving: boolean;
   onSave: (input: MealInput) => Promise<void>;
   requestNote?: string;
+  recipes?: RecipeOption[];
 }) {
   const initialRuleSetId = meal?.ruleSetId ?? defaultRuleSetId ?? "";
   const [name, setName] = useState(meal?.name ?? "");
   const [ruleSetId, setRuleSetId] = useState(initialRuleSetId);
-  const [items, setItems] = useState<DraftItem[]>(meal?.items.map((item) => ({ name: item.name })) ?? []);
+  const [items, setItems] = useState<DraftItem[]>(meal?.items.map((item) => (item.recipeId ? { name: item.name, recipeId: item.recipeId } : { name: item.name })) ?? []);
   const [itemName, setItemName] = useState("");
   const [error, setError] = useState("");
 
@@ -44,6 +49,20 @@ export function MealBuilderDialog({
   const pendingItem = itemName.trim();
   const allItems = pendingItem ? [...items, { name: pendingItem }] : items;
   const ready = allItems.length > 0;
+  const available = recipes.filter((recipe) => !items.some((item) => item.recipeId === recipe.id));
+  const ownRecipes = available.filter((recipe) => !recipe.shared);
+  const sharedRecipes = available.filter((recipe) => recipe.shared);
+
+  function addRecipe(id: string) {
+    const recipe = recipes.find((entry) => entry.id === id);
+    if (!recipe) {
+      return;
+    }
+    setItems((current) => [...current, { name: recipe.title, recipeId: recipe.id }]);
+    if (!name.trim()) {
+      setName(recipe.title.slice(0, 80));
+    }
+  }
 
   function addItem() {
     if (!pendingItem) {
@@ -110,6 +129,36 @@ export function MealBuilderDialog({
             </div>
           ) : null}
           <MealInstructions ruleSet={ruleSet} />
+          {recipes.length > 0 ? (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="meal-recipe">Add a recipe</Label>
+              <select
+                id="meal-recipe"
+                className={selectClass}
+                value=""
+                disabled={available.length === 0}
+                onChange={(event) => addRecipe(event.target.value)}
+              >
+                <option value="">{available.length ? "Choose a recipe" : "Every recipe is added"}</option>
+                {ownRecipes.length ? (
+                  <optgroup label="Our recipes">
+                    {ownRecipes.map((recipe) => (
+                      <option key={recipe.id} value={recipe.id}>{recipe.title}</option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {sharedRecipes.length ? (
+                  <optgroup label="Shared with us">
+                    {sharedRecipes.map((recipe) => (
+                      <option key={recipe.id} value={recipe.id}>
+                        {recipe.familyName ? `${recipe.title} (${recipe.familyName})` : recipe.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </select>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-2">
             <Label htmlFor="meal-item">Add to this meal</Label>
             <div className="flex gap-2">
@@ -134,7 +183,10 @@ export function MealBuilderDialog({
             <ul className="flex flex-col gap-2">
               {items.map((item, index) => (
                 <li key={`${item.name}-${index}`} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
-                  <span>{item.name}</span>
+                  <span className="flex min-w-0 items-center gap-2 break-words">
+                    {item.recipeId ? <ChefHat className="size-4 shrink-0 text-muted-foreground" aria-label="Recipe" /> : null}
+                    {item.name}
+                  </span>
                   <Button
                     type="button"
                     size="sm"

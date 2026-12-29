@@ -20,6 +20,8 @@ model User {
   profile          Profile?
   person           Person?
   apiKeys          ApiKey[]
+  mcpOAuthCodes    McpOAuthCode[]
+  mcpOAuthGrants   McpOAuthGrant[]
 
   @@map("users")
 }
@@ -173,6 +175,10 @@ model Person {
   fieldVisibilities PersonFieldVisibility[]
   customFields    CustomField[]
   favoriteThings  FavoriteThing[]
+  aiUsage         AiUsage[]
+  aiChildSetting  AiChildSetting?
+  aiSafetyEvents  AiSafetyEvent[]
+  agentConversations AgentConversation[]
   secretPin       PersonSecretPin?
   secretAccessOwned SecretAccessEvent[] @relation("SecretAccessOwner")
   secretAccessViewed SecretAccessEvent[] @relation("SecretAccessViewer")
@@ -206,6 +212,7 @@ model Person {
   mealPrepItems MealPrepItem[]
   mealRequestsSent MealSuggestionRequest[] @relation("MealRequester")
   mealRequestsReceived MealSuggestionRequest[] @relation("MealRequestRecipient")
+  recipesCreated Recipe[]
 
   @@map("persons")
 }
@@ -258,6 +265,8 @@ model Family {
   mealPlans MealPlan[]
   mealPrepItems MealPrepItem[]
   mealSuggestionRequests MealSuggestionRequest[]
+  recipes Recipe[]
+  recipeImportEvents RecipeImportEvent[]
 
   @@map("families")
 }
@@ -1179,13 +1188,16 @@ model MealItem {
   familyId          String   @map("family_id")
   mealId            String   @map("meal_id")
   name              String
+  recipeId          String?  @map("recipe_id")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
   family            Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
   meal              Meal     @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  recipe            Recipe?  @relation(fields: [recipeId], references: [id], onDelete: SetNull)
 
   @@index([familyId])
   @@index([mealId])
+  @@index([recipeId])
   @@map("meal_items")
 }
 
@@ -1251,4 +1263,228 @@ model MealSuggestionRequest {
   @@index([requestedOfPersonId])
   @@index([mealId])
   @@map("meal_suggestion_requests")
+}
+
+model Recipe {
+  id                String             @id
+  familyId          String             @map("family_id")
+  createdByPersonId String?            @map("created_by_person_id")
+  title             String
+  baseServings      Int                @map("base_servings")
+  instructions      String[]           @default([])
+  visibility        String             @default("immediate")
+  sourceUrl         String?            @map("source_url")
+  sourceImageUrls   String[]           @default([]) @map("source_image_urls")
+  imageUrl          String?            @map("image_url")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+  family            Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdBy         Person?            @relation(fields: [createdByPersonId], references: [id], onDelete: SetNull)
+  ingredients       RecipeIngredient[]
+  mealItems         MealItem[]
+
+  @@unique([id, familyId])
+  @@index([familyId])
+  @@index([createdByPersonId])
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  id             String   @id
+  recipeId       String   @map("recipe_id")
+  familyId       String   @map("family_id")
+  position       Int      @default(0)
+  name           String
+  numerator      Int?
+  denominator    Int?
+  maxNumerator   Int?     @map("max_numerator")
+  maxDenominator Int?     @map("max_denominator")
+  unit           String   @default("")
+  note           String   @default("")
+  createdAt      DateTime @default(now()) @map("created_at")
+  recipe         Recipe   @relation(fields: [recipeId, familyId], references: [id, familyId], onDelete: Cascade)
+
+  @@index([recipeId, familyId])
+  @@map("recipe_ingredients")
+}
+
+model RecipeImportEvent {
+  id        String   @id
+  familyId  String   @map("family_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([familyId, createdAt])
+  @@map("recipe_import_events")
+}
+
+model AiModel {
+  id              String    @id
+  provider        String
+  modelId         String    @map("model_id")
+  displayName     String    @map("display_name")
+  description     String    @default("")
+  contextWindow   Int       @default(0) @map("context_window")
+  maxOutputTokens Int       @default(0) @map("max_output_tokens")
+  enabled         Boolean   @default(true)
+  isDefault       Boolean   @default(false) @map("is_default")
+  childAllowed    Boolean   @default(false) @map("child_allowed")
+  sortOrder       Int       @default(100) @map("sort_order")
+  inputRate       Float     @map("input_rate")
+  outputRate      Float     @map("output_rate")
+  cacheReadRate   Float?    @map("cache_read_rate")
+  cacheWriteRate  Float?    @map("cache_write_rate")
+  ratesSource     String    @default("manual") @map("rates_source")
+  ratesUpdatedAt  DateTime? @map("rates_updated_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@unique([provider, modelId])
+  @@map("ai_models")
+}
+
+/// Models reported by each provider's API. Admins choose which ones to add to ai_models.
+model AiProviderModel {
+  provider        String
+  modelId         String    @map("model_id")
+  aliases         String[]  @default([])
+  displayName     String    @map("display_name")
+  description     String    @default("")
+  contextWindow   Int       @default(0) @map("context_window")
+  maxOutputTokens Int       @default(0) @map("max_output_tokens")
+  inputRate       Float?    @map("input_rate")
+  outputRate      Float?    @map("output_rate")
+  cacheReadRate   Float?    @map("cache_read_rate")
+  cacheWriteRate  Float?    @map("cache_write_rate")
+  ratesSource     String?   @map("rates_source")
+  releasedAt      DateTime? @map("released_at")
+  retiresAt       DateTime? @map("retires_at")
+  syncedAt        DateTime  @map("synced_at")
+
+  @@id([provider, modelId])
+  @@map("ai_provider_models")
+}
+
+model AiUsage {
+  id               String   @id
+  personId         String   @map("person_id")
+  provider         String
+  modelId          String   @map("model_id")
+  purpose          String   @default("chat")
+  inputTokens      Int      @default(0) @map("input_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+  cacheReadTokens  Int      @default(0) @map("cache_read_tokens")
+  cacheWriteTokens Int      @default(0) @map("cache_write_tokens")
+  costUsd          Float    @default(0) @map("cost_usd")
+  createdAt        DateTime @default(now()) @map("created_at")
+  person           Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, createdAt])
+  @@map("ai_usage")
+}
+
+model AiChildSetting {
+  personId          String   @id @map("person_id")
+  chatEnabled       Boolean  @default(true) @map("chat_enabled")
+  updatedByPersonId String?  @map("updated_by_person_id")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  person            Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@map("ai_child_settings")
+}
+
+model AiSafetyEvent {
+  id        String   @id
+  personId  String   @map("person_id")
+  stage     String
+  category  String
+  notified  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, createdAt])
+  @@map("ai_safety_events")
+}
+
+model AgentConversation {
+  id        String         @id
+  personId  String         @map("person_id")
+  title     String         @default("")
+  modelId   String?        @map("model_id")
+  busyUntil DateTime?      @map("busy_until")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+  person    Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  messages  AgentMessage[]
+
+  @@unique([id, personId])
+  @@index([personId, updatedAt])
+  @@map("agent_conversations")
+}
+
+model AgentMessage {
+  id             String            @id
+  conversationId String            @map("conversation_id")
+  personId       String            @map("person_id")
+  messageId      String            @map("message_id")
+  position       Int
+  role           String
+  parts          String            @db.Text
+  createdAt      DateTime          @default(now()) @map("created_at")
+  conversation   AgentConversation @relation(fields: [conversationId, personId], references: [id, personId], onDelete: Cascade)
+
+  @@unique([conversationId, position])
+  @@index([conversationId, personId])
+  @@map("agent_messages")
+}
+
+model McpOAuthClient {
+  id           String          @id
+  name         String
+  redirectUris String[]        @map("redirect_uris")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  codes        McpOAuthCode[]
+  grants       McpOAuthGrant[]
+
+  @@index([createdAt])
+  @@map("mcp_oauth_clients")
+}
+
+model McpOAuthCode {
+  id            String         @id
+  hash          String         @unique
+  clientId      String         @map("client_id")
+  userId        String         @map("user_id")
+  redirectUri   String         @map("redirect_uri")
+  codeChallenge String         @map("code_challenge")
+  resource      String
+  scope         String
+  expiresAt     DateTime       @map("expires_at")
+  client        McpOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@index([userId])
+  @@map("mcp_oauth_codes")
+}
+
+model McpOAuthGrant {
+  id                  String         @id
+  clientId            String         @map("client_id")
+  userId              String         @map("user_id")
+  resource            String
+  scope               String
+  refreshHash         String         @unique @map("refresh_hash")
+  previousRefreshHash String?        @map("previous_refresh_hash")
+  expiresAt           DateTime       @map("expires_at")
+  revokedAt           DateTime?      @map("revoked_at")
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
+  client              McpOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([previousRefreshHash])
+  @@map("mcp_oauth_grants")
 }

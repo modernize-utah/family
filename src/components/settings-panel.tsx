@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AiChildControls } from "@/components/ai-child-controls";
 import { CredentialsPanel } from "@/components/credentials-panel";
 import { NotesPanel } from "@/components/notes-panel";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ export function SettingsFamilyPanel() {
 
   if (family.data) {
     return (
+      <div className="flex flex-col gap-6">
       <FamilySettingsForm
         key={family.data.id}
         familyId={family.data.id}
@@ -35,6 +37,8 @@ export function SettingsFamilyPanel() {
         description={family.data.description}
         canEdit={isOwner}
       />
+      <AiChildControls />
+      </div>
     );
   }
 

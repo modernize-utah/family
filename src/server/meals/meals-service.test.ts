@@ -15,6 +15,9 @@ import {
   upsertMealPlanForUser,
 } from "@/server/db/meal-records";
 import * as records from "@/server/db/meal-records";
+import { loadVisibleRecipeTitles } from "@/server/recipes/access";
+
+jest.mock("../recipes/access", () => ({ loadVisibleRecipeTitles: jest.fn() }));
 
 jest.mock("../db/family-records", () => ({
   findFamilyForUser: jest.fn(),
@@ -366,6 +369,48 @@ describe("meals service", () => {
       const overview = await createMealsService({ fields }).overview(actor, "family_1", { from: "2026-12-28", to: "2027-01-03" });
       expect(overview.meals[0]?.createdByImage).toBe("https://img/kid.png");
       expect(overview.requests).toEqual([request]);
+    });
+  });
+
+  describe("recipe links", () => {
+    const linked = { ...pendingMeal, items: [{ id: "i1", mealId: "meal_tacos", name: "Beef", recipeId: "r1" }] };
+    const kept = [{ name: "Beef", recipeId: "r1" }];
+
+    beforeEach(() => {
+      (getMembershipForUser as jest.Mock).mockResolvedValue(membership("mother", "person_mom"));
+      (currentMealPerson as jest.Mock).mockResolvedValue({ id: "person_mom" });
+      (getMealForUser as jest.Mock).mockResolvedValue(linked);
+      (updateMealForUser as jest.Mock).mockResolvedValue(linked);
+      (createMealForUser as jest.Mock).mockResolvedValue(linked);
+      (loadVisibleRecipeTitles as jest.Mock).mockResolvedValue(new Map([["r1", "Beef"]]));
+    });
+
+    it("saves visible links and rejects others", async () => {
+      await service.createMeal(actor, "family_1", { name: "Tacos", items: kept });
+      expect(createMealForUser).toHaveBeenCalledWith("user_1", "family_1", expect.objectContaining({ items: kept }));
+      await expect(
+        service.createMeal(actor, "family_1", { name: "Tacos", items: [{ name: "X", recipeId: "r2" }] }),
+      ).rejects.toBeInstanceOf(ValidationError);
+    });
+
+    it("keeps links through accept, reject, submit, and edit", async () => {
+      await service.acceptMeal(actor, "family_1", "meal_tacos");
+      await service.rejectMeal(actor, "family_1", "meal_tacos");
+      await service.submitMeal(actor, "family_1", "meal_tacos");
+      await service.updateMeal(actor, "family_1", "meal_tacos", { name: "New" });
+      expect(updateMealForUser).toHaveBeenCalledTimes(4);
+      for (const call of (updateMealForUser as jest.Mock).mock.calls) {
+        expect(call[3].items).toEqual(kept);
+      }
+    });
+
+    it("hides links to recipes that are no longer shared but keeps them stored", async () => {
+      (loadVisibleRecipeTitles as jest.Mock).mockResolvedValue(new Map());
+      (records.listMealsForUser as jest.Mock).mockResolvedValue([linked]);
+      const overview = await service.overview(actor, "family_1", { from: "2026-12-28", to: "2027-01-03" });
+      expect(overview.meals[0]?.items[0]).toEqual({ id: "i1", mealId: "meal_tacos", name: "Beef" });
+      await service.updateMeal(actor, "family_1", "meal_tacos", { name: "Tacos", items: [{ name: "Beef" }] });
+      expect((updateMealForUser as jest.Mock).mock.calls[0][3].items).toEqual(kept);
     });
   });
 });

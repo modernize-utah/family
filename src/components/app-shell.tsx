@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { startTransition, useMemo, useState } from "react";
@@ -16,7 +17,7 @@ import {
   HiOutlineCog6Tooth,
   HiOutlineHome,
 } from "react-icons/hi2";
-import { PanelLeft, Utensils } from "lucide-react";
+import { ChefHat, PanelLeft, Sparkles, Utensils } from "lucide-react";
 import { AssignmentReminderBanner } from "@/components/assignment-reminder-banner";
 import { BrandLogo } from "@/components/brand-logo";
 import { ProxyBanner, ProxySwitcher } from "@/components/proxy-switcher";
@@ -29,6 +30,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAgentStatus } from "@/hooks/use-agent";
 import { useConversations } from "@/hooks/use-chat";
 import { useFamilies } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
@@ -38,6 +40,8 @@ import { householdName } from "@/lib/person-name";
 import { familyPath } from "@/lib/slug";
 import { cn } from "@/lib/utils";
 import { signOutAction } from "@/server/auth/actions";
+
+const AgentPanel = dynamic(() => import("@/components/agent-panel"), { ssr: false });
 
 type AppShellUser = {
   name?: string | null;
@@ -55,6 +59,10 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const displayImage = acting ? null : (me.data?.profile.image ?? user.image);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
+  const [agentLoaded, setAgentLoaded] = useState(false);
+  const agent = useAgentStatus(me.data?.person?.id).data;
+  const agentReady = Boolean(agent?.available);
   const defaultFamily = families.data?.find((family) => family.default) ?? families.data?.[0] ?? null;
   const unread = conversations.data?.unreadCount ?? 0;
   const currentFamily =
@@ -180,6 +188,20 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             {compact ? <span className="sr-only">Meals</span> : <span>Meals</span>}
           </Link>
           <Link
+            href="/recipes"
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-2 py-2 text-sm",
+              compact ? "justify-center" : "",
+              pathname.startsWith("/recipes")
+                ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <ChefHat className="size-5 shrink-0" strokeWidth={1.5} aria-hidden />
+            {compact ? <span className="sr-only">Recipes</span> : <span>Recipes</span>}
+          </Link>
+          <Link
             href="/responsibilities"
             onClick={() => setMobileOpen(false)}
             className={cn(
@@ -239,6 +261,22 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
             <h1 className="truncate text-lg font-semibold">{title}</h1>
           </div>
           <div className="flex items-center gap-2">
+            {agentReady ? (
+              <Button
+                type="button"
+                variant={agentOpen ? "secondary" : "ghost"}
+                size="icon"
+                aria-label={agentOpen ? "Hide assistant" : "Open assistant"}
+                aria-expanded={agentOpen}
+                aria-controls="agent-panel"
+                onClick={() => {
+                  setAgentLoaded(true);
+                  setAgentOpen((value) => !value);
+                }}
+              >
+                <Sparkles aria-hidden />
+              </Button>
+            ) : null}
             <ProxySwitcher />
             <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -311,6 +349,17 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
           </footer>
         )}
       </div>
+      {agentReady && agent && agentLoaded ? (
+        <AgentPanel
+          key={agent.personId}
+          status={agent}
+          open={agentOpen}
+          onClose={() => setAgentOpen(false)}
+          familyId={currentFamily?.id ?? null}
+          familyName={currentFamily?.name ?? ""}
+          page={pathname}
+        />
+      ) : null}
     </div>
   );
 }

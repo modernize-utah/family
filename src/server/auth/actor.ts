@@ -1,7 +1,7 @@
 export type Actor = {
   tenantId: string;
   userId: string | null;
-  method: "api-key" | "jwt" | "session";
+  method: "api-key" | "jwt" | "oauth" | "session";
   signedInUserId?: string | null;
   actingPersonId?: string | null;
   actingUserId?: string | null;

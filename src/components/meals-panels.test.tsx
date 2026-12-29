@@ -70,6 +70,7 @@ jest.mock("../hooks/use-calendar", () => ({
   useCalendarEvents: () => ({ data: mockEvents, isLoading: false, isError: false }),
   useCalendarIntegration: () => ({ data: mockIntegration, isLoading: false }),
 }));
+jest.mock("../hooks/use-recipes", () => ({ useRecipes: () => ({ data: undefined }) }));
 jest.mock("../hooks/use-meals", () => {
   const hooks: Record<string, unknown> = {
     __esModule: true,

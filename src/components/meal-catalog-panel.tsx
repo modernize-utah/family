@@ -2,6 +2,7 @@
 
 import { GripVertical, Pencil } from "lucide-react";
 import { MEAL_DRAG_TYPE, MealAvatar } from "@/components/meal-avatar";
+import { MealItemLinks, hasRecipeLinks } from "@/components/meal-item-links";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { Meal } from "@/server/meals/types";
@@ -41,13 +42,27 @@ export function MealCatalogPanel({
         <ul className="-m-1 flex min-h-0 flex-col gap-2 p-1 xl:overflow-y-auto">
           {meals.map((meal) => {
             const selected = selectedId === meal.id;
+            const linked = canManage && hasRecipeLinks(meal.items);
+            const title = <span className="block font-medium break-words">{meal.name}</span>;
+            const itemList = (
+              <span className="block text-sm break-words text-muted-foreground">
+                {meal.items.length ? <MealItemLinks items={meal.items} /> : "No items"}
+              </span>
+            );
             const details = (
               <>
-                <span className="block font-medium break-words">{meal.name}</span>
-                <span className="block text-sm break-words text-muted-foreground">
-                  {meal.items.map((item) => item.name).join(", ") || "No items"}
-                </span>
+                {title}
+                {linked ? null : itemList}
               </>
+            );
+            const selectButton = (
+              <button
+                type="button"
+                aria-pressed={selected}
+                className="block w-full min-w-0 flex-1 cursor-pointer rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {details}
+              </button>
             );
             return (
               <li key={meal.id} className="w-full max-w-[500px] shrink-0">
@@ -68,13 +83,14 @@ export function MealCatalogPanel({
                   <MealAvatar name={meal.createdByName} image={meal.createdByImage} />
                   {canManage ? (
                     <>
-                      <button
-                        type="button"
-                        aria-pressed={selected}
-                        className="min-w-0 flex-1 cursor-pointer rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {details}
-                      </button>
+                      {linked ? (
+                        <div className="min-w-0 flex-1">
+                          {selectButton}
+                          {itemList}
+                        </div>
+                      ) : (
+                        selectButton
+                      )}
                       <Button
                         type="button"
                         size="icon-sm"

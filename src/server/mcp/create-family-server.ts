@@ -4,6 +4,8 @@ import type { NotesService } from "@/server/notes/notes-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
 import { registerFavoritesTools } from "@/server/mcp/favorites-tools";
+import { registerRecipesTools } from "@/server/mcp/recipes-tools";
+import type { RecipesService } from "@/server/recipes/recipes-service";
 import { createNotesServer } from "@/server/mcp/create-notes-server";
 
 export function createFamilyServer(
@@ -11,6 +13,7 @@ export function createFamilyServer(
   notes: NotesService,
   fields: FieldsService,
   favorites?: FavoritesService,
+  recipes?: RecipesService,
 ) {
   const server = createNotesServer(actor, notes);
 
@@ -61,6 +64,9 @@ export function createFamilyServer(
   if (favorites) {
     registerFavoritesTools(server, actor, favorites, fields);
   }
+  if (recipes) {
+    registerRecipesTools(server, actor, recipes);
+  }
 
   return server;
 }
@@ -70,9 +76,10 @@ export function createFamilyMcpServer(
   notes: NotesService,
   fields?: FieldsService,
   favorites?: FavoritesService,
+  recipes?: RecipesService,
 ) {
   if (!fields || !actor.userId) {
     return createNotesServer(actor, notes);
   }
-  return createFamilyServer(actor, notes, fields, favorites);
+  return createFamilyServer(actor, notes, fields, favorites, recipes);
 }

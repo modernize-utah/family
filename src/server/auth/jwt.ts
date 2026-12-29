@@ -3,6 +3,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export type AccessClaims = {
   sub: string;
   tenantId: string;
+  /** Member the signed-in user has switched to. Only set on in-app agent tokens. */
+  actingPersonId?: string;
+  /** OAuth grant that issued this token. */
+  grantId?: string;
 };
 
 type JwtClaims = AccessClaims & {
@@ -73,7 +77,12 @@ export function verifyAccessToken(
     if (!parsed.sub || !parsed.tenantId) {
       return null;
     }
-    return { sub: parsed.sub, tenantId: parsed.tenantId };
+    return {
+      sub: parsed.sub,
+      tenantId: parsed.tenantId,
+      ...(parsed.actingPersonId ? { actingPersonId: parsed.actingPersonId } : {}),
+      ...(parsed.grantId ? { grantId: parsed.grantId } : {}),
+    };
   } catch {
     return null;
   }

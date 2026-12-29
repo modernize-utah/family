@@ -1,0 +1,415 @@
+import { z } from "zod";
+import { MEAL_PREP_KINDS, MEAL_SLOTS } from "@/lib/meal-rules";
+import { ACCESS_ROLES, CONNECTION_RELATIONSHIPS, KINSHIPS } from "@/server/family/constants";
+import { BUILTIN_FIELD_KEYS, VALUE_KINDS, VISIBILITIES } from "@/server/privacy/constants";
+import { group, type ToolDefinition, type ToolInput, type ToolOutput } from "@/server/tools/types";
+import { RESPONSIBILITY_PRIORITIES, TURN_INTERVALS, TURN_KINDS } from "@/server/turns/constants";
+
+const str = (description?: string) => (description ? z.string().describe(description) : z.string());
+const opt = (description?: string) => str(description).optional();
+const flag = (description?: string) => (description ? z.boolean().describe(description) : z.boolean()).optional();
+const date = (description = "Date") => z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe(`${description} as YYYY-MM-DD.`);
+const int = (description: string) => z.number().int().describe(description);
+const list = (description?: string) => (description ? z.array(z.string()).describe(description) : z.array(z.string()));
+const sex = z.enum(["Male", "Female"]).nullable().optional();
+const visibility = z.enum(VISIBILITIES).describe("Who can see it: public, immediate family, extended family, or private.");
+const valueKind = z.enum(VALUE_KINDS).describe("Kind of value. Defaults to short text.");
+const timeZone = opt("IANA time zone, such as America/Denver.");
+
+const profile = group("profile");
+const families = group("families");
+const extended = group("extended");
+const messages = group("messages");
+const fields = group("fields");
+const turns = group("turns");
+const calendar = group("calendar");
+const lists = group("lists");
+const school = group("school");
+const meals = group("meals");
+const notes = group("notes");
+
+const F = "/families/:familyId" as const;
+const T = `${F}/turns/:turnSlug` as const;
+const M = `${F}/meals` as const;
+
+const profileShape = {
+  givenName: opt(),
+  middleName: opt(),
+  familyName: opt(),
+  preferredName: opt(),
+  familyTitle: opt('What the household calls this person, such as "Mom".'),
+  displayName: opt(),
+  bio: opt("Biography as plain text or simple HTML."),
+  birthDate: date("Birth date").nullable().optional(),
+  sex,
+  phone: opt(),
+  altEmail: opt("Alternate email."),
+  slug: opt("URL slug."),
+};
+
+const familyShape = { name: str("Family name."), description: opt(), slug: opt("URL slug.") };
+
+const turnShape = {
+  title: str(),
+  description: opt(),
+  interval: z.enum(TURN_INTERVALS).optional().describe("How often it repeats."),
+  intervalLabel: opt('Label used when interval is "other".'),
+  weekday: int("0 is Sunday through 6 is Saturday.").nullable().optional(),
+  whenValue: int(
+    "For responsibilities: daily 0-2 (morning, afternoon, evening), weekly 0-6 (Sunday first), monthly 1-31, yearly 1-12.",
+  )
+    .nullable()
+    .optional(),
+  nextDate: date("Next date").nullable().optional(),
+  trackCompletion: flag(),
+  trackIfDone: flag(),
+  requiresCheck: flag("Whether someone else must check the work."),
+  kind: z.enum(TURN_KINDS).optional(),
+  rotate: flag("Whether participants take turns."),
+  participantPersonIds: list("Person IDs in rotation order."),
+  slotNames: list().optional(),
+  taskTitles: list().optional(),
+  tasks: z.array(z.object({ title: str(), instructions: opt(), checklist: list().optional() })).optional(),
+  deadline: opt("Goal date for a one-time responsibility, YYYY-MM-DD or ISO timestamp.").nullable(),
+  timeZone,
+  priority: z.enum(RESPONSIBILITY_PRIORITIES).optional(),
+  tags: list().optional(),
+  reminderBeforeMinutes: int("Minutes before the due time to remind.").nullable().optional(),
+};
+const turnPatch = z.object(turnShape).omit({ kind: true }).partial().shape;
+
+const eventShape = {
+  title: str(),
+  startsAt: str("Start as an ISO 8601 timestamp with offset."),
+  endsAt: str("End as an ISO 8601 timestamp with offset."),
+  description: opt(),
+  location: opt(),
+  allDay: flag(),
+  timeZone,
+  destination: z.enum(["personal", "family"]).describe("Which Google calendar holds the event."),
+};
+
+const taskShape = { title: str(), notes: opt(), due: date("Due date").nullable().optional(), completed: flag() };
+
+const ruleSetShape = {
+  name: str(),
+  isDefault: flag(),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).optional().describe("0 is Sunday. Empty means every day."),
+  requiresPermission: flag("Whether a parent must allow it for a date."),
+  birthdayOnly: flag(),
+  instructions: opt("Plain-text guidance for meals that use this rule set."),
+};
+const mealShape = {
+  name: str("Short meal name."),
+  items: z.array(z.object({ name: str(), recipeId: opt("ID of a linked recipe, from recipes_list. Keep it when editing.").nullable() })).optional().describe("The dishes and components of the meal."),
+  ruleSetId: opt("Rule set ID. Only parents who manage meals can choose one.").nullable(),
+  submit: flag("True to submit for review. False saves a draft."),
+  requestId: opt("Meal suggestion request this answers.").nullable(),
+};
+const prepShape = {
+  date: date("Meal date"),
+  kind: z.enum(MEAL_PREP_KINDS).describe('"prep" is a preparation step and "need" is something to get.'),
+  title: str(),
+  dueDate: date("Due date").optional(),
+  time: opt("Time as HH:MM in 24-hour form.").nullable(),
+  timeZone,
+  addToCalendar: flag(),
+  destination: z.enum(["personal", "family"]).optional(),
+};
+
+function filterEvents(result: ToolOutput, input: ToolInput): ToolOutput {
+  const from = typeof input.from === "string" ? Date.parse(input.from) : Number.NEGATIVE_INFINITY;
+  const to = typeof input.to === "string" ? Date.parse(input.to) + 86_400_000 : Number.POSITIVE_INFINITY;
+  const events = (Array.isArray(result.events) ? result.events : []) as Array<{ startsAt: string; endsAt: string }>;
+  return {
+    events: events
+      .filter((event) => Date.parse(event.endsAt || event.startsAt) >= from && Date.parse(event.startsAt) < to)
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
+  };
+}
+
+export const ROUTE_TOOLS: ToolDefinition[] = [
+  notes("notes_list", "read", "GET /notes", "List the caller's notes."),
+  notes("notes_create", "write", "POST /notes", "Create a personal note.", { title: str(), body: opt() }),
+
+  profile("me_get", "read", "GET /me", "Return the caller's account, profile, and person ID.", {}, {
+    output: (me) => Object.fromEntries(Object.entries(me).filter(([key]) => key !== "proxy" && key !== "isAppAdmin")),
+  }),
+  profile("my_profile_get", "read", "GET /profile", "Return the caller's own profile details."),
+  profile("my_profile_update", "write", "PATCH /profile", "Update the caller's own profile. Omitted fields stay the same.", profileShape),
+  profile("my_profile_complete", "confirm", "POST /profile/complete", "Finish profile onboarding.", profileShape),
+  profile("my_avatar_delete", "destroy", "DELETE /profile/avatar", "Remove the caller's profile photo."),
+
+  families("families_list", "read", "GET /families", "List the caller's families."),
+  families("family_default_get", "read", "GET /families/default", "Return the caller's default family."),
+  families("family_get", "read", `GET ${F}`, "Return one family."),
+  families("family_create", "confirm", "POST /families", "Create a family.", familyShape),
+  families("family_start_own", "confirm", "POST /families/start-own", "Leave the current household and start a new family.", familyShape),
+  families("family_set_default", "write", `POST ${F}/default`, "Make this the default family."),
+  families("family_update", "write", `PATCH ${F}`, "Update a family's name, description, or slug.", z.object(familyShape).partial().shape),
+  families("family_delete", "destroy", `DELETE ${F}`, "Permanently delete a family and its data."),
+  families("members_list", "read", `GET ${F}/members`, "List the members of a family."),
+  families("member_get", "read", `GET ${F}/members/:personId`, "Return one family member."),
+  families(
+    "member_add",
+    "confirm",
+    `POST ${F}/members`,
+    "Add a member to a family. An email sends an invitation. Sign-in accounts are set up in the app.",
+    {
+      givenName: str(),
+      familyName: opt(),
+      middleName: opt(),
+      kinship: z.enum(KINSHIPS),
+      accessRole: z.enum(ACCESS_ROLES).optional(),
+      email: opt().nullable(),
+      altEmail: opt().nullable(),
+      phone: opt().nullable(),
+      birthDate: date("Birth date").nullable().optional(),
+      sex,
+      slug: opt(),
+    },
+  ),
+  families("member_update", "confirm", `PATCH ${F}/members/:personId`, "Update a family member's role or details.", {
+    kinship: z.enum(KINSHIPS).optional(),
+    accessRole: z.enum(ACCESS_ROLES).optional(),
+    givenName: opt(),
+    middleName: opt(),
+    familyName: opt(),
+    preferredName: opt(),
+    familyTitle: opt(),
+    slug: opt(),
+    altEmail: opt().nullable(),
+    phone: opt().nullable(),
+    birthDate: date("Birth date").nullable().optional(),
+    sex,
+  }),
+  families("member_remove", "destroy", `DELETE ${F}/members/:personId`, "Remove a member from a family."),
+  families("invites_list", "read", `GET ${F}/invites`, "List pending family invitations."),
+  families("invite_resend", "confirm", `POST ${F}/members/:personId/invite`, "Resend a member's invitation email."),
+  families("invite_revoke", "destroy", `DELETE ${F}/invites/:inviteId`, "Revoke a pending invitation."),
+
+  extended("connections_list", "read", `GET ${F}/connections`, "List connections to extended families and pending invites."),
+  extended(
+    "connection_invite",
+    "confirm",
+    `POST ${F}/connections`,
+    "Invite another family to connect, by email or family slug.",
+    { relationship: z.enum(CONNECTION_RELATIONSHIPS).describe("How the other family relates to this one."), email: opt(), familySlug: opt() },
+  ),
+  extended("connection_accept", "confirm", "POST /connections/:connectionId/accept", "Accept an extended family connection."),
+  extended("connection_decline", "destroy", "POST /connections/:connectionId/decline", "Decline or remove an extended family connection."),
+  extended("family_tree", "read", `GET ${F}/tree`, "Return a family, its members, and linked families.", {}, {
+    // The tree route returns unredacted members, so use the redacted member list.
+    output: async (result, input, context) => {
+      const { members } = await context.api("GET", `/families/${encodeURIComponent(String(input.familyId))}/members`);
+      return { tree: { ...(result.tree as ToolOutput), members } };
+    },
+  }),
+  extended("person_families", "read", "GET /people/:personId/families", "List the families a person belongs to."),
+  extended("person_relationships", "read", "GET /people/:personId/relationships", "List a person's relationships."),
+
+  messages("messages_people", "read", "GET /messages/people", "List people the caller can message."),
+  messages("conversations_list", "read", "GET /conversations", "List conversations and the unread count."),
+  messages("conversation_get", "read", "GET /conversations/:conversationId", "Return one conversation."),
+  messages("conversation_family", "read", `GET ${F}/conversation`, "Return the family's group conversation."),
+  messages("conversation_open_dm", "write", "POST /conversations/dm", "Open a direct conversation with one person.", { personId: str() }),
+  messages("conversation_open_group", "write", "POST /conversations", "Open a group conversation.", { personIds: list().min(1) }),
+  messages("messages_list", "read", "GET /conversations/:conversationId/messages", "Read the most recent messages in a conversation.", {
+    limit: int("How many recent messages to return. Defaults to 30.").min(1).max(100).optional(),
+  }, {
+    output: (result, input) => ({
+      messages: (Array.isArray(result.messages) ? result.messages : []).slice(-Number(input.limit ?? 30)),
+    }),
+  }),
+  messages("message_send", "confirm", "POST /conversations/:conversationId/messages", "Send a message to a conversation as the caller.", { body: str() }),
+  messages("conversation_mark_read", "write", "POST /conversations/:conversationId/read", "Mark a conversation as read."),
+
+  fields(
+    "visibility_update",
+    "confirm",
+    "PATCH /profile/visibility",
+    "Change who can see built-in profile fields.",
+    { changes: z.array(z.object({ field: z.enum(BUILTIN_FIELD_KEYS), visibility })).min(1) },
+    { body: (input) => Object.fromEntries((input.changes as Array<{ field: string; visibility: string }>).map((c) => [c.field, c.visibility])) },
+  ),
+  fields(
+    "field_create",
+    "write",
+    "POST /profile/fields",
+    "Create a non-secret custom field on the caller's profile. Secret fields are created in the app.",
+    { label: str(), value: str(), valueKind: valueKind.optional(), visibility: visibility.optional(), copyToFamilyMembers: flag("Add an empty copy for other household members.") },
+    { confirmWhen: ["visibility", "copyToFamilyMembers"] },
+  ),
+  fields(
+    "field_update",
+    "write",
+    "PATCH /profile/fields/:fieldId",
+    "Update a non-secret custom field.",
+    { label: opt(), value: opt(), valueKind: valueKind.optional(), visibility: visibility.optional() },
+    { confirmWhen: ["visibility"] },
+  ),
+  fields("field_delete", "destroy", "DELETE /profile/fields/:fieldId", "Delete a non-secret custom field."),
+  fields("field_templates_list", "read", `GET ${F}/field-templates`, "List custom fields that children inherit."),
+  fields("field_template_create", "confirm", `POST ${F}/field-templates`, "Create a non-secret field that every child inherits.", {
+    label: str(),
+    valueKind: valueKind.optional(),
+    visibility: visibility.optional(),
+  }),
+  fields("field_template_update", "confirm", `PATCH ${F}/field-templates/:templateId`, "Update a non-secret inherited field.", {
+    label: opt(),
+    valueKind: valueKind.optional(),
+    visibility: visibility.optional(),
+  }),
+  fields("field_template_delete", "destroy", `DELETE ${F}/field-templates/:templateId`, "Delete a non-secret inherited field and its values."),
+
+  turns("turns_list", "read", `GET ${F}/turns`, "List turns and responsibilities.", { kind: z.enum(TURN_KINDS).optional() }),
+  turns("turn_get", "read", `GET ${T}`, "Return one turn or responsibility with its tasks and history."),
+  turns("turn_create", "write", `POST ${F}/turns`, "Create a turn or responsibility.", turnShape),
+  turns("turn_update", "write", `PATCH ${T}`, "Update a turn or responsibility.", turnPatch),
+  turns("turn_delete", "destroy", `DELETE ${T}`, "Delete a turn or responsibility."),
+  turns("turn_next", "write", `POST ${T}/next`, "Advance to the next participant."),
+  turns("turn_skip", "write", `POST ${T}/skip`, "Skip a participant.", { personId: str() }),
+  turns("turn_goto", "write", `POST ${T}/goto`, "Give the current turn to a participant.", { personId: str() }),
+  turns("turn_complete", "write", `POST ${T}/completions`, "Record whether a participant finished.", {
+    personId: str(),
+    done: z.boolean(),
+    slotId: opt().nullable(),
+    completedOn: date("Completion date").nullable().optional(),
+    checkedByPersonId: opt().nullable(),
+    verified: flag(),
+  }),
+  turns("turn_task_check", "write", `POST ${T}/tasks`, "Check or uncheck a responsibility task.", {
+    taskId: str(),
+    personId: str(),
+    done: z.boolean(),
+    verified: flag(),
+  }),
+  turns("turn_checklist_check", "write", `POST ${T}/checklist`, "Check or uncheck a checklist item.", {
+    itemId: str(),
+    personId: str(),
+    done: z.boolean(),
+  }),
+  turns("turn_task_review", "confirm", `POST ${T}/review`, "Approve or send back a responsibility task.", {
+    taskId: str(),
+    personId: str(),
+    checkedItemIds: list(),
+    approved: z.boolean(),
+  }),
+  turns("turn_comment", "confirm", `POST ${T}/comments`, "Comment on a responsibility.", { body: str(), notifyEmail: flag() }),
+  turns("responsibility_reminders", "read", "GET /responsibilities/reminders", "List due responsibility reminders."),
+  turns("responsibility_ready_alerts", "read", "GET /responsibilities/ready-alerts", "List work ready for review."),
+  turns("responsibility_alert_dismiss", "write", `POST ${T}/ready-alerts/dismiss`, "Dismiss a ready-for-review alert.", {
+    personId: str(),
+    taskId: opt().nullable(),
+  }),
+  turns("responsibility_reminder_dismiss", "write", `POST ${T}/reminder/dismiss`, "Dismiss a responsibility reminder."),
+
+  calendar("calendar_status", "read", "GET /integrations/google-calendar", "Check whether Google Calendar is connected."),
+  calendar(
+    "calendar_events",
+    "read",
+    `GET ${F}/calendar/events`,
+    "List calendar and school events, optionally within a date range.",
+    { from: date("First day").optional(), to: date("Last day").optional() },
+    { query: [], output: filterEvents },
+  ),
+  calendar("calendar_event_create", "write", `POST ${F}/calendar/events`, "Create a calendar event.", eventShape),
+  calendar("calendar_event_update", "write", `PATCH ${F}/calendar/events/:eventId`, "Replace a calendar event. Send every field to keep.", eventShape),
+  calendar("calendar_event_delete", "destroy", `DELETE ${F}/calendar/events/:eventId`, "Delete a calendar event."),
+  calendar("calendar_sync", "write", `POST ${F}/calendar/sync`, "Sync the calendar now."),
+
+  lists("lists_status", "read", "GET /integrations/google-tasks", "Check whether Google Tasks is connected."),
+  lists("lists_list", "read", `GET ${F}/tasks/lists`, "List the family's lists and their tasks."),
+  lists("list_create", "write", `POST ${F}/tasks/lists`, "Create a list.", { title: str() }),
+  lists("list_rename", "write", `PATCH ${F}/tasks/lists/:listId`, "Rename a list.", { title: str() }),
+  lists("list_delete", "destroy", `DELETE ${F}/tasks/lists/:listId`, "Delete a list and its tasks."),
+  lists("task_create", "write", `POST ${F}/tasks/lists/:listId/tasks`, "Add a task to a list.", taskShape),
+  lists("task_update", "write", `PATCH ${F}/tasks/:taskId`, "Update or complete a task.", z.object(taskShape).partial().shape),
+  lists("task_delete", "destroy", `DELETE ${F}/tasks/:taskId`, "Delete a task."),
+  lists("lists_sync", "write", `POST ${F}/tasks/sync`, "Sync lists with Google Tasks now."),
+
+  school("school_status", "read", "GET /integrations/canvas", "Check whether Canvas is connected."),
+  school("school_items", "read", `GET ${F}/school/items`, "List due and upcoming school work."),
+  school("school_sync", "write", `POST ${F}/school/sync`, "Sync school work now."),
+
+  meals("meals_overview", "read", `GET ${M}`, "Return meals, rule sets with instructions, plans, prep items, and requests for a date range.", {
+    from: date("First day"),
+    to: date("Last day"),
+  }),
+  meals("meal_rules_list", "read", `GET ${M}/rule-sets`, "List meal rule sets and their instructions."),
+  meals("meal_create", "write", `POST ${M}`, "Add a meal suggestion. Read meal_rules_list first and follow the applicable instructions.", mealShape),
+  meals("meal_update", "write", `PATCH ${M}/:mealId`, "Replace a meal's name and items.", mealShape),
+  meals("meal_delete", "destroy", `DELETE ${M}/:mealId`, "Delete a meal."),
+  meals("meal_submit", "write", `POST ${M}/:mealId/submit`, "Submit a draft meal for review."),
+  meals("meal_accept", "write", `POST ${M}/:mealId/accept`, "Accept a suggested meal."),
+  meals("meal_reject", "confirm", `POST ${M}/:mealId/reject`, "Reject a suggested meal."),
+  meals("meal_plan_set", "write", `PUT ${M}/plans`, "Plan an accepted meal for a date and slot.", {
+    date: date(),
+    slot: z.enum(MEAL_SLOTS),
+    mealId: str(),
+    ruleSetId: opt().nullable(),
+  }),
+  meals("meal_plan_clear", "destroy", `DELETE ${M}/plans`, "Remove the planned meal from a slot.", { date: date(), slot: z.enum(MEAL_SLOTS) }),
+  meals("meal_rule_create", "write", `POST ${M}/rule-sets`, "Create a meal rule set.", ruleSetShape),
+  meals("meal_rule_update", "write", `PATCH ${M}/rule-sets/:ruleSetId`, "Replace a meal rule set. Send every field to keep.", ruleSetShape),
+  meals("meal_rule_delete", "destroy", `DELETE ${M}/rule-sets/:ruleSetId`, "Delete a meal rule set."),
+  meals("meal_rule_allow", "write", `POST ${M}/rule-sets/:ruleSetId/grants`, "Allow a restricted rule set on a date.", { date: date() }),
+  meals("meal_rule_disallow", "destroy", `DELETE ${M}/rule-sets/:ruleSetId/grants`, "Withdraw permission for a rule set on a date.", { date: date() }),
+  meals("meal_prep_create", "write", `POST ${M}/prep-items`, "Add a prep step or need for a meal date.", prepShape),
+  meals("meal_prep_update", "write", `PATCH ${M}/prep-items/:itemId`, "Replace a prep step or need.", prepShape),
+  meals("meal_prep_delete", "destroy", `DELETE ${M}/prep-items/:itemId`, "Delete a prep step or need."),
+  meals("meal_requests_mine", "read", "GET /meals/requests", "List open requests asking the caller for a meal suggestion."),
+  meals("meal_request_create", "confirm", `POST ${M}/requests`, "Ask a family member to suggest a meal.", {
+    personId: str(),
+    date: date().nullable().optional(),
+    note: opt(),
+  }),
+  meals("meal_request_decline", "confirm", `POST ${M}/requests/:requestId/decline`, "Decline a meal suggestion request."),
+  meals("meal_request_cancel", "destroy", `POST ${M}/requests/:requestId/cancel`, "Cancel a meal suggestion request."),
+];
+
+/** Routes intentionally kept out of agent tools. */
+export const EXCLUDED_ROUTES: Record<string, string> = {
+  "GET /proxy": "Member switching",
+  "POST /proxy": "Member switching",
+  "DELETE /proxy": "Member switching",
+  "POST /profile/avatar": "Image upload",
+  "POST /recipes/import/photos": "Image upload",
+  "GET /recipes/import/uploads/:uploadId": "Browser-only photo upload",
+  "POST /recipes/import/uploads/:uploadId": "Browser-only photo upload",
+  "DELETE /recipes/import/uploads/:uploadId": "Browser-only photo upload",
+  "PUT /recipes/:id": "Edited in the app",
+  "PATCH /recipes/:id": "Shared in the app",
+  "DELETE /recipes/:id": "Deleted in the app",
+  "POST /recipes/:id/image": "Image upload",
+  "DELETE /recipes/:id/image": "Image upload",
+  [`POST ${F}/members/:personId/account`]: "Credentials",
+  [`PUT ${F}/members/:personId/password`]: "Credentials",
+  "GET /settings/pin": "Pincode",
+  "PUT /settings/pin": "Pincode",
+  "GET /settings/pincode": "Pincode",
+  "PUT /settings/pincode": "Pincode",
+  "GET /settings/child-sign-in": "Credentials",
+  "PUT /settings/child-sign-in": "Credentials",
+  "POST /secrets/unlock": "Secret unlock",
+  "POST /secrets/lock": "Secret unlock",
+  "POST /secrets/resolve": "Browser-only secret display",
+  "POST /tokens": "Credentials",
+  "GET /keys": "Credentials",
+  "POST /keys": "Credentials",
+  "GET /integrations/google-calendar/connect": "Integration setup",
+  "POST /integrations/google-calendar/disconnect": "Integration setup",
+  "PUT /integrations/google-calendar/calendars": "Integration setup",
+  "PUT /integrations/google-calendar/family-calendar": "Integration setup",
+  "GET /integrations/google-tasks/connect": "Integration setup",
+  "POST /integrations/google-tasks/disconnect": "Integration setup",
+  "POST /integrations/canvas/connect": "Integration setup",
+  "POST /integrations/canvas/token": "Credentials",
+  "POST /integrations/canvas/disconnect": "Integration setup",
+  "POST /integrations/canvas/calendar": "Credentials",
+  "POST /integrations/canvas/calendar/disconnect": "Integration setup",
+  "GET /admin/canvas-hosts": "AppAdmin",
+  "POST /admin/canvas-hosts": "AppAdmin",
+  "PATCH /admin/canvas-hosts/:hostId": "AppAdmin",
+  "DELETE /admin/canvas-hosts/:hostId": "AppAdmin",
+};

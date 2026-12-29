@@ -13,7 +13,7 @@ Register `http://localhost:3000/api/v1/auth/callback` on the Modernize Utah acco
 
 Production Vercel builds run `prisma migrate deploy` before `next build`. Preview builds skip migrations because the database URL is production-only.
 
-`/api/v1` accepts a JWT or a `wak_` API key. `/mcp` accepts the API key only.
+`/api/v1` accepts a JWT or a `wak_` API key. `/mcp` accepts an API key, a JWT, or an OAuth access token. See [AI assistant and MCP](#ai-assistant-and-mcp).
 
 Set `RESEND_API_KEY` and `FROM_EMAIL` to send family invite emails through Resend.
 
@@ -30,6 +30,51 @@ A signed-in child can change their own username and password in Settings → Sig
 Set `CRON_SECRET` so `/api/cron/responsibility-reminders` can send due responsibility reminder emails. Opening Responsibilities also fires due reminders for the person responsible. The same secret authorizes `/api/cron/google-calendar-sync`, `/api/cron/google-tasks-sync`, and `/api/cron/canvas-sync`.
 
 Set `APP_ADMIN_EMAILS` to a comma-separated list of Modernize Utah emails. Those accounts can open Settings → App and store encrypted Canvas school URLs and developer keys.
+
+## AI assistant and MCP
+
+Apply the `20261229220000_ai_agent_and_mcp_oauth` and `20261229231000_ai_openrouter` migrations. They seed a starter model catalog.
+
+Set at least one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, or `OPENROUTER_API_KEY`. `CHATGPT_API_KEY` also works for OpenAI, and `CLAUDE_API_KEY` also works for Anthropic. These keys are shared by everyone in the app. The assistant is hidden when no key is set. A model is offered only when it is enabled and its provider key is set.
+
+OpenRouter model IDs use the `vendor/model` form, such as `mistralai/mistral-large-4-0`. Requests go only to hosts that offer zero data retention, do not collect data, and charge no more than twice the model's stored rates. A model with no such host fails when used.
+
+App admins manage models in Settings → App. They can add and edit models, set rates by hand, and refresh models and rates.
+
+`/api/cron/ai-model-rates` runs daily using `CRON_SECRET`. It asks every provider that has a key for its chat models and saves them in the `ai_provider_models` table. xAI and OpenRouter supply their own prices. OpenAI, Anthropic, and Google do not publish prices through their APIs, so their prices and any other missing details come from [models.dev](https://models.dev). The OpenRouter list holds only models with a zero-retention host that supports tools, priced from the cheapest such host. If a source fails, its saved models are kept.
+
+Discovered models are not offered in chat automatically. To offer one, choose Add model and pick it from the provider list. The same job updates rates and limits on models already added. Missing or implausible values leave the previous rates in place, and a later refresh replaces rates that were entered by hand.
+
+- `AI_DAILY_BUDGET_USD` caps estimated spend per person per UTC day. The default is 2.
+- `AI_CHILD_DAILY_BUDGET_USD` is the cap for children. The default is 0.25.
+- `AI_CHILD_MAX_INPUT_RATE` and `AI_CHILD_MAX_OUTPUT_RATE` cap the price per million tokens of models offered to children. The defaults are 1.5 and 5.
+
+Also set a spending limit in each provider's console, because the in-app cap is an estimate.
+
+### Children
+
+A person is treated as a child when they are a child member of any family, use a child sign-in, or have a birth date under 18. Children see only models marked for children. A separate call to the cheapest child-allowed model screens each message and reply, and the chat is refused if that check fails. Parents can turn AI access off in Settings → Family. After three blocked messages in a day, parents get an email with no message content. Self-harm and abuse signals get a supportive reply and are not logged or reported.
+
+Before launch, review each provider's current terms for use by minors, including any parental consent, disclosure, and zero-retention requirements. Gemini models start with child use off because the Gemini API terms bar apps likely to be accessed by people under 18. Confirm that Gemini can be offered at all in this app before setting `GEMINI_API_KEY`. OpenRouter models also start with child use off, because each model and host has its own terms. If Google Calendar or Google Tasks is enabled, also confirm that sending that data to AI providers meets Google's Limited Use requirements.
+
+### MCP
+
+The MCP server is at `${AUTH_URL}/mcp`. Outside clients discover OAuth through `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`, register themselves, and send the user to `/oauth/authorize`. `AUTH_URL` must match the public origin. Access tokens last 15 minutes and work only on `/mcp`. Refresh tokens rotate and last 30 days. Users revoke API keys and connected agents in Settings → Workspace.
+
+Tools live in `src/server/tools/`. Every `/api/v1` route must be mapped to a tool or listed in `EXCLUDED_ROUTES`, and a test enforces this. Guidance for agents is in [agent-rules.md](agent-rules.md).
+
+## Recipes
+
+Apply the `20261229230000_recipes` migration. Manual recipe entry needs no other setup.
+
+Recipe import from photos and web pages calls a model through Vercel AI Gateway. Deployments on Vercel authenticate with OIDC. For local development, run `vercel env pull .env.local --yes` to get a `VERCEL_OIDC_TOKEN`, which expires after about 12 hours, or set `AI_GATEWAY_API_KEY`. Without either, the import options are disabled.
+
+- `AI_GATEWAY_MODEL` overrides the default model, `openai/gpt-5.4-nano`. Choose a model from the [AI Gateway catalog](https://vercel.com/ai-gateway/models) that supports images and structured output. Some models require paid AI Gateway credits.
+- `RECIPE_DAILY_IMPORT_LIMIT` caps imports per family in any 24 hours. The default is 30.
+
+Recipe photos use the same Vercel Blob store as profile photos. Photos uploaded for an import are stored under `recipe-imports/` and expire after one day. Saving the recipe copies them to `recipes/`. Import tokens and photo upload links are signed with `AUTH_SECRET`, and upload links use `AUTH_URL` as their origin.
+
+Children can import recipes only while their AI access is on, and imported text is screened before it is shown to them.
 
 ## Google Calendar
 

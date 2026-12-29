@@ -1,5 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
+import { promisify } from "node:util";
+import { brotliDecompress, gunzip, inflate } from "node:zlib";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -47,38 +49,99 @@ export function isPublicAddress(address: string): boolean {
   return false;
 }
 
-export function parseImageUrl(value: string, base?: URL): URL {
+type FetchProfile = {
+  noun: string;
+  label: string;
+  maxBytes: number;
+  timeoutMs: number;
+  maxRedirects: number;
+  headers: Record<string, string>;
+  decompress: boolean;
+  statusMessage: (status: number) => string;
+  acceptType?: (contentType: string) => string | null;
+};
+
+const IMAGE: FetchProfile = {
+  noun: "image",
+  label: "Image",
+  maxBytes: DOWNLOAD_MAX_BYTES,
+  timeoutMs: DOWNLOAD_TIMEOUT_MS,
+  maxRedirects: MAX_REDIRECTS,
+  headers: { accept: "image/webp,image/png,image/jpeg", "user-agent": "Mozilla/5.0 (compatible; FamilyImageFetcher/1.0)" },
+  decompress: false,
+  statusMessage: (status) => `The image could not be downloaded (HTTP ${status})`,
+};
+
+const PAGE_FALLBACK = "Try uploading a screenshot of the recipe instead.";
+
+const PAGE: FetchProfile = {
+  noun: "page",
+  label: "Page",
+  maxBytes: 5 * 1024 * 1024,
+  timeoutMs: 15_000,
+  maxRedirects: 5,
+  headers: {
+    accept: "text/html,application/xhtml+xml",
+    "accept-language": "en-US,en;q=0.9",
+    "accept-encoding": "gzip, deflate, br",
+    "user-agent": "Mozilla/5.0 (compatible; FamilyRecipeFetcher/1.0)",
+  },
+  decompress: true,
+  statusMessage: (status) => {
+    if ([401, 402, 403, 429, 451].includes(status)) {
+      return `That site blocked access or requires a login. ${PAGE_FALLBACK}`;
+    }
+    if (status === 404 || status === 410) {
+      return "That page could not be found";
+    }
+    return `That page could not be loaded (HTTP ${status}). ${PAGE_FALLBACK}`;
+  },
+  acceptType: (contentType) =>
+    !contentType || /^(text\/html|application\/xhtml\+xml|text\/plain)/i.test(contentType)
+      ? null
+      : `That link is not a web page. ${PAGE_FALLBACK}`,
+};
+
+function parsePublicUrl(profile: FetchProfile, value: string, base?: URL): URL {
   let url: URL;
   try {
     url = new URL(value, base);
   } catch {
-    throw new ValidationError("Enter a valid image URL");
+    throw new ValidationError(`Enter a valid ${profile.noun} URL`);
   }
   if (url.protocol !== "https:") {
-    throw new ValidationError("Image URL must use https");
+    throw new ValidationError(`${profile.label} URL must use https`);
   }
   if (url.username || url.password || (url.port && url.port !== "443")) {
-    throw new ValidationError("That image URL is not allowed");
+    throw new ValidationError(`That ${profile.noun} URL is not allowed`);
   }
   const host = url.hostname.replace(/^\[|\]$/g, "");
   if (isIP(host) || !host.includes(".") || /(^|\.)(localhost|local|internal)\.?$/i.test(host)) {
-    throw new ValidationError("That image URL is not allowed");
+    throw new ValidationError(`That ${profile.noun} URL is not allowed`);
   }
   return url;
 }
 
-type Resolved = { address: string; family: number };
-type Hop = { redirect: string } | { data: Buffer };
+export function parseImageUrl(value: string, base?: URL): URL {
+  return parsePublicUrl(IMAGE, value, base);
+}
 
-async function resolvePublic(host: string): Promise<Resolved> {
+export function parsePageUrl(value: string, base?: URL): URL {
+  return parsePublicUrl(PAGE, value, base);
+}
+
+type Resolved = { address: string; family: number };
+type Hop = { redirect: string } | { data: Buffer; contentType?: string };
+
+async function resolvePublic(host: string, profile: FetchProfile = IMAGE): Promise<Resolved> {
   let records: Resolved[];
   try {
     records = await lookup(host, { all: true });
   } catch {
-    throw new ValidationError("That image host could not be found");
+    throw new ValidationError(`That ${profile.noun} host could not be found`);
   }
   if (records.length === 0 || records.some((record) => !isPublicAddress(record.address))) {
-    throw new ValidationError("That image URL is not allowed");
+    throw new ValidationError(`That ${profile.noun} URL is not allowed`);
   }
   return records.find((record) => record.family === 4) ?? records[0];
 }
@@ -94,7 +157,13 @@ function pinnedLookup({ address, family }: Resolved): LookupFunction {
   };
 }
 
-function fetchHop(url: URL, target: Resolved, signal: AbortSignal): Promise<Hop> {
+const DECODERS = { gzip: promisify(gunzip), deflate: promisify(inflate), br: promisify(brotliDecompress) };
+
+function fetchHopFor(profile: FetchProfile) {
+  return (url: URL, target: Resolved, signal: AbortSignal): Promise<Hop> => fetchHop(profile, url, target, signal);
+}
+
+function fetchHop(profile: FetchProfile, url: URL, target: Resolved, signal: AbortSignal): Promise<Hop> {
   return new Promise((resolve, reject) => {
     const req = request(
       url,
@@ -103,7 +172,7 @@ function fetchHop(url: URL, target: Resolved, signal: AbortSignal): Promise<Hop>
         agent: false,
         signal,
         lookup: pinnedLookup(target),
-        headers: { accept: "image/webp,image/png,image/jpeg", "user-agent": "Mozilla/5.0 (compatible; FamilyImageFetcher/1.0)" },
+        headers: profile.headers,
       },
       (res) => {
         const fail = (message: string) => {
@@ -117,11 +186,17 @@ function fetchHop(url: URL, target: Resolved, signal: AbortSignal): Promise<Hop>
           return;
         }
         if (status !== 200) {
-          fail(`The image could not be downloaded (HTTP ${status})`);
+          fail(profile.statusMessage(status));
           return;
         }
-        const tooLarge = "The image at that URL is larger than 8 MB";
-        if (Number(res.headers["content-length"] ?? 0) > DOWNLOAD_MAX_BYTES) {
+        const contentType = res.headers["content-type"] ?? "";
+        const wrongType = profile.acceptType?.(contentType);
+        if (wrongType) {
+          fail(wrongType);
+          return;
+        }
+        const tooLarge = `The ${profile.noun} at that URL is larger than ${profile.maxBytes / (1024 * 1024)} MB`;
+        if (Number(res.headers["content-length"] ?? 0) > profile.maxBytes) {
           fail(tooLarge);
           return;
         }
@@ -129,15 +204,36 @@ function fetchHop(url: URL, target: Resolved, signal: AbortSignal): Promise<Hop>
         let size = 0;
         res.on("data", (chunk: Buffer) => {
           size += chunk.length;
-          if (size > DOWNLOAD_MAX_BYTES) {
+          if (size > profile.maxBytes) {
             fail(tooLarge);
             return;
           }
           chunks.push(chunk);
         });
-        res.on("end", () => resolve({ data: Buffer.concat(chunks) }));
+        res.on("end", () => {
+          const data = Buffer.concat(chunks);
+          const encoding = String(res.headers["content-encoding"] ?? "").toLowerCase();
+          const decode = profile.decompress ? DECODERS[encoding as keyof typeof DECODERS] : undefined;
+          if (!decode) {
+            resolve({ data, contentType });
+            return;
+          }
+          decode(data, { maxOutputLength: profile.maxBytes }).then(
+            (decoded) => resolve({ data: decoded, contentType }),
+            (error: { code?: string }) =>
+              reject(
+                new ValidationError(
+                  error.code === "ERR_BUFFER_TOO_LARGE" ? tooLarge : `The ${profile.noun} could not be downloaded`,
+                ),
+              ),
+          );
+        });
         res.on("error", reject);
-        res.on("close", () => reject(new ValidationError("The image download was interrupted")));
+        res.on("close", () => {
+          if (!res.complete) {
+            reject(new ValidationError(`The ${profile.noun} download was interrupted`));
+          }
+        });
       },
     );
     req.on("error", reject);
@@ -162,29 +258,49 @@ function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export async function downloadImage(value: string, deps: DownloadDeps = { resolve: resolvePublic, fetchHop }): Promise<Buffer> {
-  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
-  let url = parseImageUrl(value);
+async function download(profile: FetchProfile, value: string, deps?: DownloadDeps) {
+  const { resolve, fetchHop: hop } = deps ?? {
+    resolve: (host: string) => resolvePublic(host, profile),
+    fetchHop: fetchHopFor(profile),
+  };
+  const signal = AbortSignal.timeout(profile.timeoutMs);
+  let url = parsePublicUrl(profile, value);
   try {
-    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-      const target = await withAbort(deps.resolve(url.hostname), signal);
+    for (let count = 0; count <= profile.maxRedirects; count += 1) {
+      const target = await withAbort(resolve(url.hostname), signal);
       if (!isPublicAddress(target.address)) {
-        throw new ValidationError("That image URL is not allowed");
+        throw new ValidationError(`That ${profile.noun} URL is not allowed`);
       }
-      const result = await deps.fetchHop(url, target, signal);
+      const result = await hop(url, target, signal);
       if ("data" in result) {
-        return result.data;
+        return { data: result.data, contentType: result.contentType ?? "", url };
       }
-      url = parseImageUrl(result.redirect, url);
+      url = parsePublicUrl(profile, result.redirect, url);
     }
   } catch (error) {
     if (signal.aborted) {
-      throw new ValidationError("The image download timed out");
+      throw new ValidationError(`The ${profile.noun} download timed out`);
     }
     if (error instanceof ValidationError) {
       throw error;
     }
-    throw new ValidationError("The image could not be downloaded");
+    throw new ValidationError(`The ${profile.noun} could not be downloaded`);
   }
-  throw new ValidationError("The image URL redirected too many times");
+  throw new ValidationError(`The ${profile.noun} URL redirected too many times`);
+}
+
+export async function downloadImage(value: string, deps?: DownloadDeps): Promise<Buffer> {
+  return (await download(IMAGE, value, deps)).data;
+}
+
+export async function downloadPage(value: string, deps?: DownloadDeps): Promise<{ html: string; url: URL }> {
+  const { data, contentType, url } = await download(PAGE, value, deps);
+  const charset = /charset=["']?([\w-]+)/i.exec(contentType)?.[1] ?? "utf-8";
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(charset);
+  } catch {
+    decoder = new TextDecoder("utf-8");
+  }
+  return { html: decoder.decode(data), url };
 }

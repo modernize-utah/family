@@ -38,6 +38,7 @@ function mapItem(row: Record<string, unknown>): MealItem {
     id: asString(row.id),
     mealId: asString(row.mealId),
     name: asString(row.name),
+    ...(typeof row.recipeId === "string" ? { recipeId: row.recipeId } : {}),
   };
 }
 
@@ -257,7 +258,7 @@ async function replaceMealContents(
   db: ScopedClient,
   familyId: string,
   mealId: string,
-  items: Array<{ name: string }>,
+  items: Array<{ name: string; recipeId?: string | null }>,
 ) {
   await db.mealItem.deleteMany({ where: { familyId, mealId } });
   for (const item of items) {
@@ -267,6 +268,7 @@ async function replaceMealContents(
         familyId,
         mealId,
         name: item.name,
+        recipeId: item.recipeId ?? null,
         updatedAt: new Date(),
       },
     });
@@ -283,7 +285,7 @@ export async function createMealForUser(
     createdByPersonId: string;
     acceptedByPersonId: string | null;
     acceptedAt: Date | null;
-    items: Array<{ name: string }>;
+    items: Array<{ name: string; recipeId?: string | null }>;
   },
 ): Promise<Meal> {
   const id = createId("meal");
@@ -320,7 +322,7 @@ export async function updateMealForUser(
     ruleSetId: string | null;
     acceptedByPersonId: string | null;
     acceptedAt: Date | null;
-    items: Array<{ name: string }>;
+    items: Array<{ name: string; recipeId?: string | null }>;
   },
 ): Promise<Meal | null> {
   const existing = await getMealForUser(userId, familyId, mealId);

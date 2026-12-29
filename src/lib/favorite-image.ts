@@ -6,7 +6,7 @@ function encode(canvas: HTMLCanvasElement, type: string) {
 }
 
 /** Shrinks an image in the browser so large phone photos fit the upload limit. */
-export async function shrinkFavoriteImage(file: File): Promise<Blob> {
+export async function shrinkFavoriteImage(file: File, maxEdge = MAX_EDGE): Promise<Blob> {
   if (!FAVORITE_IMAGE_ACCEPT.split(",").includes(file.type)) {
     throw new Error("Image must be a JPEG, PNG, or WebP image");
   }
@@ -17,7 +17,7 @@ export async function shrinkFavoriteImage(file: File): Promise<Blob> {
     throw new Error("That image could not be read");
   }
   try {
-    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));

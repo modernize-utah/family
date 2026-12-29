@@ -111,7 +111,20 @@ export async function verifySwitchCredentials(
 }
 
 export async function applyProxyToActor(actor: Actor, personId: string | null): Promise<Actor> {
-  if (actor.method !== "session" || !actor.userId || !personId) {
+  if (actor.method !== "session") {
+    return { ...actor, signedInUserId: actor.userId, actingPersonId: null, actingUserId: null };
+  }
+  return switchActor(actor, personId);
+}
+
+/** Applies a switched member named in a verified in-app agent token. Fails closed. */
+export async function applyAgentProxy(actor: Actor, personId: string): Promise<Actor | null> {
+  const switched = await switchActor(actor, personId);
+  return switched.actingPersonId === personId ? switched : null;
+}
+
+async function switchActor(actor: Actor, personId: string | null): Promise<Actor> {
+  if (!actor.userId || !personId) {
     return { ...actor, signedInUserId: actor.userId, actingPersonId: null, actingUserId: null };
   }
   try {
@@ -124,7 +137,7 @@ export async function applyProxyToActor(actor: Actor, personId: string | null): 
       return {
         tenantId,
         userId: child.userId,
-        method: "session",
+        method: actor.method,
         signedInUserId: actor.userId,
         actingPersonId: child.id,
         actingUserId: child.userId,

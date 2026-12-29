@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { HiOutlineChevronLeft, HiOutlineChevronRight } from "react-icons/hi2";
 import { MEAL_DRAG_TYPE, MealAvatar } from "@/components/meal-avatar";
+import { MealItemLinks, hasRecipeLinks } from "@/components/meal-item-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -157,6 +158,11 @@ export function MealWeekPanel({
                   >
                     Assign
                   </Button>
+                ) : null}
+                {meal && !assigning && hasRecipeLinks(meal.items) ? (
+                  <p className="basis-full text-sm break-words">
+                    <MealItemLinks items={meal.items.filter((item) => item.recipeId)} />
+                  </p>
                 ) : null}
               </Card>
             </li>

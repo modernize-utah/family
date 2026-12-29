@@ -12,6 +12,8 @@ type SecretRevealContextValue = {
   sessionUnlocked: boolean;
   requestReveal: (fieldId: string, unlocked: boolean) => void;
   hide: (fieldId: string) => void;
+  /** Forgets an unlock the server no longer honors, so the next reveal asks again. */
+  expire: (fieldId: string) => void;
 };
 
 const SecretRevealContext = createContext<SecretRevealContextValue | null>(null);
@@ -50,9 +52,17 @@ export function SecretRevealProvider({ children }: { children: React.ReactNode }
     [reveal, sessionUnlocked],
   );
 
+  const expire = useCallback(
+    (fieldId: string) => {
+      setSessionUnlocked(false);
+      hide(fieldId);
+    },
+    [hide],
+  );
+
   const value = useMemo(
-    () => ({ revealed, sessionUnlocked, requestReveal, hide }),
-    [revealed, sessionUnlocked, requestReveal, hide],
+    () => ({ revealed, sessionUnlocked, requestReveal, hide, expire }),
+    [revealed, sessionUnlocked, requestReveal, hide, expire],
   );
 
   return (
@@ -79,7 +89,7 @@ export function SecretRevealProvider({ children }: { children: React.ReactNode }
   );
 }
 
-function useSecretReveal() {
+export function useSecretReveal() {
   const context = useContext(SecretRevealContext);
   if (!context) {
     throw new Error("SecretRevealProvider is required");

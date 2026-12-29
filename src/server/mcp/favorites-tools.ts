@@ -44,21 +44,43 @@ async function respond(run: () => Promise<Record<string, unknown>>): Promise<Cal
   }
 }
 
+type Annotations = typeof READ;
+
+export type FavoritesTool = {
+  name: string;
+  title: string;
+  description: string;
+  annotations: Annotations;
+  input: z.ZodObject;
+  run: (input: unknown) => Promise<Record<string, unknown>>;
+};
+
 export function registerFavoritesTools(
   server: McpServer,
   actor: Actor,
   favorites: FavoritesService,
   fields: Pick<FieldsService, "visiblePeople">,
 ) {
+  for (const { name, title, description, annotations, input, run } of favoritesTools(actor, favorites, fields)) {
+    server.registerTool(name, { title, description, annotations, inputSchema: input }, (args: unknown) =>
+      respond(() => run(args)),
+    );
+  }
+}
+
+export function favoritesTools(
+  actor: Actor,
+  favorites: FavoritesService,
+  fields: Pick<FieldsService, "visiblePeople">,
+): FavoritesTool[] {
+  const tools: FavoritesTool[] = [];
   function tool<S extends z.ZodRawShape>(
     name: string,
-    config: { title: string; description: string; annotations: typeof READ },
+    config: { title: string; description: string; annotations: Annotations },
     shape: S,
     run: (input: z.infer<z.ZodObject<S>>) => Promise<Record<string, unknown>>,
   ) {
-    server.registerTool(name, { ...config, inputSchema: z.object(shape) }, (input: unknown) =>
-      respond(() => run(input as z.infer<z.ZodObject<S>>)),
-    );
+    tools.push({ name, ...config, input: z.object(shape), run: (input) => run(input as z.infer<z.ZodObject<S>>) });
   }
 
   tool(
@@ -206,4 +228,5 @@ export function registerFavoritesTools(
     { favoriteId, itemId },
     async (input) => ({ favorite: await favorites.removeImage(actor, input.favoriteId, input.itemId) }),
   );
+  return tools;
 }

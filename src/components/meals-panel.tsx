@@ -6,6 +6,7 @@ import { mealErrorMessage } from "@/components/meal-avatar";
 import { MealBuilderDialog } from "@/components/meal-builder-dialog";
 import { MealCatalogPanel } from "@/components/meal-catalog-panel";
 import { MealDayPanel } from "@/components/meal-day-panel";
+import { MealItemLinks } from "@/components/meal-item-links";
 import { MealInstructions } from "@/components/meal-instructions";
 import { MealRequestCard, MealRequestDialog, mealRequestSummary } from "@/components/meal-requests";
 import { MealWeekPanel } from "@/components/meal-week-panel";
@@ -22,6 +23,7 @@ import {
   useSetMealPlan,
   useUpdateMeal,
 } from "@/hooks/use-meals";
+import { useRecipes } from "@/hooks/use-recipes";
 import { addDays } from "@/lib/calendar-view";
 import {
   availableRuleSetsOnDate,
@@ -47,6 +49,7 @@ export function MealsPanel() {
   const [cursor, setCursor] = useState(() => new Date());
   const days = useMemo(() => mealWeekKeys(cursor), [cursor]);
   const overview = useMealsOverview(familyId, days[0] ?? "", days[6] ?? "");
+  const recipes = useRecipes();
   const createMeal = useCreateMeal(familyId);
   const updateMeal = useUpdateMeal(familyId);
   const acceptMeal = useAcceptMeal(familyId);
@@ -341,7 +344,12 @@ export function MealsPanel() {
                   <CardDescription>
                     {meal.status}
                     {meal.createdByName ? ` · ${meal.createdByName}` : ""}
-                    {meal.items.length ? ` · ${meal.items.map((item) => item.name).join(", ")}` : ""}
+                    {meal.items.length ? (
+                      <>
+                        {" · "}
+                        <MealItemLinks items={meal.items} />
+                      </>
+                    ) : null}
                     {requestedFor ? ` · Requested for ${formatMealDate(requestedFor)}` : ""}
                   </CardDescription>
                 </CardHeader>
@@ -386,6 +394,7 @@ export function MealsPanel() {
           defaultRuleSetId={defaultRuleSetId}
           canChooseRuleSet={canManage}
           meal={builder.meal}
+          recipes={recipes.data?.recipes}
           requestNote={
             builder.request
               ? `${mealRequestSummary(builder.request)}.${builder.request.note ? ` ${builder.request.note}` : ""}`

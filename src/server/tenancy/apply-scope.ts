@@ -18,6 +18,8 @@ export type ScopeMode =
   | { type: "calendar-job" }
   | { type: "tasks-job" }
   | { type: "canvas-job" }
+  | { type: "ai-job" }
+  | { type: "mcp-oauth" }
   | { type: "app-admin"; userId: string }
   | { type: "provision"; tenantId: string };
 
@@ -29,6 +31,12 @@ export type ScopeArgs = {
 
 const CHILD_MODELS = new Set(["Note", "Membership", "ApiKey"]);
 const USER_MODELS = new Set([
+  "AiModel",
+  "AiUsage",
+  "AiChildSetting",
+  "AiSafetyEvent",
+  "AgentConversation",
+  "AgentMessage",
   "Membership",
   "Profile",
   "Person",
@@ -37,6 +45,9 @@ const USER_MODELS = new Set([
   "CustomField",
   "FavoriteThing",
   "FavoriteThingItem",
+  "Recipe",
+  "RecipeIngredient",
+  "RecipeImportEvent",
   "PersonSecretPin",
   "SecretAccessEvent",
   "CustomFieldTemplate",
@@ -73,6 +84,9 @@ const USER_MODELS = new Set([
   "MealPlan",
   "MealPrepItem",
   "MealSuggestionRequest",
+  "Recipe",
+  "RecipeIngredient",
+  "RecipeImportEvent",
 ]);
 const CHAT_MODELS = new Set(["Conversation", "ConversationMember", "Message"]);
 const FAMILY_MODELS = new Set([
@@ -123,6 +137,9 @@ const FAMILY_MODELS = new Set([
   "MealPlan",
   "MealPrepItem",
   "MealSuggestionRequest",
+  "Recipe",
+  "RecipeIngredient",
+  "RecipeImportEvent",
 ]);
 const LOOKUP_MODELS = new Set(["Person", "FamilyInvite", "FamilyConnectionInvite", "User"]);
 const ASSIGNMENT_JOB_MODELS = new Set([
@@ -167,7 +184,9 @@ const CANVAS_JOB_MODELS = new Set([
   "Person",
   "FamilyMembership",
 ]);
-const APP_ADMIN_MODELS = new Set(["CanvasHost", "User"]);
+const APP_ADMIN_MODELS = new Set(["CanvasHost", "AiModel", "User"]);
+const MCP_OAUTH_MODELS = new Set(["McpOAuthClient", "McpOAuthCode", "McpOAuthGrant"]);
+const APPEND_ONLY_MODELS = new Set(["AiUsage", "AiSafetyEvent"]);
 
 const PUBLIC_TENANT_SELECT = {
   id: true,
@@ -272,6 +291,12 @@ export function applyScope(
       model !== "Relationship"
     ) {
       throw new TenantScopeError("User lookup cannot access this model");
+    }
+    if (model === "AiModel" && operation !== "findFirst" && operation !== "findMany") {
+      throw new TenantScopeError("User lookup can only read AI models");
+    }
+    if (APPEND_ONLY_MODELS.has(model) && !["findFirst", "findMany", "create"].includes(operation)) {
+      throw new TenantScopeError(`${model} records are append-only`);
     }
     if (model === "Membership") {
       const readsMembership = operation === "findFirst" || operation === "findMany";
@@ -457,6 +482,23 @@ export function applyScope(
     }
     if (model === "CanvasHost" && operation !== "findFirst" && operation !== "findMany") {
       throw new TenantScopeError("Canvas job can only read host records");
+    }
+    return args;
+  }
+
+  if (mode.type === "ai-job") {
+    if (model === "AiProviderModel" && ["findMany", "createMany", "deleteMany"].includes(operation)) {
+      return args;
+    }
+    if (model !== "AiModel" || !["findFirst", "findMany", "updateMany"].includes(operation)) {
+      throw new TenantScopeError("AI job can only read or update AI models");
+    }
+    return args;
+  }
+
+  if (mode.type === "mcp-oauth") {
+    if (!MCP_OAUTH_MODELS.has(model)) {
+      throw new TenantScopeError("MCP OAuth cannot access this model");
     }
     return args;
   }

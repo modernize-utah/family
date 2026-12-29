@@ -73,6 +73,19 @@ export type ScopedClient = {
   mealPlan: Delegate;
   mealPrepItem: Delegate;
   mealSuggestionRequest: Delegate;
+  recipe: Delegate;
+  recipeIngredient: Delegate;
+  recipeImportEvent: Delegate;
+  aiModel: Delegate;
+  aiProviderModel: Delegate & { createMany: (args: { data: Record<string, unknown>[] }) => Promise<unknown> };
+  aiUsage: Delegate;
+  aiChildSetting: Delegate;
+  aiSafetyEvent: Delegate;
+  agentConversation: Delegate;
+  agentMessage: Delegate;
+  mcpOAuthClient: Delegate;
+  mcpOAuthCode: Delegate;
+  mcpOAuthGrant: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
 };
 
@@ -131,6 +144,14 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "canvas-job") {
     await tx.$executeRaw`SELECT set_config('app.canvas_job', '1', true)`;
+    return;
+  }
+  if (mode.type === "ai-job") {
+    await tx.$executeRaw`SELECT set_config('app.ai_job', '1', true)`;
+    return;
+  }
+  if (mode.type === "mcp-oauth") {
+    await tx.$executeRaw`SELECT set_config('app.mcp_oauth', '1', true)`;
     return;
   }
   if (mode.type === "app-admin") {

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { AiModelsAdmin } from "@/components/ai-models-admin";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -38,7 +39,7 @@ export function AppAdminPanel() {
     <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-xl font-semibold">App</h2>
-        <p className="text-sm text-muted-foreground">Store encrypted Canvas school URLs and developer keys.</p>
+        <p className="text-sm text-muted-foreground">Manage Canvas school keys and the AI models available in the app.</p>
       </div>
       <Card>
         <CardHeader>
@@ -99,6 +100,7 @@ export function AppAdminPanel() {
           {remove.isError ? <p className="text-sm text-destructive">{remove.error.message}</p> : null}
         </CardContent>
       </Card>
+      <AiModelsAdmin />
     </div>
   );
 }

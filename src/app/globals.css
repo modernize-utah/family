@@ -169,3 +169,31 @@
 .biography-content blockquote {
   @apply border-l-2 pl-3 text-muted-foreground;
 }
+
+/* Print only the recipe and let it flow across pages outside the fixed app shell. */
+@media print {
+  body:has([data-print-recipe]:not([style*="display: none"] *)) {
+    background: #fff !important;
+    color: #000 !important;
+    --foreground: #000;
+    --muted-foreground: #333;
+    --border: #ccc;
+  }
+  body:has([data-print-recipe]:not([style*="display: none"] *)) *:has([data-print-recipe]:not([style*="display: none"] *)) {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+  }
+  body:has([data-print-recipe]:not([style*="display: none"] *)) *:has([data-print-recipe]:not([style*="display: none"] *)) > :not(:has([data-print-recipe]:not([style*="display: none"] *)), [data-print-recipe]) {
+    display: none !important;
+  }
+  [data-print-recipe] {
+    max-width: none;
+    color: #000;
+  }
+}

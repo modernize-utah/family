@@ -1,6 +1,6 @@
 # Family
 
-Modernize Utah app boilerplate. People sign in with [mu-auth](https://mu-auth.org). Machines call the notes API with a JWT or an API key. The MCP server exposes the same tools and accepts an API key only.
+Modernize Utah app boilerplate. People sign in with [mu-auth](https://mu-auth.org). Machines call the notes API with a JWT or an API key. The MCP server exposes the same tools and accepts an API key, a JWT, or an OAuth access token.
 
 ## Stack
 
@@ -72,10 +72,17 @@ npx tsx scripts/create-api-key.ts <tenantId> [name]
 | MCP | `favorites_delete` | user-bound API key | permanently delete a favorite |
 | MCP | `favorites_set_item_image` | user-bound API key | attach an image from an https URL or base64 data |
 | MCP | `favorites_remove_item_image` | user-bound API key | remove an item's image |
+| MCP | `recipes_list` | user-bound API key | family recipes and recipes shared by extended family |
+| MCP | `recipes_get` | user-bound API key | one recipe, optionally scaled to a number of servings |
+| MCP | `recipes_import_preview` | user-bound API key | read a recipe from a public URL or photos without saving it |
+| MCP | `recipes_photo_upload_link` | user-bound API key | 30-minute link where the user uploads recipe photos |
+| MCP | `recipes_create` | user-bound API key | save a reviewed recipe; requires `confirmed: true` |
 | `GET` | `/p/:slug` | none | public profile page |
 | `GET` | `/api/public/profiles/:slug` | none | public non-secret fields and favorites |
 
 Favorites tools return plain content because favorites have no secret option. They change only the favorites of the person the API key belongs to. To manage a child's favorites, use an API key issued for that child.
+
+Recipe import takes two steps. `recipes_import_preview` accepts a page URL, photos as https URLs or base64 data, or the `uploadId` from `recipes_photo_upload_link`, and returns the extracted fields with a `sourceToken`. The assistant shows those fields to the user, then calls `recipes_create` with the reviewed fields, the same `sourceToken`, and `confirmed: true`. The token keeps the original link or photos with the recipe for up to 12 hours. Children's accounts can list, read, and create recipes but cannot import them through MCP.
 
 ```json
 {

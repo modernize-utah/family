@@ -34,6 +34,7 @@ import {
   upsertMealPlanForUser,
 } from "@/server/db/meal-records";
 import { canManageMeals } from "@/server/family/constants";
+import { loadVisibleRecipeTitles } from "@/server/recipes/access";
 import type { Family, FamilyMember } from "@/server/family/types";
 import {
   availableRuleSetsOnDate,
@@ -133,8 +134,57 @@ function normalizeInstructions(value: string | undefined): string {
   return instructions;
 }
 
-function normalizeItems(items: Array<{ name: string }> | undefined) {
-  return (items ?? []).map((item) => ({ name: item.name.trim() })).filter((item) => item.name);
+type ItemInput = { name: string; recipeId?: string | null };
+
+function normalizeItems(items: ItemInput[] | undefined): ItemInput[] {
+  return (items ?? [])
+    .map((item) => ({ name: item.name.trim(), ...(item.recipeId ? { recipeId: item.recipeId } : {}) }))
+    .filter((item) => item.name);
+}
+
+function linkedRecipeIds(items: ItemInput[]): string[] {
+  return items.flatMap((item) => (item.recipeId ? [item.recipeId] : []));
+}
+
+/** Validates new recipe links. Links already on the meal survive, even while hidden. */
+async function resolveItemLinks(
+  userId: string,
+  familyId: string,
+  input: ItemInput[] | undefined,
+  existing: ItemInput[] = [],
+): Promise<ItemInput[]> {
+  const items = normalizeItems(input);
+  const known = new Set(linkedRecipeIds(existing));
+  const wanted = linkedRecipeIds(items);
+  const visible = await loadVisibleRecipeTitles(userId, familyId, [...wanted, ...known]);
+  const hidden = existing.filter((item) => item.recipeId && !visible.has(item.recipeId) && !wanted.includes(item.recipeId));
+  return items.map((item) => {
+    if (item.recipeId) {
+      if (!visible.has(item.recipeId) && !known.has(item.recipeId)) {
+        throw new ValidationError("That recipe is not available");
+      }
+      return item;
+    }
+    // The editor never saw this link, so keep it in case the recipe is shared again.
+    const index = hidden.findIndex((entry) => entry.name === item.name);
+    if (index < 0) {
+      return item;
+    }
+    const [match] = hidden.splice(index, 1);
+    return { ...item, recipeId: match.recipeId };
+  });
+}
+
+async function hideUnavailableLinks(userId: string, familyId: string, meals: Meal[]): Promise<Meal[]> {
+  const ids = meals.flatMap((meal) => linkedRecipeIds(meal.items));
+  if (ids.length === 0) {
+    return meals;
+  }
+  const visible = await loadVisibleRecipeTitles(userId, familyId, ids);
+  return meals.map((meal) => ({
+    ...meal,
+    items: meal.items.map(({ recipeId, ...item }) => (recipeId && visible.has(recipeId) ? { ...item, recipeId } : item)),
+  }));
 }
 
 function defaultRuleSet(sets: MealRuleSet[]): MealRuleSet | null {
@@ -374,7 +424,7 @@ export function createMealsService(
         listMealPrepItemsForUser(userId, family.id, from, to),
         listActiveMealRequestsForUser(userId, family.id),
       ]);
-      const shown = visibleMeals(meals, person.id, canManage);
+      const shown = await hideUnavailableLinks(userId, family.id, visibleMeals(meals, person.id, canManage));
       const images = deps.fields
         ? await deps.fields.visibleImages(actor, shown.map((meal) => meal.createdByPersonId))
         : new Map<string, string>();
@@ -466,7 +516,7 @@ export function createMealsService(
         throw new NotFoundError("Rule set not found");
       }
       const ruleSet = canManage ? (requested ?? defaultRuleSet(ruleSets)) : defaultRuleSet(ruleSets);
-      const items = normalizeItems(input.items);
+      const items = await resolveItemLinks(userId, family.id, input.items);
       const submit = Boolean(input.submit);
       if (submit) {
         assertMealReady(items);
@@ -523,7 +573,7 @@ export function createMealsService(
       const ruleSet = canManage
         ? (requested ?? ruleSets.find((set) => set.id === meal.ruleSetId) ?? defaultRuleSet(ruleSets))
         : defaultRuleSet(ruleSets);
-      const items = input.items ? normalizeItems(input.items) : meal.items.map((item) => ({ name: item.name }));
+      const items = input.items ? await resolveItemLinks(userId, family.id, input.items, meal.items) : normalizeItems(meal.items);
       const submit = Boolean(input.submit);
       if (submit) {
         assertMealReady(items);
@@ -557,7 +607,7 @@ export function createMealsService(
         const request = await findMealRequestForUser(userId, family.id, { mealId });
         await recordRequestResponse(userId, family.id, request, updated, true);
       }
-      return updated;
+      return (await hideUnavailableLinks(userId, family.id, [updated]))[0] ?? updated;
     },
 
     async submitMeal(actor: Actor, familyIdOrSlug: string, mealId: string): Promise<Meal> {
@@ -592,14 +642,14 @@ export function createMealsService(
         ruleSetId: meal.ruleSetId,
         acceptedByPersonId: membership.personId,
         acceptedAt: new Date(),
-        items: meal.items.map((item) => ({ name: item.name })),
+        items: normalizeItems(meal.items),
       });
       if (!updated) {
         throw new NotFoundError("Meal not found");
       }
       const request = await findMealRequestForUser(userId, family.id, { mealId });
       await recordRequestResponse(userId, family.id, request, updated, true);
-      return updated;
+      return (await hideUnavailableLinks(userId, family.id, [updated]))[0] ?? updated;
     },
 
     async rejectMeal(actor: Actor, familyIdOrSlug: string, mealId: string): Promise<Meal> {
@@ -619,12 +669,12 @@ export function createMealsService(
         ruleSetId: meal.ruleSetId,
         acceptedByPersonId: null,
         acceptedAt: null,
-        items: meal.items.map((item) => ({ name: item.name })),
+        items: normalizeItems(meal.items),
       });
       if (!updated) {
         throw new NotFoundError("Meal not found");
       }
-      return updated;
+      return (await hideUnavailableLinks(userId, family.id, [updated]))[0] ?? updated;
     },
 
     async deleteMeal(actor: Actor, familyIdOrSlug: string, mealId: string): Promise<void> {

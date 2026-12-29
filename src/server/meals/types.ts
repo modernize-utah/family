@@ -15,7 +15,10 @@ export type MealItem = {
   id: string;
   mealId: string;
   name: string;
+  recipeId?: string | null;
 };
+
+export type MealItemInput = { name: string; recipeId?: string | null };
 
 export type Meal = {
   id: string;
@@ -64,7 +67,7 @@ export type MealRuleSetInput = {
 export type MealInput = {
   name: string;
   ruleSetId?: string | null;
-  items?: Array<{ name: string }>;
+  items?: MealItemInput[];
   submit?: boolean;
   requestId?: string | null;
 };

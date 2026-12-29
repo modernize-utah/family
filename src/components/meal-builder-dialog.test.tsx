@@ -70,4 +70,38 @@ describe("MealBuilderDialog", () => {
 
     expect(screen.queryByText("Weekday instructions")).not.toBeInTheDocument();
   });
+
+  it("adds several recipes and names the meal after the first", async () => {
+    const onSave = jest.fn(async () => undefined);
+    render(
+      <MealBuilderDialog
+        open
+        onOpenChange={() => undefined}
+        ruleSets={[]}
+        defaultRuleSetId={null}
+        canChooseRuleSet={false}
+        saving={false}
+        onSave={onSave}
+        recipes={[
+          { id: "r1", title: "Lasagna", shared: false, familyName: "A" },
+          { id: "r2", title: "Salad", shared: true, familyName: "B" },
+        ]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Add a recipe"), { target: { value: "r1" } });
+    fireEvent.change(screen.getByLabelText("Add a recipe"), { target: { value: "r2" } });
+    expect(screen.getByLabelText("Meal name")).toHaveValue("Lasagna");
+    fireEvent.click(screen.getByRole("button", { name: "Submit suggestion" }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Lasagna",
+          items: [
+            { name: "Lasagna", recipeId: "r1" },
+            { name: "Salad", recipeId: "r2" },
+          ],
+        }),
+      ),
+    );
+  });
 });
