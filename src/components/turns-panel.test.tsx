@@ -305,7 +305,7 @@ describe("turns panel", () => {
     fireEvent.click(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement);
     const item = screen.getByLabelText("Check Flush for Toilet") as HTMLInputElement;
     expect(item.checked).toBe(false);
-    fireEvent.click(item);
+    fireEvent.click(screen.getByText("Flush"));
     expect(item.checked).toBe(true);
     expect(mutateAsync).toHaveBeenCalledWith({
       itemId: "item_flush",

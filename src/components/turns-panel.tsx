@@ -890,18 +890,20 @@ function ResponsibilityTasks({
               {openTask.task.checklist.map((item) => {
                 const itemDone = checklistItemDone(turn, item.id, openTask.personId, optimisticChecklist);
                 return (
-                  <li key={item.id} className="flex items-start gap-2">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={itemDone}
-                      disabled={!openCanCheckItems}
-                      aria-label={`Check ${item.title} for ${openTask.task.title}`}
-                      onChange={(event) => {
-                        setChecklistItem(openTask.personId, item.id, event.target.checked);
-                      }}
-                    />
-                    <span className="text-sm">{item.title}</span>
+                  <li key={item.id}>
+                    <label className={`flex items-start gap-2 ${openCanCheckItems ? "cursor-pointer" : ""}`}>
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={itemDone}
+                        disabled={!openCanCheckItems}
+                        aria-label={`Check ${item.title} for ${openTask.task.title}`}
+                        onChange={(event) => {
+                          setChecklistItem(openTask.personId, item.id, event.target.checked);
+                        }}
+                      />
+                      <span className="text-sm">{item.title}</span>
+                    </label>
                   </li>
                 );
               })}
@@ -955,17 +957,19 @@ function ResponsibilityTasks({
           {reviewing && reviewing.task.checklist.length > 0 ? (
             <ul className="flex flex-col gap-1.5">
               {reviewing.task.checklist.map((item) => (
-                <li key={item.id} className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={Boolean(reviewChecks[item.id])}
-                    aria-label={`Review ${item.title} for ${reviewing.task.title}`}
-                    onChange={(event) => {
-                      setReviewChecks((current) => ({ ...current, [item.id]: event.target.checked }));
-                    }}
-                  />
-                  <span className="text-sm">{item.title}</span>
+                <li key={item.id}>
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={Boolean(reviewChecks[item.id])}
+                      aria-label={`Review ${item.title} for ${reviewing.task.title}`}
+                      onChange={(event) => {
+                        setReviewChecks((current) => ({ ...current, [item.id]: event.target.checked }));
+                      }}
+                    />
+                    <span className="text-sm">{item.title}</span>
+                  </label>
                 </li>
               ))}
             </ul>
