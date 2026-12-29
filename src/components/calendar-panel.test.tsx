@@ -75,7 +75,7 @@ describe("calendar panel", () => {
 
   it("starts in month view with month and year dropdowns", () => {
     render(<CalendarPanel view="month" date="2026-12-28" />);
-    expect(screen.getByText("Monday, December 28, 2026")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Schedule for Monday, December 28, 2026" })).toBeInTheDocument();
     expect(screen.getByLabelText("Month")).toHaveValue("11");
     expect(screen.getByLabelText("Year")).toHaveValue("2026");
     expect(screen.getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true");
@@ -131,8 +131,9 @@ describe("calendar panel", () => {
     expect(screen.getByTestId("now-line")).toBeInTheDocument();
   });
 
-  it("opens event details from the day timeline and edits from there", () => {
-    render(<CalendarPanel view="day" date="2026-12-28" />);
+  it.each(["year", "month", "week", "day"])("opens event details from the timeline in %s view and edits from there", (view) => {
+    render(<CalendarPanel view={view} date="2026-12-28" />);
+    expect(screen.getByTestId("now-line")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Park picnic/ }));
     expect(screen.getByRole("dialog")).toHaveTextContent("Family");
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
@@ -147,7 +148,7 @@ describe("calendar panel", () => {
     expect(push).toHaveBeenCalledWith("/calendar/month/2027-12-28");
 
     rerender(<CalendarPanel view="month" date="2027-01-01" />);
-    expect(screen.getByText("Friday, January 1, 2027")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Schedule for Friday, January 1, 2027" })).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "Day schedule" })).toHaveTextContent("New Year brunch");
   });
 });

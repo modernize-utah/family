@@ -100,47 +100,6 @@ function onDayKeyDown(event: KeyboardEvent<HTMLElement>, day: Date, selectDay: (
   }
 }
 
-function DaySchedule({
-  day,
-  events,
-  onEdit,
-}: {
-  day: Date;
-  events: VisibleCalendarEvent[];
-  onEdit: (event: VisibleCalendarEvent) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      {events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No events on this day.</p>
-      ) : (
-        events.map((event) => (
-          <div key={event.id} className="rounded-md border p-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-medium">{event.title}</p>
-                <p className="text-sm text-muted-foreground">
-                  {formatEventTime(event)} · {event.sourceLabel}
-                </p>
-                {event.location ? <p className="text-sm">{event.location}</p> : null}
-                {event.description ? <p className="text-sm text-muted-foreground">{event.description}</p> : null}
-              </div>
-              {event.canEdit ? (
-                <Button type="button" variant="outline" onClick={() => onEdit(event)}>
-                  Edit
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        ))
-      )}
-      <p className="sr-only">
-        Schedule for {day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
-      </p>
-    </div>
-  );
-}
-
 export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: string; date?: string }) {
   const router = useRouter();
   const family = useDefaultFamily();
@@ -253,7 +212,6 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
   const monthGrid = monthDays(cursor);
   const weekGrid = weekDays(cursor);
   const monthsInYear = yearMonths(cursor.getFullYear());
-  const dayEvents = eventsOnDay(allEvents ?? [], cursor);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:flex-row md:p-6">
@@ -476,22 +434,24 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
       </Card>
 
       {view === "day" ? null : (
-      <aside className="flex w-full shrink-0 flex-col md:w-80" aria-label="Day schedule">
-        <Card size="sm" className="md:sticky md:top-0 md:max-h-full md:overflow-y-auto">
-          <CardHeader className="flex flex-row items-start justify-between gap-2">
-            <CardTitle>
-              {cursor.toLocaleDateString(undefined, {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-              })}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <DaySchedule day={cursor} events={dayEvents} onEdit={startEdit} />
-          </CardContent>
-        </Card>
-      </aside>
+        <aside className="flex h-[45%] min-h-0 w-full shrink-0 flex-col md:h-auto md:w-80" aria-label="Day schedule">
+          <Card size="sm" className="min-h-0 flex-1">
+            <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-2">
+              <CardTitle>
+                {cursor.toLocaleDateString(undefined, {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col">
+              <div className="flex min-h-0 flex-1 flex-col border-t border-border">
+                <CalendarDayTimeline day={cursor} events={allEvents ?? []} onEdit={startEdit} />
+              </div>
+            </CardContent>
+          </Card>
+        </aside>
       )}
 
       <Modal
