@@ -49,7 +49,7 @@ export function PillInput({
     <div
       id={id}
       className={cn(
-        "flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-1.5 py-1",
+        "flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent dark:bg-field px-1.5 py-1",
         disabled ? "opacity-50" : "",
       )}
     >

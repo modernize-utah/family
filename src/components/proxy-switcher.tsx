@@ -73,7 +73,7 @@ export function ProxySwitcher() {
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className="inline-flex h-9 max-w-44 items-center gap-1 rounded-md border border-border px-2 text-sm hover:bg-muted"
+            className="inline-flex h-9 max-w-44 items-center gap-1 rounded-md border border-border px-2 text-sm hover:bg-muted dark:border-input dark:bg-card dark:hover:bg-muted"
             aria-label="Switch Member"
           >
             <span className="truncate">{acting ? householdName(acting) : "Switch Member"}</span>

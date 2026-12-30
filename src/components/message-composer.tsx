@@ -139,8 +139,8 @@ export function MessageComposer({
     <form className="border-t border-border p-4" onSubmit={onSubmit}>
       <div
         className={cn(
-          "rounded-lg border border-input transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
-          disabled && "bg-input/50 opacity-50 dark:bg-input/80",
+          "rounded-lg border border-input transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-field",
+          disabled && "bg-input/50 opacity-50 dark:bg-muted/40",
         )}
       >
         {attachments.pending.length ? (

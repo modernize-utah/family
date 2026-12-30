@@ -342,7 +342,7 @@ function Conversation({
             Switched to {switchedTo} so the assistant can read your attachments.
           </p>
         ) : null}
-        <div className="rounded-lg border border-input bg-card transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
+        <div className="rounded-lg border border-input bg-card transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-field">
           {attachments.pending.length ? (
             <div className="px-2 pt-2">
               <PendingAttachments attachments={attachments} onRemoved={focusComposer} />
@@ -460,16 +460,16 @@ export default function AgentPanel({
       id="agent-panel"
       aria-label="AI assistant"
       className={cn(
-        "fixed inset-0 z-40 flex-col bg-agent-panel text-foreground md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-border dark:bg-sidebar dark:text-sidebar-foreground dark:md:border-sidebar-border",
+        "fixed inset-0 z-40 flex-col bg-agent-panel text-foreground md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-border",
         open ? "flex" : "hidden",
       )}
     >
-      <div className="flex h-14 shrink-0 items-center gap-1 border-b bg-header px-3 text-foreground">
+      <div className="flex h-14 shrink-0 items-center gap-1 border-b bg-header px-3 text-foreground dark:bg-transparent">
         <div className="relative min-w-0 flex-1">
           {/* Browsers pin the native arrow to the edge, so draw our own with even spacing. */}
           <select
             aria-label="AI model"
-            className="block h-8 w-full appearance-none truncate rounded-md border bg-header pr-8 pl-3 text-sm"
+            className="block h-8 w-full appearance-none truncate rounded-md border bg-header pr-8 pl-3 text-sm dark:border-input dark:bg-secondary"
             value={modelId}
             title={status.models.find((model) => model.id === modelId)?.description}
             onChange={(event) => setChosen(event.target.value)}

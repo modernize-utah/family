@@ -27,6 +27,9 @@
   --color-sidebar: var(--sidebar);
   --color-agent-panel: var(--agent-panel);
   --color-list-panel: var(--list-panel);
+  --color-field: var(--field);
+  --color-control: var(--control);
+  --color-control-hover: var(--control-hover);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -82,6 +85,10 @@
   --destructive: oklch(0.564 0.166 31.2);
   --border: oklch(0.85 0.022 260);
   --input: oklch(0.82 0.022 260);
+  /* Fills for form fields and outlined controls. Only dark mode uses them. */
+  --field: transparent;
+  --control: var(--background);
+  --control-hover: var(--muted);
   --ring: oklch(0.649 0.17 32.3);
   --chart-1: oklch(0.284 0.037 260);
   --chart-2: oklch(0.649 0.17 32.3);
@@ -113,51 +120,55 @@
 }
 
 .dark {
-  /* Gray surfaces carry a blue tint taken from the navy in the logo. */
-  --background: oklch(0.215 0.02 260);
-  --foreground: oklch(0.97 0.006 260);
-  --card: oklch(0.285 0.026 260);
-  --card-foreground: oklch(0.97 0.006 260);
-  --popover: oklch(0.3 0.026 260);
-  --popover-foreground: oklch(0.97 0.006 260);
-  --header: oklch(0.18 0.02 260);
-  --footer: oklch(0.12 0.018 260);
-  --primary: oklch(0.564 0.166 31.2);
+  /* Layered navy surfaces: header and footer are deepest, then the page, the sidebar, the side panels, and cards. */
+  --background: oklch(0.195 0.027 262);
+  --foreground: oklch(0.96 0.01 262);
+  --card: oklch(0.281 0.035 262);
+  --card-foreground: oklch(0.96 0.01 262);
+  --popover: oklch(0.29 0.037 262);
+  --popover-foreground: oklch(0.96 0.01 262);
+  --header: oklch(0.178 0.027 262);
+  --footer: oklch(0.178 0.027 262);
+  --primary: oklch(0.649 0.17 32.3);
   --primary-foreground: oklch(0.995 0 0);
-  --secondary: oklch(0.345 0.028 260);
-  --secondary-foreground: oklch(0.97 0.006 260);
-  --muted: oklch(0.345 0.028 260);
-  --muted-foreground: oklch(0.8 0.022 260);
+  --secondary: oklch(0.335 0.043 262);
+  --secondary-foreground: oklch(0.96 0.01 262);
+  --muted: oklch(0.335 0.043 262);
+  --muted-foreground: oklch(0.73 0.026 262);
   --accent: oklch(0.754 0.161 67.4);
   --accent-foreground: oklch(0.19 0.007 258.4);
   --destructive: oklch(0.649 0.17 32.3);
-  --border: oklch(0.9 0.03 260 / 18%);
-  --input: oklch(0.9 0.03 260 / 22%);
+  --border: oklch(0.8 0.06 262 / 13%);
+  --input: oklch(0.8 0.06 262 / 18%);
+  /* Form fields sit recessed below their surface, and outlined controls sit raised above it. */
+  --field: oklch(0.203 0.033 262);
+  --control: oklch(0.6 0.1 262 / 15%);
+  --control-hover: oklch(0.6 0.1 262 / 26%);
   --ring: oklch(0.649 0.17 32.3);
-  --chart-1: oklch(0.97 0.006 260);
+  --chart-1: oklch(0.96 0.01 262);
   --chart-2: oklch(0.649 0.17 32.3);
   --chart-3: oklch(0.754 0.161 67.4);
-  --chart-4: oklch(0.782 0.012 264.5);
+  --chart-4: oklch(0.73 0.026 262);
   --chart-5: oklch(0.564 0.166 31.2);
-  --sidebar: var(--brand-navy);
-  --agent-panel: var(--brand-navy);
-  --list-panel: var(--brand-navy);
-  --list-panel-accent: oklch(0.37 0.042 260);
-  --restore-background: oklch(0.215 0.02 260);
-  --restore-foreground: oklch(0.97 0.006 260);
-  --restore-card: oklch(0.285 0.026 260);
-  --restore-popover: oklch(0.3 0.026 260);
-  --restore-secondary: oklch(0.345 0.028 260);
-  --restore-muted-foreground: oklch(0.8 0.022 260);
-  --restore-border: oklch(0.9 0.03 260 / 18%);
-  --restore-input: oklch(0.9 0.03 260 / 22%);
-  --sidebar-foreground: oklch(0.97 0.006 260);
-  --sidebar-muted-foreground: oklch(0.78 0.025 260);
+  --sidebar: oklch(0.212 0.034 262);
+  --agent-panel: oklch(0.246 0.038 262);
+  --list-panel: oklch(0.246 0.038 262);
+  --list-panel-accent: oklch(0.298 0.043 262);
+  --restore-background: oklch(0.195 0.027 262);
+  --restore-foreground: oklch(0.96 0.01 262);
+  --restore-card: oklch(0.281 0.035 262);
+  --restore-popover: oklch(0.29 0.037 262);
+  --restore-secondary: oklch(0.335 0.043 262);
+  --restore-muted-foreground: oklch(0.73 0.026 262);
+  --restore-border: oklch(0.8 0.06 262 / 13%);
+  --restore-input: oklch(0.8 0.06 262 / 18%);
+  --sidebar-foreground: oklch(0.96 0.01 262);
+  --sidebar-muted-foreground: oklch(0.73 0.026 262);
   --sidebar-primary: oklch(0.649 0.17 32.3);
   --sidebar-primary-foreground: oklch(0.995 0 0);
-  --sidebar-accent: oklch(0.37 0.042 260);
-  --sidebar-accent-foreground: oklch(0.985 0.004 260);
-  --sidebar-border: oklch(0.97 0.006 260 / 14%);
+  --sidebar-accent: oklch(0.28 0.042 262);
+  --sidebar-accent-foreground: oklch(0.985 0.006 262);
+  --sidebar-border: oklch(0.8 0.06 262 / 13%);
   --sidebar-ring: oklch(0.649 0.17 32.3);
 }
 
@@ -237,42 +248,44 @@ html:not(.dark) .bg-list-panel {
   color: var(--restore-foreground);
 }
 
-/* Dark mode keeps the assistant on the navy panel palette. */
+/* Dark mode list panels and the assistant share one navy, a step lighter than the sidebar. */
+.dark .bg-list-panel,
 .dark #agent-panel {
   color-scheme: dark;
+  --sidebar: var(--list-panel);
+  --sidebar-accent: var(--list-panel-accent);
+  --color-sidebar: var(--list-panel);
+  --color-sidebar-accent: var(--list-panel-accent);
   --foreground: var(--sidebar-foreground);
-  --card: var(--sidebar-accent);
+  --card: var(--list-panel-accent);
   --card-foreground: var(--sidebar-foreground);
-  --popover: oklch(0.33 0.04 260);
+  --popover: var(--restore-popover);
   --popover-foreground: var(--sidebar-foreground);
-  --secondary: var(--sidebar-accent);
+  --secondary: var(--list-panel-accent);
   --secondary-foreground: var(--sidebar-accent-foreground);
-  --muted: var(--sidebar-accent);
+  --muted: var(--list-panel-accent);
   --muted-foreground: var(--sidebar-muted-foreground);
   --accent-foreground: var(--sidebar-foreground);
-  --border: var(--sidebar-border);
-  --input: oklch(0.97 0.006 260 / 24%);
-  --background: var(--sidebar);
+  --border: var(--restore-border);
+  --input: var(--restore-input);
+  --background: var(--list-panel);
+  background-color: var(--list-panel);
   color: var(--sidebar-foreground);
 }
 
-.dark #agent-panel .bg-header,
-.dark #agent-panel .bg-background {
-  color-scheme: dark;
-  --foreground: var(--restore-foreground);
-  --card: var(--restore-card);
-  --card-foreground: var(--restore-foreground);
-  --popover: var(--restore-popover);
-  --popover-foreground: var(--restore-foreground);
+/* The assistant's model picker uses the lighter secondary fill. */
+.dark #agent-panel {
   --secondary: var(--restore-secondary);
-  --secondary-foreground: var(--restore-foreground);
-  --muted: var(--restore-secondary);
-  --muted-foreground: var(--restore-muted-foreground);
-  --accent-foreground: var(--restore-foreground);
-  --border: var(--restore-border);
+}
+
+.dark .bg-sidebar {
+  --popover: var(--restore-popover);
   --input: var(--restore-input);
-  --background: var(--restore-background);
-  color: var(--restore-foreground);
+}
+
+/* Native selects that are transparent in light mode get the recessed field fill in dark mode. */
+.dark select.bg-transparent {
+  background-color: var(--field);
 }
 
 @layer base {

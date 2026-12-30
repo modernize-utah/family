@@ -88,7 +88,7 @@ export function BiographyEditor({
   });
 
   return (
-    <div className="overflow-hidden rounded-lg border border-input">
+    <div className="overflow-hidden rounded-lg border border-input dark:bg-field">
       <div className="flex flex-wrap gap-1 border-b bg-muted/40 p-1">
         <ToolbarButton label="Bold" active={marks?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}>
           <BoldIcon aria-hidden />
