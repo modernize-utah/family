@@ -9,11 +9,11 @@ export function MessagesShell({ children }: { children: React.ReactNode }) {
   const showListOnMobile = pathname === "/messages";
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden bg-background">
+    <div className="flex h-full min-h-0 overflow-hidden bg-sidebar">
       <div className={cn("h-full w-full md:block md:w-64 md:shrink-0", showListOnMobile ? "block" : "hidden")}>
         <MessagesSidebar />
       </div>
-      <div className={cn("min-h-0 min-w-0 flex-1", showListOnMobile ? "hidden md:flex" : "flex")}>{children}</div>
+      <div className={cn("min-h-0 min-w-0 flex-1 bg-background", showListOnMobile ? "hidden md:flex" : "flex")}>{children}</div>
     </div>
   );
 }

@@ -460,11 +460,11 @@ export default function AgentPanel({
       id="agent-panel"
       aria-label="AI assistant"
       className={cn(
-        "fixed inset-0 z-40 flex-col bg-background md:static md:z-auto md:w-96 md:shrink-0 md:border-l",
+        "fixed inset-0 z-40 flex-col bg-sidebar md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-sidebar-border",
         open ? "flex" : "hidden",
       )}
     >
-      <div className="flex h-14 shrink-0 items-center gap-1 border-b px-3">
+      <div className="flex h-14 shrink-0 items-center gap-1 border-b bg-header px-3">
         <div className="relative min-w-0 flex-1">
           {/* Browsers pin the native arrow to the edge, so draw our own with even spacing. */}
           <select

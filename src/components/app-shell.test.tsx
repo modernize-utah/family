@@ -4,8 +4,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AppShell } from "./app-shell";
 
+let pathname = "/home";
+
 jest.mock("next/navigation", () => ({
-  usePathname: () => "/home",
+  usePathname: () => pathname,
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
 }));
 
@@ -63,6 +65,7 @@ jest.mock("../server/auth/actions", () => ({
 
 describe("AppShell sidebar brand", () => {
   beforeEach(() => {
+    pathname = "/home";
     meState.data.profile.image = null;
     meState.data.profile.profileColor = null;
     delete meState.data.proxy;
@@ -125,6 +128,22 @@ describe("AppShell sidebar brand", () => {
     expect(screen.getByRole("contentinfo").lastElementChild).toBe(switcher);
     expect(switcher).toHaveClass("ml-auto");
   });
+
+  it.each(["/dashboard", "/messages/c1", "/profile/details", "/settings/theme", "/families/lovelace/members", "/calendar", "/meals"])(
+    "shows the same footer on %s",
+    (path) => {
+      pathname = path;
+      render(
+        <AppShell user={{ name: "Ada Lovelace", email: "ada@example.com" }}>
+          <p>Workspace</p>
+        </AppShell>,
+      );
+
+      const footer = screen.getByRole("contentinfo");
+      expect(footer).toHaveTextContent("Lovelace");
+      expect(footer.lastElementChild).toBe(screen.getByRole("button", { name: "Change theme" }));
+    },
+  );
 
   it("puts Dashboard first and links the logo to it", () => {
     render(
