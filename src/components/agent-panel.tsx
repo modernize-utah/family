@@ -342,7 +342,7 @@ function Conversation({
             Switched to {switchedTo} so the assistant can read your attachments.
           </p>
         ) : null}
-        <div className="rounded-lg border border-input transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
+        <div className="rounded-lg border border-input bg-card transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
           {attachments.pending.length ? (
             <div className="px-2 pt-2">
               <PendingAttachments attachments={attachments} onRemoved={focusComposer} />

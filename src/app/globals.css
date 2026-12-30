@@ -26,6 +26,7 @@
   --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
   --color-sidebar: var(--sidebar);
   --color-agent-panel: var(--agent-panel);
+  --color-list-panel: var(--list-panel);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -96,9 +97,11 @@
   --restore-muted-foreground: oklch(0.47 0.03 260);
   --restore-border: oklch(0.85 0.022 260);
   --restore-input: oklch(0.82 0.022 260);
-  /* Sidebars use the logo navy. The assistant panel uses light gray in light mode. */
+  /* The app sidebar stays navy. List panels and the assistant use distinct light blue-grays. */
   --sidebar: var(--brand-navy);
   --agent-panel: oklch(0.94 0.012 260);
+  --list-panel: oklch(0.908 0.022 260);
+  --list-panel-accent: oklch(0.855 0.028 260);
   --sidebar-foreground: oklch(0.97 0.006 260);
   --sidebar-muted-foreground: oklch(0.78 0.025 260);
   --sidebar-primary: oklch(0.649 0.17 32.3);
@@ -138,6 +141,8 @@
   --chart-5: oklch(0.564 0.166 31.2);
   --sidebar: var(--brand-navy);
   --agent-panel: var(--brand-navy);
+  --list-panel: var(--brand-navy);
+  --list-panel-accent: oklch(0.37 0.042 260);
   --restore-background: oklch(0.215 0.02 260);
   --restore-foreground: oklch(0.97 0.006 260);
   --restore-card: oklch(0.285 0.026 260);
@@ -198,6 +203,38 @@
 .dark .bg-sidebar .bg-header,
 .dark .bg-sidebar .bg-background {
   color-scheme: dark;
+}
+
+/* Light mode list panels keep readable dark text on their own blue-gray. */
+html:not(.dark) .bg-list-panel {
+  color-scheme: light;
+  --sidebar: var(--list-panel);
+  --sidebar-foreground: var(--restore-foreground);
+  --sidebar-muted-foreground: var(--restore-muted-foreground);
+  --sidebar-accent: var(--list-panel-accent);
+  --sidebar-accent-foreground: var(--restore-foreground);
+  --sidebar-border: var(--restore-border);
+  --color-sidebar: var(--list-panel);
+  --color-sidebar-foreground: var(--restore-foreground);
+  --color-sidebar-muted-foreground: var(--restore-muted-foreground);
+  --color-sidebar-accent: var(--list-panel-accent);
+  --color-sidebar-accent-foreground: var(--restore-foreground);
+  --color-sidebar-border: var(--restore-border);
+  --foreground: var(--restore-foreground);
+  --card: var(--restore-card);
+  --card-foreground: var(--restore-foreground);
+  --popover: var(--restore-popover);
+  --popover-foreground: var(--restore-foreground);
+  --secondary: var(--list-panel-accent);
+  --secondary-foreground: var(--restore-foreground);
+  --muted: var(--list-panel-accent);
+  --muted-foreground: var(--restore-muted-foreground);
+  --accent-foreground: var(--restore-foreground);
+  --border: var(--restore-border);
+  --input: var(--restore-input);
+  --background: var(--list-panel);
+  background-color: var(--list-panel);
+  color: var(--restore-foreground);
 }
 
 /* Dark mode keeps the assistant on the navy panel palette. */

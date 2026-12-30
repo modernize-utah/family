@@ -67,7 +67,7 @@ export function ListTabs({
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav
           aria-label={label}
-          className="flex shrink-0 gap-1 overflow-x-auto border-b border-sidebar-border bg-sidebar text-sidebar-foreground p-2 sm:w-52 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0 md:w-60 md:p-3"
+          className="flex shrink-0 gap-1 overflow-x-auto border-b border-sidebar-border bg-sidebar bg-list-panel p-2 text-sidebar-foreground sm:w-52 sm:flex-col sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0 md:w-60 md:p-3"
         >
           {tabs.map((tab) => {
             const Icon = listTabIcons[tab.icon];

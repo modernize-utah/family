@@ -9,7 +9,7 @@ export function MessagesShell({ children }: { children: React.ReactNode }) {
   const showListOnMobile = pathname === "/messages";
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden bg-sidebar">
+    <div className="flex h-full min-h-0 overflow-hidden bg-sidebar bg-list-panel">
       <div className={cn("h-full w-full md:block md:w-64 md:shrink-0", showListOnMobile ? "block" : "hidden")}>
         <MessagesSidebar />
       </div>

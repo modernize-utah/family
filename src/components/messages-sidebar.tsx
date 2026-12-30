@@ -50,7 +50,7 @@ export function MessagesSidebar() {
     conversations.data?.conversations.filter((conversation) => conversation.kind !== "family_group") ?? [];
 
   return (
-    <aside className="flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:w-64">
+    <aside className="flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar bg-list-panel text-sidebar-foreground md:w-64">
       <div className="flex h-12 items-center justify-between gap-2 border-b border-sidebar-border px-3">
         <p className="text-sm font-semibold">Threads</p>
         <Button asChild variant="ghost" size="icon-sm">
