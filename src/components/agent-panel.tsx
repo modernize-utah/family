@@ -460,7 +460,7 @@ export default function AgentPanel({
       id="agent-panel"
       aria-label="AI assistant"
       className={cn(
-        "fixed inset-0 z-40 flex-col bg-sidebar text-sidebar-foreground md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-sidebar-border",
+        "fixed inset-0 z-40 flex-col bg-agent-panel text-foreground md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-border dark:bg-sidebar dark:text-sidebar-foreground dark:md:border-sidebar-border",
         open ? "flex" : "hidden",
       )}
     >

@@ -25,6 +25,7 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
   --color-sidebar: var(--sidebar);
+  --color-agent-panel: var(--agent-panel);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -95,8 +96,9 @@
   --restore-muted-foreground: oklch(0.47 0.03 260);
   --restore-border: oklch(0.85 0.022 260);
   --restore-input: oklch(0.82 0.022 260);
-  /* Panels use the logo navy in both themes, so their text and controls are always light. */
+  /* Sidebars use the logo navy. The assistant panel uses light gray in light mode. */
   --sidebar: var(--brand-navy);
+  --agent-panel: oklch(0.94 0.012 260);
   --sidebar-foreground: oklch(0.97 0.006 260);
   --sidebar-muted-foreground: oklch(0.78 0.025 260);
   --sidebar-primary: oklch(0.649 0.17 32.3);
@@ -135,6 +137,7 @@
   --chart-4: oklch(0.782 0.012 264.5);
   --chart-5: oklch(0.564 0.166 31.2);
   --sidebar: var(--brand-navy);
+  --agent-panel: var(--brand-navy);
   --restore-background: oklch(0.215 0.02 260);
   --restore-foreground: oklch(0.97 0.006 260);
   --restore-card: oklch(0.285 0.026 260);
@@ -195,6 +198,44 @@
 .dark .bg-sidebar .bg-header,
 .dark .bg-sidebar .bg-background {
   color-scheme: dark;
+}
+
+/* Dark mode keeps the assistant on the navy panel palette. */
+.dark #agent-panel {
+  color-scheme: dark;
+  --foreground: var(--sidebar-foreground);
+  --card: var(--sidebar-accent);
+  --card-foreground: var(--sidebar-foreground);
+  --popover: oklch(0.33 0.04 260);
+  --popover-foreground: var(--sidebar-foreground);
+  --secondary: var(--sidebar-accent);
+  --secondary-foreground: var(--sidebar-accent-foreground);
+  --muted: var(--sidebar-accent);
+  --muted-foreground: var(--sidebar-muted-foreground);
+  --accent-foreground: var(--sidebar-foreground);
+  --border: var(--sidebar-border);
+  --input: oklch(0.97 0.006 260 / 24%);
+  --background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
+
+.dark #agent-panel .bg-header,
+.dark #agent-panel .bg-background {
+  color-scheme: dark;
+  --foreground: var(--restore-foreground);
+  --card: var(--restore-card);
+  --card-foreground: var(--restore-foreground);
+  --popover: var(--restore-popover);
+  --popover-foreground: var(--restore-foreground);
+  --secondary: var(--restore-secondary);
+  --secondary-foreground: var(--restore-foreground);
+  --muted: var(--restore-secondary);
+  --muted-foreground: var(--restore-muted-foreground);
+  --accent-foreground: var(--restore-foreground);
+  --border: var(--restore-border);
+  --input: var(--restore-input);
+  --background: var(--restore-background);
+  color: var(--restore-foreground);
 }
 
 @layer base {
