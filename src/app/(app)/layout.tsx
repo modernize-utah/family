@@ -6,15 +6,18 @@ import { auth } from "@/auth";
 import { AppShell } from "@/components/app-shell";
 import { OnboardingGateClient } from "@/components/onboarding-gate";
 import { Button } from "@/components/ui/button";
+import { UnlockResetGate } from "@/components/unlock-reset";
 import { hasDatabase } from "@/server/db/client";
 
 export const instant = false;
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading workspace…</p>}>
-      <Gate>{children}</Gate>
-    </Suspense>
+    <UnlockResetGate>
+      <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading workspace…</p>}>
+        <Gate>{children}</Gate>
+      </Suspense>
+    </UnlockResetGate>
   );
 }
 
