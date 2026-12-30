@@ -127,7 +127,7 @@ export function MealsPanel() {
     setSelectedDate(date);
     setPlanError("");
     requestAnimationFrame(() => {
-      if (!window.matchMedia?.("(min-width: 80rem)").matches) {
+      if (!window.matchMedia?.("(min-width: 64rem)").matches) {
         document.getElementById("meal-day-panel")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       }
     });
@@ -279,7 +279,7 @@ export function MealsPanel() {
       {tab === "week" ? (
         <>
           {myRequests.length > 0 ? <div className="flex shrink-0 flex-col gap-2">{myRequests.map(requestCard)}</div> : null}
-          <div className="grid shrink-0 grid-cols-1 items-start gap-6 md:grid-cols-2 xl:min-h-80 xl:flex-1 xl:shrink xl:grid-cols-[repeat(3,minmax(0,500px))] xl:grid-rows-[minmax(0,1fr)] xl:items-stretch">
+          <div className="grid shrink-0 grid-cols-1 items-start gap-6 md:grid-cols-2 lg:min-h-80 lg:flex-1 lg:shrink lg:grid-cols-[repeat(3,minmax(0,500px))] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
             <MealCatalogPanel
               meals={catalog}
               hasAcceptedMeals={accepted.length > 0}
@@ -310,7 +310,7 @@ export function MealsPanel() {
             <section
               id="meal-day-panel"
               aria-label="Day details"
-              className={`flex w-full max-w-[500px] min-w-0 scroll-mt-4 flex-col md:col-span-2 xl:col-span-1 xl:-m-1 xl:w-auto xl:max-w-none xl:min-h-0 xl:overflow-y-auto xl:p-1 ${selectedDate ? "" : "max-xl:hidden"}`}
+              className={`flex w-full max-w-[500px] min-w-0 scroll-mt-4 flex-col md:col-span-2 lg:col-span-1 lg:-m-1 lg:w-auto lg:max-w-none lg:min-h-0 lg:overflow-y-auto lg:p-1 ${selectedDate ? "" : "max-lg:hidden"}`}
             >
               {selectedDate ? (
                 renderDay(selectedDate)

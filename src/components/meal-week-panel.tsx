@@ -70,7 +70,7 @@ export function MealWeekPanel({
           Choose a day for {assigning.name}.
         </p>
       ) : null}
-      <ol className="-m-1 flex min-h-0 flex-col gap-2 p-1 xl:overflow-y-auto">
+      <ol className="-m-1 flex min-h-0 flex-col gap-2 p-1 lg:overflow-y-auto">
         {days.map((date) => {
           const plan = plans.find((entry) => entry.date === date);
           const meal = plan ? meals.find((entry) => entry.id === plan.mealId) : undefined;

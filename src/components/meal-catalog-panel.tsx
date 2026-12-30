@@ -39,7 +39,7 @@ export function MealCatalogPanel({
           {hasAcceptedMeals ? "Every meal in the catalog is planned this week." : "No accepted meals yet."}
         </p>
       ) : (
-        <ul className="-m-1 flex min-h-0 flex-col gap-2 p-1 xl:overflow-y-auto">
+        <ul className="-m-1 flex min-h-0 flex-col gap-2 p-1 lg:overflow-y-auto">
           {meals.map((meal) => {
             const selected = selectedId === meal.id;
             const linked = canManage && hasRecipeLinks(meal.items);
