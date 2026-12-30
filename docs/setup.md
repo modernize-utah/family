@@ -81,7 +81,7 @@ Tools live in `src/server/tools/`. Every `/api/v1` route must be mapped to a too
 
 ## Emergency contacts and addresses
 
-Apply the `20261230080000_emergency_contacts_and_addresses` migration. Family owners can add a primary and secondary emergency contact in Settings → Emergency Contacts. Contacts use a person record, can exist before they are members, and can be invited to join. Each contact can be related to family members, such as Mom's Dad. Members can keep several labeled addresses on Profile → Details, and one address is primary.
+Apply the `20261230080000_emergency_contacts_and_addresses`, `20261230090000_shared_addresses_and_alternate_contacts`, and `20261230091000_addresses_insert_returning` migrations. Family owners can add a primary contact, a secondary contact, and as many alternate emergency contacts as needed in Settings → Emergency Contacts. Contacts use a person record, can exist before they are members, and can be invited to join. Each contact can be related to family members, such as Mom's Dad. Members can keep several labeled addresses on Profile → Details, share one address with other members, and mark one address as primary.
 
 ## Interests
 

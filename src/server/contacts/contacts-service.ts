@@ -10,6 +10,7 @@ import {
   CONTACT_NOTES_MAX,
   CONTACT_RELATIONSHIP_MAX,
   isEmergencyPriority,
+  isExclusiveEmergencyPriority,
   type EmergencyPriority,
 } from "@/lib/emergency-contacts";
 import type { Actor } from "@/server/auth/actor";
@@ -22,8 +23,10 @@ import {
   findEmergencyContact,
   findEmergencyContactByPerson,
   findEmergencyContactByPriority,
+  linkAddress,
   listAddresses,
   listEmergencyContacts,
+  listFamilyAddresses,
   promotePrimaryAddress,
   replaceEmergencyContactRelationships,
   updateAddress,
@@ -37,6 +40,7 @@ import {
   findFamilyForUser,
   findPendingInvite,
   findPersonById,
+  getDefaultFamilyForUser,
   getFamilyForUser,
   getMembership,
   getMembershipForUser,
@@ -257,6 +261,11 @@ async function requireAddressAccess(
   const userId = requireUser(actor);
   const self = await findCurrentPerson(userId);
   if (self?.id === personId) {
+    if (familyId) {
+      const family = await resolveFamily(userId, familyId);
+      await requireMember(userId, family.id);
+      return { userId, familyId: family.id };
+    }
     return { userId };
   }
   if (!familyId) {
@@ -288,6 +297,45 @@ async function requireAddressAccess(
   return { userId, familyId: family.id };
 }
 
+async function ownAddressFamilyId(userId: string): Promise<string | undefined> {
+  const family = await getDefaultFamilyForUser(userId);
+  return family?.id;
+}
+
+async function resolveSharePersonIds(
+  userId: string,
+  familyId: string | undefined,
+  personId: string,
+  personIds: string[] | undefined,
+): Promise<string[]> {
+  if (!personIds || personIds.length === 0) {
+    return [];
+  }
+  if (!familyId) {
+    throw new ValidationError("Connect people to an address from a family");
+  }
+  const members = await listFamilyMembers(userId, familyId);
+  const contacts = await listEmergencyContacts(userId, familyId);
+  const allowed = new Set([
+    ...members.map((member) => member.personId),
+    ...contacts.map((contact) => contact.personId),
+  ]);
+  const next: string[] = [];
+  for (const occupantId of personIds) {
+    const id = occupantId.trim();
+    if (!id || id === personId) {
+      continue;
+    }
+    if (!allowed.has(id)) {
+      throw new ValidationError("Choose family members or emergency contacts for this address");
+    }
+    if (!next.includes(id)) {
+      next.push(id);
+    }
+  }
+  return next;
+}
+
 export function createContactsService() {
   return {
     async listContacts(actor: Actor, familyId: string): Promise<EmergencyContact[]> {
@@ -314,11 +362,13 @@ export function createContactsService() {
       familyId = family.id;
       await requireOwner(userId, familyId);
       if (!isEmergencyPriority(input.priority)) {
-        throw new ValidationError("Choose a primary or secondary contact");
+        throw new ValidationError("Choose a primary, secondary, or alternate contact");
       }
-      const existingSlot = await findEmergencyContactByPriority(userId, familyId, input.priority);
-      if (existingSlot) {
-        throw new ConflictError(`This family already has a ${input.priority} emergency contact`);
+      if (isExclusiveEmergencyPriority(input.priority)) {
+        const existingSlot = await findEmergencyContactByPriority(userId, familyId, input.priority);
+        if (existingSlot) {
+          throw new ConflictError(`This family already has a ${input.priority} emergency contact`);
+        }
       }
       const members = await listFamilyMembers(userId, familyId);
       const relationships = normalizeRelationships(input.relationships, members);
@@ -353,11 +403,13 @@ export function createContactsService() {
       let priority: EmergencyPriority | undefined;
       if (input.priority !== undefined) {
         if (!isEmergencyPriority(input.priority)) {
-          throw new ValidationError("Choose a primary or secondary contact");
+          throw new ValidationError("Choose a primary, secondary, or alternate contact");
         }
-        const existingSlot = await findEmergencyContactByPriority(userId, familyId, input.priority);
-        if (existingSlot && existingSlot.id !== contact.id) {
-          throw new ConflictError(`This family already has a ${input.priority} emergency contact`);
+        if (isExclusiveEmergencyPriority(input.priority)) {
+          const existingSlot = await findEmergencyContactByPriority(userId, familyId, input.priority);
+          if (existingSlot && existingSlot.id !== contact.id) {
+            throw new ConflictError(`This family already has a ${input.priority} emergency contact`);
+          }
         }
         priority = input.priority;
       }
@@ -446,13 +498,23 @@ export function createContactsService() {
       return listAddresses(access.userId, personId, access.familyId);
     },
 
+    async listFamilyAddresses(actor: Actor, familyId: string): Promise<Address[]> {
+      const userId = requireUser(actor);
+      const family = await resolveFamily(userId, familyId);
+      await requireMember(userId, family.id);
+      const members = await listFamilyMembers(userId, family.id);
+      const contacts = await listEmergencyContacts(userId, family.id);
+      const personIds = [...new Set([...members.map((member) => member.personId), ...contacts.map((contact) => contact.personId)])];
+      return listFamilyAddresses(userId, family.id, personIds);
+    },
+
     async createOwnAddress(actor: Actor, input: AddressInput): Promise<Address> {
       const userId = requireUser(actor);
       const person = await findCurrentPerson(userId);
       if (!person) {
         throw new NotFoundError("Person not found");
       }
-      return this.createAddressFor(userId, person.id, input);
+      return this.createAddressFor(userId, person.id, input, await ownAddressFamilyId(userId));
     },
 
     async createPersonAddress(actor: Actor, familyId: string, personId: string, input: AddressInput): Promise<Address> {
@@ -470,11 +532,29 @@ export function createContactsService() {
       if (existing.length >= ADDRESS_MAX_PER_PERSON) {
         throw new ValidationError(`A person can have at most ${ADDRESS_MAX_PER_PERSON} addresses`);
       }
+      const personIds = await resolveSharePersonIds(userId, familyId, personId, input.personIds);
+      if (input.addressId) {
+        if (existing.some((address) => address.id === input.addressId)) {
+          throw new ConflictError("This person is already connected to that address");
+        }
+        const linked = await linkAddress(
+          userId,
+          personId,
+          input.addressId,
+          existing.length === 0 ? true : Boolean(input.isPrimary),
+          familyId,
+          personIds,
+        );
+        if (!linked) {
+          throw new NotFoundError("Address not found");
+        }
+        return linked;
+      }
       const draft = validateAddress({
         ...input,
         isPrimary: existing.length === 0 ? true : Boolean(input.isPrimary),
       });
-      return createAddress(userId, personId, draft, familyId);
+      return createAddress(userId, personId, draft, familyId, personIds);
     },
 
     async updateOwnAddress(actor: Actor, addressId: string, input: AddressInput): Promise<Address> {
@@ -483,7 +563,7 @@ export function createContactsService() {
       if (!person) {
         throw new NotFoundError("Person not found");
       }
-      return this.updateAddressFor(userId, person.id, addressId, input);
+      return this.updateAddressFor(userId, person.id, addressId, input, await ownAddressFamilyId(userId));
     },
 
     async updatePersonAddress(
@@ -504,8 +584,8 @@ export function createContactsService() {
       input: AddressInput,
       familyId?: string,
     ): Promise<Address> {
-      const current = await findAddress(userId, addressId, familyId);
-      if (!current || current.personId !== personId) {
+      const current = await findAddress(userId, addressId, familyId, personId);
+      if (!current) {
         throw new NotFoundError("Address not found");
       }
       const draft = validateAddress(input, current);
@@ -517,7 +597,11 @@ export function createContactsService() {
           throw new ValidationError("Choose another primary address first");
         }
       }
-      const updated = await updateAddress(userId, personId, addressId, draft, familyId);
+      const personIds =
+        input.personIds === undefined
+          ? undefined
+          : await resolveSharePersonIds(userId, familyId, personId, input.personIds);
+      const updated = await updateAddress(userId, personId, addressId, draft, familyId, personIds);
       if (!updated) {
         throw new NotFoundError("Address not found");
       }
@@ -530,7 +614,8 @@ export function createContactsService() {
       if (!person) {
         throw new NotFoundError("Person not found");
       }
-      await this.removeAddressFor(userId, person.id, addressId);
+      const family = await getDefaultFamilyForUser(userId);
+      await this.removeAddressFor(userId, person.id, addressId, family?.id);
     },
 
     async removePersonAddress(actor: Actor, familyId: string, personId: string, addressId: string): Promise<void> {
@@ -539,8 +624,8 @@ export function createContactsService() {
     },
 
     async removeAddressFor(userId: string, personId: string, addressId: string, familyId?: string): Promise<void> {
-      const current = await findAddress(userId, addressId, familyId);
-      if (!current || current.personId !== personId) {
+      const current = await findAddress(userId, addressId, familyId, personId);
+      if (!current) {
         throw new NotFoundError("Address not found");
       }
       await deleteAddress(userId, personId, addressId, familyId);

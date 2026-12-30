@@ -49,6 +49,7 @@ const USER_MODELS = new Set([
   "FavoriteThingItem",
   "Interest",
   "Address",
+  "PersonAddress",
   "EmergencyContact",
   "EmergencyContactRelationship",
   "ColorPalette",
@@ -105,6 +106,7 @@ const FAMILY_MODELS = new Set([
   "FamilyConnectionInvite",
   "Person",
   "Address",
+  "PersonAddress",
   "EmergencyContact",
   "EmergencyContactRelationship",
   "Relationship",
@@ -380,6 +382,7 @@ export function applyScope(
     if (
       model === "Person" ||
       model === "Address" ||
+      model === "PersonAddress" ||
       model === "CustomField" ||
       model === "PersonFieldVisibility" ||
       model === "PersonSecretPin" ||

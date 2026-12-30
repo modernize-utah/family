@@ -20,6 +20,7 @@ export const FAMILY_TABLES = [
   "favorite_thing_items",
   "interests",
   "addresses",
+  "person_addresses",
   "emergency_contacts",
   "emergency_contact_relationships",
   "person_secret_pins",

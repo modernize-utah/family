@@ -1,10 +1,21 @@
-export const EMERGENCY_PRIORITIES = ["primary", "secondary"] as const;
+export const EMERGENCY_PRIORITIES = ["primary", "secondary", "alternate"] as const;
 export type EmergencyPriority = (typeof EMERGENCY_PRIORITIES)[number];
 
 export const EMERGENCY_PRIORITY_LABELS: Record<EmergencyPriority, string> = {
   primary: "Primary",
   secondary: "Secondary",
+  alternate: "Alternate",
 };
+
+export const EMERGENCY_PRIORITY_ORDER: Record<EmergencyPriority, number> = {
+  primary: 0,
+  secondary: 1,
+  alternate: 2,
+};
+
+export function isExclusiveEmergencyPriority(value: EmergencyPriority): boolean {
+  return value === "primary" || value === "secondary";
+}
 
 export const CONTACT_RELATIONSHIPS = [
   "Mom",

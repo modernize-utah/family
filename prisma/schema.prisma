@@ -180,7 +180,7 @@ model Person {
   customFields    CustomField[]
   favoriteThings  FavoriteThing[]
   interests       Interest[]
-  addresses       Address[]
+  addresses       PersonAddress[]
   emergencyContacts EmergencyContact[]
   emergencyContactLinks EmergencyContactRelationship[]
   aiUsage         AiUsage[]
@@ -556,22 +556,35 @@ model Interest {
 }
 
 model Address {
-  id         String   @id
-  personId   String   @map("person_id")
+  id         String          @id
   label      String
-  line1      String   @map("line1")
-  line2      String   @default("") @map("line2")
+  line1      String          @map("line1")
+  line2      String          @default("") @map("line2")
   city       String
   region     String
-  postalCode String   @map("postal_code")
+  postalCode String          @map("postal_code")
   country    String
-  isPrimary  Boolean  @default(false) @map("is_primary")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
-  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+  people     PersonAddress[]
 
-  @@index([personId])
   @@map("addresses")
+}
+
+model PersonAddress {
+  id        String   @id
+  personId  String   @map("person_id")
+  addressId String   @map("address_id")
+  isPrimary Boolean  @default(false) @map("is_primary")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  address   Address  @relation(fields: [addressId], references: [id], onDelete: Cascade)
+
+  @@unique([personId, addressId])
+  @@index([personId])
+  @@index([addressId])
+  @@map("person_addresses")
 }
 
 model EmergencyContact {
@@ -586,7 +599,6 @@ model EmergencyContact {
   person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
   relationships EmergencyContactRelationship[]
 
-  @@unique([familyId, priority])
   @@unique([familyId, personId])
   @@index([familyId])
   @@index([personId])

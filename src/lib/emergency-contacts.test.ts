@@ -1,8 +1,9 @@
 import { isEmergencyPriority, relationshipLabel } from "./emergency-contacts";
 
 describe("emergency contacts", () => {
-  it("accepts only primary and secondary", () => {
+  it("accepts primary, secondary, and alternate", () => {
     expect(isEmergencyPriority("primary")).toBe(true);
+    expect(isEmergencyPriority("alternate")).toBe(true);
     expect(isEmergencyPriority("backup")).toBe(false);
   });
 

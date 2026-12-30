@@ -57,15 +57,15 @@ describe("applyScope", () => {
 
   it("does not add a family id to person-owned addresses", () => {
     expect(
-      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "Address", "findMany", {
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "PersonAddress", "findMany", {
         where: { personId: "person_1" },
       }).where,
     ).toEqual({ personId: "person_1" });
     expect(
       applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "Address", "create", {
-        data: { id: "addr_1", personId: "person_1", label: "Home" },
+        data: { id: "addr_1", label: "Home" },
       }).data,
-    ).toEqual({ id: "addr_1", personId: "person_1", label: "Home" });
+    ).toEqual({ id: "addr_1", label: "Home" });
   });
 
   it("scopes family reads to the active family", () => {

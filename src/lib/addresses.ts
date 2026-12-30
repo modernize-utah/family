@@ -8,6 +8,11 @@ export const ADDRESS_MAX_PER_PERSON = 10;
 
 export const ADDRESS_LABELS = ["Home", "Work", "School", "Mailing", "Other"] as const;
 
+export type AddressPerson = {
+  personId: string;
+  name: string;
+};
+
 export type Address = {
   id: string;
   personId: string;
@@ -19,11 +24,13 @@ export type Address = {
   postalCode: string;
   country: string;
   isPrimary: boolean;
+  people: AddressPerson[];
   createdAt: string;
   updatedAt: string;
 };
 
 export type AddressInput = {
+  addressId?: string;
   label?: string;
   line1?: string;
   line2?: string | null;
@@ -32,6 +39,7 @@ export type AddressInput = {
   postalCode?: string;
   country?: string;
   isPrimary?: boolean;
+  personIds?: string[];
 };
 
 export type AddressDraft = {

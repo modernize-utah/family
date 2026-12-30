@@ -350,9 +350,8 @@ function ContactForm({
                     </option>
                   ))}
                 </select>
-                <Input
-                  list="contact-relationships"
-                  placeholder="Dad, Mom, Sister"
+                <select
+                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
                   value={entry.relationship}
                   onChange={(event) =>
                     setDraft((current) => ({
@@ -362,7 +361,18 @@ function ContactForm({
                       ),
                     }))
                   }
-                />
+                >
+                  <option value="">Relationship</option>
+                  {CONTACT_RELATIONSHIPS.map((relationship) => (
+                    <option key={relationship} value={relationship}>
+                      {relationship}
+                    </option>
+                  ))}
+                  {entry.relationship &&
+                  !(CONTACT_RELATIONSHIPS as readonly string[]).includes(entry.relationship) ? (
+                    <option value={entry.relationship}>{entry.relationship}</option>
+                  ) : null}
+                </select>
                 <Button
                   type="button"
                   variant="ghost"
@@ -377,11 +387,6 @@ function ContactForm({
                 </Button>
               </div>
             ))}
-            <datalist id="contact-relationships">
-              {CONTACT_RELATIONSHIPS.map((relationship) => (
-                <option key={relationship} value={relationship} />
-              ))}
-            </datalist>
             <Button
               type="button"
               variant="secondary"
@@ -428,7 +433,11 @@ export function EmergencyContactsPanel() {
   const [editing, setEditing] = useState<EmergencyContact | "new" | null>(null);
 
   const used = useMemo(() => new Set((contacts.data ?? []).map((contact) => contact.priority)), [contacts.data]);
-  const nextPriority: EmergencyPriority = used.has("primary") ? "secondary" : "primary";
+  const nextPriority: EmergencyPriority = !used.has("primary")
+    ? "primary"
+    : !used.has("secondary")
+      ? "secondary"
+      : "alternate";
   const familyId = family.data?.id ?? "";
 
   if (family.isLoading || members.isLoading || me.isLoading || contacts.isLoading) {
@@ -448,12 +457,12 @@ export function EmergencyContactsPanel() {
           <CardTitle>Emergency contacts</CardTitle>
           <CardDescription>
             {canEdit
-              ? "Owners can add a primary and secondary emergency contact, including people who are not members yet."
+              ? "Owners can add a primary contact, a secondary contact, and as many alternate contacts as needed, including people who are not members yet."
               : "Emergency contacts for this family."}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {canEdit && contacts.data.length < 2 && editing !== "new" ? (
+          {canEdit && editing !== "new" ? (
             <Button type="button" onClick={() => setEditing("new")}>
               Add {EMERGENCY_PRIORITY_LABELS[nextPriority].toLowerCase()} contact
             </Button>

@@ -16,6 +16,7 @@ jest.mock("../db/family-records", () => ({
   findFamilyForUser: jest.fn(async () => ({ id: "family_1", name: "Lovelace", slug: "lovelace" })),
   findPendingInvite: jest.fn(async () => null),
   findPersonById: jest.fn(),
+  getDefaultFamilyForUser: jest.fn(async () => ({ id: "family_1", name: "Lovelace", slug: "lovelace", default: true })),
   getFamilyForUser: jest.fn(),
   getMembership: jest.fn(),
   getMembershipForUser: jest.fn(),
@@ -113,6 +114,7 @@ beforeEach(() => {
   db.createEmergencyContactRecord.mockResolvedValue(contact());
   db.findEmergencyContact.mockResolvedValue(contact());
   db.replaceEmergencyContactRelationships.mockResolvedValue();
+  db.listEmergencyContacts.mockResolvedValue([]);
 });
 
 describe("emergency contacts", () => {
@@ -160,6 +162,20 @@ describe("emergency contacts", () => {
       service.createContact(actor, "family_1", { priority: "primary", givenName: "George" }),
     ).rejects.toBeInstanceOf(ForbiddenError);
   });
+
+  it("lets an owner add more than one alternate contact", async () => {
+    db.findEmergencyContactByPriority.mockResolvedValue(contact({ priority: "alternate" }));
+    db.createEmergencyContactRecord.mockResolvedValue(contact({ id: "emc_2", priority: "alternate" }));
+    db.findEmergencyContact.mockResolvedValue(contact({ id: "emc_2", priority: "alternate" }));
+
+    const created = await service.createContact(actor, "family_1", {
+      priority: "alternate",
+      givenName: "Byron",
+    });
+
+    expect(db.findEmergencyContactByPriority).not.toHaveBeenCalled();
+    expect(created.priority).toBe("alternate");
+  });
 });
 
 describe("addresses", () => {
@@ -168,6 +184,7 @@ describe("addresses", () => {
     db.createAddress.mockImplementation(async (_user, personId, draft) => ({
       id: "addr_1",
       personId,
+      people: [],
       createdAt: "",
       updatedAt: "",
       ...draft,
@@ -202,6 +219,7 @@ describe("addresses", () => {
       postalCode: "84601",
       country: "United States",
       isPrimary: true,
+      people: [],
       createdAt: "",
       updatedAt: "",
     };
@@ -210,6 +228,39 @@ describe("addresses", () => {
     db.promotePrimaryAddress.mockResolvedValue();
 
     await service.removeOwnAddress(actor, "addr_1");
-    expect(db.promotePrimaryAddress).toHaveBeenCalledWith("user_owner", "person_owner", undefined);
+    expect(db.promotePrimaryAddress).toHaveBeenCalledWith("user_owner", "person_owner", "family_1");
+  });
+
+  it("connects a person to an existing family address", async () => {
+    db.listAddresses.mockResolvedValue([]);
+    db.linkAddress.mockResolvedValue({
+      id: "addr_home",
+      personId: "person_owner",
+      label: "Home",
+      line1: "1 Main St",
+      line2: "",
+      city: "Provo",
+      region: "UT",
+      postalCode: "84601",
+      country: "United States",
+      isPrimary: true,
+      people: [
+        { personId: "person_owner", name: "Ada" },
+        { personId: "person_dad", name: "Alan" },
+      ],
+      createdAt: "",
+      updatedAt: "",
+    });
+
+    const saved = await service.createOwnAddress(actor, { addressId: "addr_home", personIds: ["person_dad"] });
+    expect(db.linkAddress).toHaveBeenCalledWith(
+      "user_owner",
+      "person_owner",
+      "addr_home",
+      true,
+      "family_1",
+      ["person_dad"],
+    );
+    expect(saved.people).toHaveLength(2);
   });
 });

@@ -115,6 +115,11 @@ export function registerContactsRoutes(app: Hono<Env>, contacts: ContactsService
   );
 
   app.get(
+    "/families/:familyId/addresses",
+    handle(async (service, actor, c) => c.json({ addresses: await service.listFamilyAddresses(actor, familyId(c)) })),
+  );
+
+  app.get(
     "/families/:familyId/members/:personId/addresses",
     handle(async (service, actor, c) =>
       c.json({ addresses: await service.listPersonAddresses(actor, familyId(c), personId(c)) }),

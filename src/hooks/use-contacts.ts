@@ -58,7 +58,7 @@ export function useInviteEmergencyContact(familyId: string) {
       api<{ contact: EmergencyContact }>(`/api/v1/families/${familyId}/emergency-contacts/${contactId}/invite`, {
         method: "POST",
       }),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -78,14 +78,26 @@ export function usePersonAddresses(familyId: string, personId: string) {
   });
 }
 
+export function useFamilyAddresses(familyId: string) {
+  return useQuery({
+    queryKey: ["families", familyId, "addresses"],
+    queryFn: async () => (await api<{ addresses: Address[] }>(`/api/v1/families/${familyId}/addresses`)).addresses,
+    enabled: Boolean(familyId),
+  });
+}
+
 function useRefreshAddresses(familyId?: string, personId?: string) {
   const queryClient = useQueryClient();
   return async () => {
     await queryClient.invalidateQueries({ queryKey: ["profile", "addresses"] });
     if (familyId) {
       await queryClient.invalidateQueries({ queryKey: ["families", familyId, "emergency-contacts"] });
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId, "addresses"] });
+      await queryClient.invalidateQueries({ queryKey: ["families", familyId, "members"] });
       if (personId) {
         await queryClient.invalidateQueries({ queryKey: ["families", familyId, "members", personId, "addresses"] });
+      } else {
+        await queryClient.invalidateQueries({ queryKey: ["families", familyId, "members"] });
       }
     }
   };

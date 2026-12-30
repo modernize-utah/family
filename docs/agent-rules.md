@@ -31,7 +31,7 @@ When someone wants to suggest a meal:
 
 ## Emergency contacts and addresses
 
-Family owners keep a primary and a secondary emergency contact in Settings. A contact can be a family member or someone who is not a member yet. Relationships are stored from a member to the contact, such as Mom's Dad. Members can have several labeled addresses, and one of them is primary. Do not share addresses or emergency contact details with anyone outside the family.
+Family owners keep a primary emergency contact, a secondary emergency contact, and as many alternate contacts as needed in Settings. A contact can be a family member or someone who is not a member yet. Relationships are stored from a member to the contact, such as Mom's Dad. Members can have several labeled addresses, share one address with other members, and mark one of them as primary. Do not share addresses or emergency contact details with anyone outside the family.
 
 ## People and gift ideas
 

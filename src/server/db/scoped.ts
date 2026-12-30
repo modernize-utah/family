@@ -41,6 +41,7 @@ export type ScopedClient = {
   favoriteThingItem: Delegate;
   interest: Delegate;
   address: Delegate;
+  personAddress: Delegate;
   emergencyContact: Delegate;
   emergencyContactRelationship: Delegate;
   personSecretPin: Delegate;
