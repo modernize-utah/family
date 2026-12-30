@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Public pages only. Member profiles under /p/ are left out on purpose. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://familyis.life/</loc>
+  </url>
+  <url>
+    <loc>https://familyis.life/sign-in</loc>
+  </url>
+  <url>
+    <loc>https://familyis.life/privacy</loc>
+  </url>
+  <url>
+    <loc>https://familyis.life/terms</loc>
+  </url>
+</urlset>
