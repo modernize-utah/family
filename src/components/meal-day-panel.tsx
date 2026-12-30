@@ -1,15 +1,16 @@
 "use client";
 
+import { MessageSquarePlus } from "lucide-react";
 import Link from "next/link";
-import { MealAvatar, mealSelectClass } from "@/components/meal-avatar";
+import { MealAvatar } from "@/components/meal-avatar";
 import { MealItemLinks } from "@/components/meal-item-links";
 import { MealPrepItems } from "@/components/meal-prep-items";
 import { MealRequestCard } from "@/components/meal-requests";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCalendarEvents } from "@/hooks/use-calendar";
 import { calendarPath, eventsOnDay, formatEventTime, parseDateKey } from "@/lib/calendar-view";
-import { formatMealDate, formatMealTime, MEAL_PREP_KIND_LABELS, ruleSetAvailableOnDate } from "@/lib/meal-rules";
-import { cn } from "@/lib/utils";
+import { formatMealDate, formatMealTime, MEAL_PREP_KIND_LABELS } from "@/lib/meal-rules";
 import type { Meal, MealPlan, MealPrepItem, MealRuleSet, MealSuggestionRequest } from "@/server/meals/types";
 
 function Schedule({ familyId, date, prepItems }: { familyId: string; date: string; prepItems: MealPrepItem[] }) {
@@ -69,16 +70,11 @@ export function MealDayPanel({
   viewerPersonId,
   plan,
   meal,
-  ruleSets,
-  availableRuleSets,
-  chosenRuleSet,
-  birthdayOnDate,
-  grantedIds,
+  lockedRuleSets,
   prepItems,
   requests,
   saving,
   error,
-  onChooseRuleSet,
   onGrant,
   onEdit,
   onClear,
@@ -91,33 +87,18 @@ export function MealDayPanel({
   viewerPersonId: string;
   plan: MealPlan | undefined;
   meal: Meal | undefined;
-  ruleSets: MealRuleSet[];
-  availableRuleSets: MealRuleSet[];
-  chosenRuleSet: MealRuleSet | null;
-  birthdayOnDate: boolean;
-  grantedIds: string[];
+  /** Restricted rule sets that could unblock a day where none can be used. */
+  lockedRuleSets: MealRuleSet[];
   prepItems: MealPrepItem[];
   requests: MealSuggestionRequest[];
   saving: boolean;
   error: string;
-  onChooseRuleSet: (ruleSetId: string) => void;
   onGrant: (ruleSetId: string) => void;
   onEdit: (meal: Meal) => void;
   onClear: () => void;
   onRequest: () => void;
   onRespond: (request: MealSuggestionRequest) => void;
 }) {
-  const locked = ruleSets.filter(
-    (ruleSet) =>
-      ruleSet.requiresPermission &&
-      !grantedIds.includes(ruleSet.id) &&
-      ruleSetAvailableOnDate(ruleSet, date, { birthdayOnDate, granted: true }),
-  );
-  const staleRuleSet =
-    plan?.ruleSetId && !availableRuleSets.some((ruleSet) => ruleSet.id === plan.ruleSetId)
-      ? ruleSets.find((ruleSet) => ruleSet.id === plan.ruleSetId)
-      : undefined;
-  const options = staleRuleSet ? [staleRuleSet, ...availableRuleSets] : availableRuleSets;
   const openRequests = requests.filter((request) => request.status === "open");
 
   return (
@@ -139,31 +120,53 @@ export function MealDayPanel({
               </div>
             </div>
           ) : (
-            <p className="text-muted-foreground">
-              {canManage ? "No meal planned. Select or drag one from the catalog." : "No meal planned."}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-muted-foreground">No meal planned.</p>
+              {canManage ? (
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button type="button" size="icon-sm" variant="outline" aria-label="Request suggestion" onClick={onRequest}>
+                        <MessageSquarePlus aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Request suggestion</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              ) : null}
+            </div>
           )}
           {error ? (
             <p className="text-destructive" role="alert">
               {error}
             </p>
           ) : null}
-          {canManage ? (
+          {canManage && error && lockedRuleSets.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {lockedRuleSets.map((ruleSet) => (
+                <Button
+                  key={ruleSet.id}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-7 max-w-full py-1 text-left whitespace-normal"
+                  onClick={() => onGrant(ruleSet.id)}
+                >
+                  Allow {ruleSet.name} today
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          {canManage && plan ? (
             <div className="flex flex-wrap gap-1.5">
               {meal ? (
                 <Button type="button" size="sm" variant="outline" onClick={() => onEdit(meal)}>
                   Edit meal
                 </Button>
               ) : null}
-              {plan ? (
-                <Button type="button" size="sm" variant="outline" disabled={saving} onClick={onClear}>
-                  Clear
-                </Button>
-              ) : (
-                <Button type="button" size="sm" variant="outline" onClick={onRequest}>
-                  Request suggestion
-                </Button>
-              )}
+              <Button type="button" size="sm" variant="outline" disabled={saving} onClick={onClear}>
+                Clear
+              </Button>
             </div>
           ) : null}
           {openRequests.map((request) => (
@@ -176,38 +179,6 @@ export function MealDayPanel({
               compact
             />
           ))}
-          {canManage && ruleSets.length > 0 ? (
-            <>
-              {options.length > 0 ? (
-                <label className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground">
-                  Rule set
-                  <select
-                    className={cn(mealSelectClass, "h-8 flex-1 text-foreground")}
-                    value={chosenRuleSet?.id ?? ""}
-                    disabled={saving}
-                    onChange={(event) => onChooseRuleSet(event.target.value)}
-                  >
-                    {options.map((ruleSet) => (
-                      <option key={ruleSet.id} value={ruleSet.id}>
-                        {ruleSet.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : error ? null : (
-                <p className="text-muted-foreground">No rule set can be used on this day yet.</p>
-              )}
-              {locked.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {locked.map((ruleSet) => (
-                    <Button key={ruleSet.id} type="button" size="sm" variant="outline" className="h-auto min-h-7 max-w-full py-1 text-left whitespace-normal" onClick={() => onGrant(ruleSet.id)}>
-                      Allow {ruleSet.name} today
-                    </Button>
-                  ))}
-                </div>
-              ) : null}
-            </>
-          ) : null}
         </div>
         <Schedule familyId={familyId} date={date} prepItems={prepItems} />
         <MealPrepItems

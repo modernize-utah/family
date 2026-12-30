@@ -32,6 +32,7 @@ import {
   DEFAULT_MEAL_SLOT,
   formatMealDate,
   mealWeekKeys,
+  ruleSetAvailableOnDate,
 } from "@/lib/meal-rules";
 import type { Meal, MealSuggestionRequest } from "@/server/meals/types";
 
@@ -65,7 +66,6 @@ export function MealsPanel() {
   const [pickedMealId, setPickedMealId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [ruleChoices, setRuleChoices] = useState<Record<string, string>>({});
   const [planError, setPlanError] = useState("");
   const [reviewError, setReviewError] = useState("");
 
@@ -155,7 +155,7 @@ export function MealsPanel() {
     }
     const available = availableOn(date);
     const existing = plans.find((plan) => plan.date === date);
-    const ruleSet = chooseRuleSet(available, ruleChoices[date] ?? meal.ruleSetId ?? existing?.ruleSetId ?? null);
+    const ruleSet = chooseRuleSet(available, meal.ruleSetId ?? existing?.ruleSetId ?? null);
     if (ruleSets.length > 0 && !ruleSet) {
       selectDate(date);
       setPickedMealId(meal.id);
@@ -191,9 +191,17 @@ export function MealsPanel() {
   function renderDay(date: string) {
     const plan = plans.find((entry) => entry.date === date);
     const available = availableOn(date);
-    const chosen = plan?.ruleSetId
-      ? (ruleSets.find((set) => set.id === plan.ruleSetId) ?? null)
-      : chooseRuleSet(available, ruleChoices[date] ?? assigning?.ruleSetId ?? null);
+    const lockedRuleSets =
+      available.length > 0
+        ? []
+        : ruleSets.filter(
+            (ruleSet) =>
+              ruleSet.requiresPermission &&
+              ruleSetAvailableOnDate(ruleSet, date, {
+                birthdayOnDate: birthdaysOnDate(birthdayDates, date),
+                granted: true,
+              }),
+          );
     return (
       <MealDayPanel
         key={date}
@@ -203,29 +211,15 @@ export function MealsPanel() {
         viewerPersonId={viewerPersonId}
         plan={plan}
         meal={plan ? meals.find((meal) => meal.id === plan.mealId) : undefined}
-        ruleSets={ruleSets}
-        availableRuleSets={available}
-        chosenRuleSet={chosen}
-        birthdayOnDate={birthdaysOnDate(birthdayDates, date)}
-        grantedIds={grants.filter((grant) => grant.date === date).map((grant) => grant.ruleSetId)}
+        lockedRuleSets={lockedRuleSets}
         prepItems={prepItems}
         requests={requests.filter((request) => request.date === date)}
         saving={saving}
         error={planError}
-        onChooseRuleSet={(ruleSetId) => {
-          if (plan) {
-            void savePlan(date, plan.mealId, ruleSetId);
-          } else {
-            setRuleChoices((current) => ({ ...current, [date]: ruleSetId }));
-          }
-        }}
         onGrant={async (ruleSetId) => {
           setPlanError("");
           try {
             await grantRuleSet.mutateAsync({ ruleSetId, date });
-            if (!plan) {
-              setRuleChoices((current) => ({ ...current, [date]: ruleSetId }));
-            }
           } catch (caught) {
             setPlanError(mealErrorMessage(caught, "Could not allow this rule set"));
           }

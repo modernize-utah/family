@@ -192,13 +192,9 @@ describe("MealsPanel", () => {
     expect(screen.queryByTestId("catalog-meal_1")).not.toBeInTheDocument();
     expect(within(day(monday)).getByRole("img", { name: "Suggested by Ada" })).toBeInTheDocument();
     fireEvent.click(day(monday));
-    expect(details().getByLabelText("Rule set")).toHaveValue("set_1");
+    expect(details().queryByLabelText("Rule set")).not.toBeInTheDocument();
     expect(details().queryByText("Include a vegetable.")).not.toBeInTheDocument();
     expect(details().getByRole("button", { name: "Edit meal" })).toBeInTheDocument();
-    fireEvent.change(details().getByLabelText("Rule set"), { target: { value: "set_2" } });
-    await waitFor(() =>
-      expect(mockSetPlan).toHaveBeenCalledWith(expect.objectContaining({ mealId: "meal_1", ruleSetId: "set_2" })),
-    );
     fireEvent.click(details().getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(mockCall("useClearMealPlan")).toHaveBeenCalledWith({ date: monday, slot: "dinner" }));
   });
@@ -261,8 +257,19 @@ describe("MealsPanel", () => {
 
   it("requests a suggestion for the selected day", async () => {
     render(<MealsPanel />);
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
     fireEvent.click(day(tuesday));
-    fireEvent.click(details().getByRole("button", { name: "Request suggestion" }));
+    expect(details().getByText("No meal planned.")).toBeInTheDocument();
+    expect(details().queryByLabelText("Rule set")).not.toBeInTheDocument();
+    const requestButton = details().getByRole("button", { name: "Request suggestion" });
+    expect(requestButton).toHaveTextContent("");
+    fireEvent.focus(requestButton);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Request suggestion");
+    fireEvent.click(requestButton);
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.change(dialog.getByLabelText("Family member"), { target: { value: "person_2" } });
     fireEvent.click(dialog.getByRole("button", { name: "Send request" }));
