@@ -104,7 +104,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                   compact ? "justify-center" : "",
                   active
                     ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                    : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    : "text-sidebar-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                 )}
               >
                 <PageIcon icon={page.icon} />

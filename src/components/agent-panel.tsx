@@ -460,16 +460,16 @@ export default function AgentPanel({
       id="agent-panel"
       aria-label="AI assistant"
       className={cn(
-        "fixed inset-0 z-40 flex-col bg-sidebar md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-sidebar-border",
+        "fixed inset-0 z-40 flex-col bg-sidebar text-sidebar-foreground md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-sidebar-border",
         open ? "flex" : "hidden",
       )}
     >
-      <div className="flex h-14 shrink-0 items-center gap-1 border-b bg-header px-3">
+      <div className="flex h-14 shrink-0 items-center gap-1 border-b bg-header px-3 text-foreground">
         <div className="relative min-w-0 flex-1">
           {/* Browsers pin the native arrow to the edge, so draw our own with even spacing. */}
           <select
             aria-label="AI model"
-            className="block h-8 w-full appearance-none truncate rounded-md border bg-background pr-8 pl-3 text-sm"
+            className="block h-8 w-full appearance-none truncate rounded-md border bg-header pr-8 pl-3 text-sm"
             value={modelId}
             title={status.models.find((model) => model.id === modelId)?.description}
             onChange={(event) => setChosen(event.target.value)}

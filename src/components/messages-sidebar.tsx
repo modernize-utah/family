@@ -28,8 +28,8 @@ function ConversationLink({
       href={`/messages/${conversation.id}`}
       className={cn(
         "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm",
-        active ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "hover:bg-muted",
-        unread && !active ? "font-semibold text-foreground" : "text-muted-foreground",
+        active ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "hover:bg-sidebar-accent/60",
+        unread && !active ? "font-semibold text-sidebar-foreground" : "text-sidebar-muted-foreground",
       )}
     >
       <span className="min-w-0 truncate">{conversationLabel(conversation)}</span>
@@ -50,8 +50,8 @@ export function MessagesSidebar() {
     conversations.data?.conversations.filter((conversation) => conversation.kind !== "family_group") ?? [];
 
   return (
-    <aside className="flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar md:w-64">
-      <div className="flex h-12 items-center justify-between gap-2 border-b border-border px-3">
+    <aside className="flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:w-64">
+      <div className="flex h-12 items-center justify-between gap-2 border-b border-sidebar-border px-3">
         <p className="text-sm font-semibold">Threads</p>
         <Button asChild variant="ghost" size="icon-sm">
           <Link href="/messages/new" aria-label="New message">

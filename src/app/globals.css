@@ -23,6 +23,7 @@
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
@@ -59,26 +60,26 @@
   --brand-coral: #e35f47;
   --brand-gold: #f19819;
   --brand-cream: #f8f9f3;
-  /* Each surface has its own shade: footer, sidebar, content, header, and white cards. */
-  --background: oklch(0.965 0.004 260);
+  /* Gray surfaces carry a blue tint taken from the navy in the logo. */
+  --background: oklch(0.962 0.009 260);
   --foreground: oklch(0.284 0.037 260);
-  --card: oklch(1 0 0);
+  --card: oklch(1 0.002 260);
   --card-foreground: oklch(0.284 0.037 260);
-  --popover: oklch(1 0 0);
+  --popover: oklch(1 0.002 260);
   --popover-foreground: oklch(0.284 0.037 260);
-  --header: oklch(0.985 0.003 260);
-  --footer: oklch(0.885 0.008 260);
+  --header: oklch(0.985 0.006 260);
+  --footer: oklch(0.885 0.02 260);
   --primary: oklch(0.564 0.166 31.2);
   --primary-foreground: oklch(0.995 0 0);
-  --secondary: oklch(0.925 0.006 258.3);
+  --secondary: oklch(0.925 0.016 260);
   --secondary-foreground: oklch(0.284 0.037 260);
-  --muted: oklch(0.925 0.006 258.3);
-  --muted-foreground: oklch(0.47 0.022 262.9);
+  --muted: oklch(0.925 0.016 260);
+  --muted-foreground: oklch(0.47 0.03 260);
   --accent: oklch(0.924 0.051 80.5);
   --accent-foreground: oklch(0.284 0.037 260);
   --destructive: oklch(0.564 0.166 31.2);
-  --border: oklch(0.85 0.01 260.7);
-  --input: oklch(0.82 0.01 260.7);
+  --border: oklch(0.85 0.022 260);
+  --input: oklch(0.82 0.022 260);
   --ring: oklch(0.649 0.17 32.3);
   --chart-1: oklch(0.284 0.037 260);
   --chart-2: oklch(0.649 0.17 32.3);
@@ -86,51 +87,114 @@
   --chart-4: oklch(0.346 0.047 258.3);
   --chart-5: oklch(0.564 0.166 31.2);
   --radius: 0.75rem;
-  --sidebar: oklch(0.915 0.007 262);
-  --sidebar-foreground: oklch(0.284 0.037 260);
-  --sidebar-primary: oklch(0.564 0.166 31.2);
+  --restore-background: oklch(0.962 0.009 260);
+  --restore-foreground: oklch(0.284 0.037 260);
+  --restore-card: oklch(1 0.002 260);
+  --restore-popover: oklch(1 0.002 260);
+  --restore-secondary: oklch(0.925 0.016 260);
+  --restore-muted-foreground: oklch(0.47 0.03 260);
+  --restore-border: oklch(0.85 0.022 260);
+  --restore-input: oklch(0.82 0.022 260);
+  /* Panels use the logo navy in both themes, so their text and controls are always light. */
+  --sidebar: var(--brand-navy);
+  --sidebar-foreground: oklch(0.97 0.006 260);
+  --sidebar-muted-foreground: oklch(0.78 0.025 260);
+  --sidebar-primary: oklch(0.649 0.17 32.3);
   --sidebar-primary-foreground: oklch(0.995 0 0);
-  --sidebar-accent: oklch(0.85 0.012 262);
-  --sidebar-accent-foreground: oklch(0.284 0.037 260);
-  --sidebar-border: oklch(0.83 0.01 260.7);
+  --sidebar-accent: oklch(0.37 0.042 260);
+  --sidebar-accent-foreground: oklch(0.985 0.004 260);
+  --sidebar-border: oklch(0.97 0.006 260 / 14%);
   --sidebar-ring: oklch(0.649 0.17 32.3);
 }
 
 .dark {
-  /* Surfaces step up in brightness: footer, sidebar, header, content, cards. */
-  --background: oklch(0.215 0.008 258.4);
-  --foreground: oklch(0.97 0.003 264.5);
-  --card: oklch(0.285 0.012 260.7);
-  --card-foreground: oklch(0.97 0.003 264.5);
-  --popover: oklch(0.3 0.012 260.7);
-  --popover-foreground: oklch(0.97 0.003 264.5);
-  --header: oklch(0.18 0.008 258.4);
-  --footer: oklch(0.12 0.007 258.4);
+  /* Gray surfaces carry a blue tint taken from the navy in the logo. */
+  --background: oklch(0.215 0.02 260);
+  --foreground: oklch(0.97 0.006 260);
+  --card: oklch(0.285 0.026 260);
+  --card-foreground: oklch(0.97 0.006 260);
+  --popover: oklch(0.3 0.026 260);
+  --popover-foreground: oklch(0.97 0.006 260);
+  --header: oklch(0.18 0.02 260);
+  --footer: oklch(0.12 0.018 260);
   --primary: oklch(0.564 0.166 31.2);
   --primary-foreground: oklch(0.995 0 0);
-  --secondary: oklch(0.345 0.014 261.7);
-  --secondary-foreground: oklch(0.97 0.003 264.5);
-  --muted: oklch(0.345 0.014 261.7);
-  --muted-foreground: oklch(0.8 0.012 264.5);
+  --secondary: oklch(0.345 0.028 260);
+  --secondary-foreground: oklch(0.97 0.006 260);
+  --muted: oklch(0.345 0.028 260);
+  --muted-foreground: oklch(0.8 0.022 260);
   --accent: oklch(0.754 0.161 67.4);
   --accent-foreground: oklch(0.19 0.007 258.4);
   --destructive: oklch(0.649 0.17 32.3);
-  --border: oklch(0.97 0.003 264.5 / 18%);
-  --input: oklch(0.97 0.003 264.5 / 22%);
+  --border: oklch(0.9 0.03 260 / 18%);
+  --input: oklch(0.9 0.03 260 / 22%);
   --ring: oklch(0.649 0.17 32.3);
-  --chart-1: oklch(0.97 0.003 264.5);
+  --chart-1: oklch(0.97 0.006 260);
   --chart-2: oklch(0.649 0.17 32.3);
   --chart-3: oklch(0.754 0.161 67.4);
   --chart-4: oklch(0.782 0.012 264.5);
   --chart-5: oklch(0.564 0.166 31.2);
-  --sidebar: oklch(0.15 0.008 260.7);
-  --sidebar-foreground: oklch(0.97 0.003 264.5);
+  --sidebar: var(--brand-navy);
+  --restore-background: oklch(0.215 0.02 260);
+  --restore-foreground: oklch(0.97 0.006 260);
+  --restore-card: oklch(0.285 0.026 260);
+  --restore-popover: oklch(0.3 0.026 260);
+  --restore-secondary: oklch(0.345 0.028 260);
+  --restore-muted-foreground: oklch(0.8 0.022 260);
+  --restore-border: oklch(0.9 0.03 260 / 18%);
+  --restore-input: oklch(0.9 0.03 260 / 22%);
+  --sidebar-foreground: oklch(0.97 0.006 260);
+  --sidebar-muted-foreground: oklch(0.78 0.025 260);
   --sidebar-primary: oklch(0.649 0.17 32.3);
   --sidebar-primary-foreground: oklch(0.995 0 0);
-  --sidebar-accent: oklch(0.28 0.014 261.7);
-  --sidebar-accent-foreground: oklch(0.97 0.003 264.5);
-  --sidebar-border: oklch(0.97 0.003 264.5 / 14%);
+  --sidebar-accent: oklch(0.37 0.042 260);
+  --sidebar-accent-foreground: oklch(0.985 0.004 260);
+  --sidebar-border: oklch(0.97 0.006 260 / 14%);
   --sidebar-ring: oklch(0.649 0.17 32.3);
+}
+
+/* Inside navy panels, the shared controls and text colors switch to the light panel palette. */
+.bg-sidebar {
+  color-scheme: dark;
+  --foreground: var(--sidebar-foreground);
+  --card: var(--sidebar-accent);
+  --card-foreground: var(--sidebar-foreground);
+  --popover: oklch(0.33 0.04 260);
+  --popover-foreground: var(--sidebar-foreground);
+  --secondary: var(--sidebar-accent);
+  --secondary-foreground: var(--sidebar-accent-foreground);
+  --muted: var(--sidebar-accent);
+  --muted-foreground: var(--sidebar-muted-foreground);
+  --accent-foreground: var(--sidebar-foreground);
+  --border: var(--sidebar-border);
+  --input: oklch(0.97 0.006 260 / 24%);
+  --background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
+
+/* Header bars and page content keep the page palette, even when they sit inside a panel. */
+.bg-sidebar .bg-header,
+.bg-sidebar .bg-background {
+  color-scheme: light;
+  --foreground: var(--restore-foreground);
+  --card: var(--restore-card);
+  --card-foreground: var(--restore-foreground);
+  --popover: var(--restore-popover);
+  --popover-foreground: var(--restore-foreground);
+  --secondary: var(--restore-secondary);
+  --secondary-foreground: var(--restore-foreground);
+  --muted: var(--restore-secondary);
+  --muted-foreground: var(--restore-muted-foreground);
+  --accent-foreground: var(--restore-foreground);
+  --border: var(--restore-border);
+  --input: var(--restore-input);
+  --background: var(--restore-background);
+  color: var(--restore-foreground);
+}
+
+.dark .bg-sidebar .bg-header,
+.dark .bg-sidebar .bg-background {
+  color-scheme: dark;
 }
 
 @layer base {
