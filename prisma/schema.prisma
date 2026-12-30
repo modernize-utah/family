@@ -180,6 +180,9 @@ model Person {
   customFields    CustomField[]
   favoriteThings  FavoriteThing[]
   interests       Interest[]
+  addresses       Address[]
+  emergencyContacts EmergencyContact[]
+  emergencyContactLinks EmergencyContactRelationship[]
   aiUsage         AiUsage[]
   aiChildSetting  AiChildSetting?
   aiSafetyEvents  AiSafetyEvent[]
@@ -242,6 +245,8 @@ model Family {
   relationships   Relationship[]
   conversations   Conversation[]
   fieldTemplates  CustomFieldTemplate[]
+  emergencyContacts EmergencyContact[]
+  emergencyContactRelationships EmergencyContactRelationship[]
   assignments     Assignment[]
   assignmentComments AssignmentComment[]
   assignmentStatusEvents AssignmentStatusEvent[]
@@ -548,6 +553,62 @@ model Interest {
   @@index([personId])
   @@index([personId, kind])
   @@map("interests")
+}
+
+model Address {
+  id         String   @id
+  personId   String   @map("person_id")
+  label      String
+  line1      String   @map("line1")
+  line2      String   @default("") @map("line2")
+  city       String
+  region     String
+  postalCode String   @map("postal_code")
+  country    String
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
+  @@map("addresses")
+}
+
+model EmergencyContact {
+  id        String   @id
+  familyId  String   @map("family_id")
+  personId  String   @map("person_id")
+  priority  String
+  notes     String   @default("")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  relationships EmergencyContactRelationship[]
+
+  @@unique([familyId, priority])
+  @@unique([familyId, personId])
+  @@index([familyId])
+  @@index([personId])
+  @@map("emergency_contacts")
+}
+
+model EmergencyContactRelationship {
+  id                 String           @id
+  familyId           String           @map("family_id")
+  emergencyContactId String           @map("emergency_contact_id")
+  memberPersonId     String           @map("member_person_id")
+  relationship       String
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+  family             Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  emergencyContact   EmergencyContact @relation(fields: [emergencyContactId], references: [id], onDelete: Cascade)
+  member             Person           @relation(fields: [memberPersonId], references: [id], onDelete: Cascade)
+
+  @@unique([emergencyContactId, memberPersonId])
+  @@index([familyId])
+  @@index([memberPersonId])
+  @@map("emergency_contact_relationships")
 }
 
 model PersonSecretPin {

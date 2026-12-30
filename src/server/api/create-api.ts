@@ -10,8 +10,10 @@ import type { DashboardService } from "@/server/dashboard/dashboard-service";
 import type { WeatherService } from "@/server/dashboard/weather-service";
 import { registerFavoritesRoutes } from "@/server/api/favorites-routes";
 import { registerInterestsRoutes } from "@/server/api/interests-routes";
+import { registerContactsRoutes } from "@/server/api/contacts-routes";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
 import type { InterestsService } from "@/server/interests/interests-service";
+import type { ContactsService } from "@/server/contacts/contacts-service";
 import { registerRecipesRoutes } from "@/server/api/recipes-routes";
 import type { RecipesService } from "@/server/recipes/recipes-service";
 import type { Actor } from "@/server/auth/actor";
@@ -298,6 +300,7 @@ export function createApi(deps: {
   fields?: FieldsService;
   favorites?: FavoritesService;
   interests?: InterestsService;
+  contacts?: ContactsService;
   recipes?: RecipesService;
   turns?: TurnService;
   calendar?: CalendarService;
@@ -993,6 +996,7 @@ export function createApi(deps: {
   registerMessageAttachmentRoutes(app, deps.chat);
   registerFavoritesRoutes(app, deps.favorites);
   registerInterestsRoutes(app, deps.interests);
+  registerContactsRoutes(app, deps.contacts);
   registerRecipesRoutes(app, deps.recipes);
   registerDashboardRoutes(app, deps.dashboard, deps.weather);
   registerPaletteRoutes(app, deps.palette);

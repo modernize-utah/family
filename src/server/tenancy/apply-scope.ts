@@ -48,6 +48,9 @@ const USER_MODELS = new Set([
   "FavoriteThing",
   "FavoriteThingItem",
   "Interest",
+  "Address",
+  "EmergencyContact",
+  "EmergencyContactRelationship",
   "ColorPalette",
   "Recipe",
   "RecipeIngredient",
@@ -101,6 +104,9 @@ const FAMILY_MODELS = new Set([
   "FamilyConnection",
   "FamilyConnectionInvite",
   "Person",
+  "Address",
+  "EmergencyContact",
+  "EmergencyContactRelationship",
   "Relationship",
   "Conversation",
   "ConversationMember",
@@ -373,6 +379,7 @@ export function applyScope(
     // which people the signed-in user can reach.
     if (
       model === "Person" ||
+      model === "Address" ||
       model === "CustomField" ||
       model === "PersonFieldVisibility" ||
       model === "PersonSecretPin" ||

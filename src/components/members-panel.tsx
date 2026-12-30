@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
+import { AddressesPanel } from "@/components/addresses-panel";
 import {
   ACCESS_ROLES,
   canManageFamilyMembers,
@@ -735,6 +736,18 @@ export function MembersPanel({
                 await setPassword.mutateAsync({ personId: selected.personId, password });
               }}
             />
+          ) : null}
+          {selected ? (
+            <div className="mt-6">
+              <AddressesPanel
+                familyId={family.data.id}
+                personId={selected.personId}
+                canEdit={
+                  selected.personId === me.data?.person.id ||
+                  Boolean(canEdit && !selected.person.userId)
+                }
+              />
+            </div>
           ) : null}
         </CardContent>
       </Card>

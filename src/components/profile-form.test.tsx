@@ -41,6 +41,10 @@ jest.mock("./gender-select", () => ({
   GenderSelect: () => <select aria-label="Gender" />,
 }));
 
+jest.mock("./addresses-panel", () => ({
+  AddressesPanel: () => <div>Addresses</div>,
+}));
+
 describe("profile details avatar", () => {
   it("shows an Avatar item with the current photo", () => {
     const client = new QueryClient();

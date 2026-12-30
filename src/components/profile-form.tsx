@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
 import { ProfileColorPicker } from "@/components/profile-color-picker";
 import { ProfilePicUploader } from "@/components/profile-pic-uploader";
+import { AddressesPanel } from "@/components/addresses-panel";
 import { useMe, useProfile, useUpdateProfile } from "@/hooks/use-me";
 import { profileColorOrNull } from "@/lib/person-avatar";
 import { householdName } from "@/lib/person-name";
@@ -148,11 +149,14 @@ export function ProfileForm() {
   }
 
   return (
-    <ProfileFields
-      key={profile.data.id}
-      profile={profile.data}
-      slug={me.data?.person.slug ?? ""}
-      canSavePhoto={Boolean(me.data?.person.userId)}
-    />
+    <div className="flex flex-col gap-6">
+      <ProfileFields
+        key={profile.data.id}
+        profile={profile.data}
+        slug={me.data?.person.slug ?? ""}
+        canSavePhoto={Boolean(me.data?.person.userId)}
+      />
+      <AddressesPanel canEdit />
+    </div>
   );
 }

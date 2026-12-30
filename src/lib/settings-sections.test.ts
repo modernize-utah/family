@@ -4,6 +4,7 @@ describe("settings sections", () => {
   it("builds the settings master-detail tabs", () => {
     expect(SETTINGS_SECTION_TABS.map((tab) => tab.label)).toEqual([
       "Family",
+      "Emergency Contacts",
       "Meals",
       "Notifications",
       "Theme",
@@ -18,6 +19,7 @@ describe("settings sections", () => {
   it("keeps the matching tab active on a settings page", () => {
     expect(settingsSectionFromPath("/settings")).toBe("family");
     expect(settingsSectionFromPath("/settings/family")).toBe("family");
+    expect(settingsSectionFromPath("/settings/emergency-contacts")).toBe("emergency-contacts");
     expect(settingsSectionFromPath("/settings/meals")).toBe("meals");
     expect(settingsSectionFromPath("/settings/notifications")).toBe("notifications");
     expect(settingsSectionFromPath("/settings/theme")).toBe("theme");

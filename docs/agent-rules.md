@@ -29,6 +29,10 @@ When someone wants to suggest a meal:
 
 `calendar_event_create` adds appointments and events whether or not Google Calendar is connected, so there is no need to check `calendar_status` first. Send times with an offset and include the person's `timeZone`. Use `calendar_export` when someone asks for an `.ics` file.
 
+## Emergency contacts and addresses
+
+Family owners keep a primary and a secondary emergency contact in Settings. A contact can be a family member or someone who is not a member yet. Relationships are stored from a member to the contact, such as Mom's Dad. Members can have several labeled addresses, and one of them is primary. Do not share addresses or emergency contact details with anyone outside the family.
+
 ## People and gift ideas
 
 1. Find the person with `people_search`, then call `profile_get`.

@@ -79,6 +79,10 @@ The MCP server is at `${AUTH_URL}/mcp`. Outside clients discover OAuth through `
 
 Tools live in `src/server/tools/`. Every `/api/v1` route must be mapped to a tool or listed in `EXCLUDED_ROUTES`, and a test enforces this. Guidance for agents is in [agent-rules.md](agent-rules.md).
 
+## Emergency contacts and addresses
+
+Apply the `20261230080000_emergency_contacts_and_addresses` migration. Family owners can add a primary and secondary emergency contact in Settings → Emergency Contacts. Contacts use a person record, can exist before they are members, and can be invited to join. Each contact can be related to family members, such as Mom's Dad. Members can keep several labeled addresses on Profile → Details, and one address is primary.
+
 ## Interests
 
 Apply the `20261230070000_interests` migration. Members can add Interested In and Not Interested In entries on Profile → Interested In, through the API, and with the `interests_create` MCP tool. Each entry has a name, a description, a level from 1 to 5, and the same visibility choices as favorites.

@@ -25,7 +25,7 @@ export default function PrivacyPolicyPage() {
         <h2>Information we collect</h2>
         <ul>
           <li>Account details from Modernize Utah sign-in, such as name, email, and account identifiers.</li>
-          <li>Family membership, profiles, relationships, messages and the files you attach to them, turns, responsibilities, calendar events, and task lists you create or sync.</li>
+          <li>Family membership, profiles, relationships, addresses, emergency contacts, messages and the files you attach to them, turns, responsibilities, calendar events, and task lists you create or sync.</li>
           <li>Recipes you add, including ingredients, instructions, dish photos, and the original link or photos used to import them.</li>
           <li>Your dashboard layout and widget settings, including any city you choose for a Weather widget.</li>
           <li>Your color palette, including the colors you choose and any notes about your color preferences.</li>
