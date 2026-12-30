@@ -179,6 +179,7 @@ model Person {
   fieldVisibilities PersonFieldVisibility[]
   customFields    CustomField[]
   favoriteThings  FavoriteThing[]
+  interests       Interest[]
   aiUsage         AiUsage[]
   aiChildSetting  AiChildSetting?
   aiSafetyEvents  AiSafetyEvent[]
@@ -530,6 +531,23 @@ model FavoriteThingItem {
   @@index([favoriteId, personId])
   @@index([personId])
   @@map("favorite_thing_items")
+}
+
+model Interest {
+  id          String   @id
+  personId    String   @map("person_id")
+  kind        String
+  name        String
+  description String   @default("")
+  level       Int
+  visibility  String   @default("immediate")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  person      Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
+  @@index([personId, kind])
+  @@map("interests")
 }
 
 model PersonSecretPin {

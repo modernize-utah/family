@@ -15,6 +15,7 @@ import { createDashboardService } from "@/server/dashboard/dashboard-service";
 import { createPaletteService } from "@/server/palette/palette-service";
 import { createWeatherService } from "@/server/dashboard/weather-service";
 import { createFavoritesService } from "@/server/favorites/favorites-service";
+import { createInterestsService } from "@/server/interests/interests-service";
 import { createRecipesService } from "@/server/recipes/recipes-service";
 import { createTurnService } from "@/server/turns/turn-service";
 import { createCalendarService } from "@/server/calendar/calendar-service";
@@ -124,6 +125,10 @@ export function getFieldsService() {
 
 export function getFavoritesService() {
   return createFavoritesService();
+}
+
+export function getInterestsService() {
+  return createInterestsService();
 }
 
 export function getRecipesService() {

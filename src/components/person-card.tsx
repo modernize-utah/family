@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CustomFieldValueDisplay } from "@/components/custom-field-value";
 import { FavoritesList } from "@/components/favorites-list";
+import { InterestsList } from "@/components/interests-list";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
@@ -39,7 +40,7 @@ export function PersonCard({ personId }: { personId: string }) {
     return <p className="text-sm text-destructive">Person could not be loaded.</p>;
   }
 
-  const { person: record, profile, families, relationships, customFields, favorites } = person.data;
+  const { person: record, profile, families, relationships, customFields, favorites, interests } = person.data;
   const name = visiblePersonName(record);
   const fullName = [record.givenName, record.middleName, record.familyName].filter(Boolean).join(" ");
   const showFullName = Boolean(record.householdName && fullName && fullName !== name);
@@ -104,6 +105,16 @@ export function PersonCard({ personId }: { personId: string }) {
           </CardHeader>
           <CardContent>
             <FavoritesList favorites={favorites} />
+          </CardContent>
+        </Card>
+      ) : null}
+      {interests && interests.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Interested In</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <InterestsList interests={interests} />
           </CardContent>
         </Card>
       ) : null}

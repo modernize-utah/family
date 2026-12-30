@@ -10,8 +10,10 @@ const mockWrite = jest.fn(async () => ({}));
 jest.mock("../auth/mu-auth-credentials", () => ({}));
 jest.mock("../email/secret-access-email", () => ({}));
 jest.mock("../db/favorite-records", () => ({}));
+jest.mock("../db/interest-records", () => ({}));
 jest.mock("../db/profile-records", () => ({}));
 jest.mock("../favorites/access", () => ({}));
+jest.mock("../interests/access", () => ({}));
 jest.mock("../db/family-records", () => ({
   findFamilyForUser: async () => ({ id: "fam" }),
   listFamilyMembers: async () => [{ personId: "me", kinship: "father", accessRole: "owner" }],

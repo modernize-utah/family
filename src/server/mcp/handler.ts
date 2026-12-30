@@ -4,7 +4,7 @@ import { agentRules } from "@/server/ai/rules";
 import { createApiForActor } from "@/server/api/app";
 import { runWithActingContext } from "@/server/auth/acting-context";
 import type { Actor } from "@/server/auth/actor";
-import { authenticateMcp, getFavoritesService, getFieldsService, getOAuthServer, getRecipesService } from "@/server/composition";
+import { authenticateMcp, getFavoritesService, getFieldsService, getInterestsService, getOAuthServer, getRecipesService } from "@/server/composition";
 import { createRegistryServer } from "@/server/mcp/registry-server";
 import { OAUTH_CORS } from "@/server/oauth/http";
 import { apiCaller, createToolRegistry, type ToolRegistry } from "@/server/tools/registry";
@@ -18,6 +18,7 @@ export function toolRegistryFor(actor: Actor, child: boolean): ToolRegistry {
     fields: getFieldsService(),
     favorites: getFavoritesService(),
     recipes: getRecipesService(),
+    interests: getInterestsService(),
   });
 }
 

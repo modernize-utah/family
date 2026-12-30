@@ -3,7 +3,9 @@ import { apiError } from "@/server/api/errors";
 import { runWithActingContext } from "@/server/auth/acting-context";
 import type { Actor } from "@/server/auth/actor";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
+import type { InterestsService } from "@/server/interests/interests-service";
 import { favoritesTools } from "@/server/mcp/favorites-tools";
+import { interestsTools } from "@/server/mcp/interests-tools";
 import { recipesTools } from "@/server/mcp/recipes-tools";
 import type { RecipesService } from "@/server/recipes/recipes-service";
 import type { FieldsService, VisiblePersonPayload } from "@/server/privacy/fields-service";
@@ -34,6 +36,10 @@ export const CHILD_TOOLS = new Set([
   "favorites_update_item",
   "favorites_retire",
   "favorites_restore",
+  "interests_list",
+  "interests_get",
+  "interests_create",
+  "interests_update",
   "turns_list",
   "turn_get",
   "turn_complete",
@@ -61,6 +67,7 @@ export const CHILD_TOOLS = new Set([
 /** Inputs children may not set on otherwise allowed tools. */
 const CHILD_BLOCKED_INPUTS: Record<string, string[]> = {
   favorites_create: ["visibility"],
+  interests_create: ["visibility"],
   recipes_create: ["visibility"],
   turn_complete: ["verified", "checkedByPersonId"],
   turn_task_check: ["verified"],
@@ -74,6 +81,13 @@ const FAVORITE_ROUTES: Record<string, string[]> = {
   favorites_delete: ["DELETE /profile/favorites/:id"],
   favorites_set_item_image: ["POST /profile/favorites/:id/items/:itemId/image"],
   favorites_remove_item_image: ["DELETE /profile/favorites/:id/items/:itemId/image"],
+};
+
+const INTEREST_ROUTES: Record<string, string[]> = {
+  interests_list: ["GET /profile/interests"],
+  interests_create: ["POST /profile/interests"],
+  interests_update: ["PUT /profile/interests/:id"],
+  interests_delete: ["DELETE /profile/interests/:id"],
 };
 
 function plainText(html: string) {
@@ -119,7 +133,7 @@ const CUSTOM_TOOLS: ToolDefinition[] = [
     risk: "read",
     routes: ["GET /people/:personId"],
     description:
-      "Return a family member's profile, biography, relationships, and favorites. Custom field values are always tokenized. Secret values are never included.",
+      "Return a family member's profile, biography, relationships, favorites, and interests. Custom field values are always tokenized. Secret values are never included.",
     input: z.object({ personId: idParam("personId") }),
     run: async (input, { actor, fields }) => {
       const profile = await fields.visiblePerson(actor, String(input.personId), null, { tokenize: true });
@@ -135,6 +149,7 @@ const CUSTOM_TOOLS: ToolDefinition[] = [
           toName: names.get(relationship.toPersonId) ?? "",
         })),
         favorites: (profile.favorites ?? []).filter((favorite) => !favorite.retiredAt),
+        interests: profile.interests ?? [],
         customFields: presentFields(profile),
       };
     },
@@ -191,6 +206,24 @@ function favoriteDefinitions(actor: Actor, favorites: FavoritesService, fields: 
   }));
 }
 
+function interestDefinitions(actor: Actor, interests: InterestsService): ToolDefinition[] {
+  return interestsTools(actor, interests).map((tool) => ({
+    name: tool.name,
+    title: tool.title,
+    group: "interests",
+    description: tool.description,
+    risk: tool.annotations.readOnlyHint
+      ? "read"
+      : "destructiveHint" in tool.annotations && tool.annotations.destructiveHint
+        ? "destroy"
+        : "write",
+    routes: INTEREST_ROUTES[tool.name] ?? [],
+    input: tool.input,
+    confirmWhen: ["visibility"],
+    run: (input) => tool.run(input),
+  }));
+}
+
 /** Calls the API in-process. Only a JSON body is sent, never the caller's cookies or headers. */
 export function apiCaller(dispatch: (request: Request) => Promise<Response> | Response): ApiCall {
   return async (method, path, body) => {
@@ -226,12 +259,13 @@ export function createToolRegistry(deps: {
   fields: FieldsService;
   favorites?: FavoritesService;
   recipes?: RecipesService;
+  interests?: InterestsService;
 }): ToolRegistry {
   // Tools never run with browser-session privileges.
   const actor: Actor = deps.actor.method === "session" ? { ...deps.actor, method: "jwt" } : deps.actor;
   const context: ToolContext = { actor, child: deps.child, api: deps.api, fields: deps.fields };
   const all = actor.userId
-    ? [...CUSTOM_TOOLS, ...ROUTE_TOOLS, ...(deps.favorites ? favoriteDefinitions(actor, deps.favorites, deps.fields) : []), ...(deps.recipes ? recipesTools(actor, deps.recipes, deps.child) : [])]
+    ? [...CUSTOM_TOOLS, ...ROUTE_TOOLS, ...(deps.favorites ? favoriteDefinitions(actor, deps.favorites, deps.fields) : []), ...(deps.interests ? interestDefinitions(actor, deps.interests) : []), ...(deps.recipes ? recipesTools(actor, deps.recipes, deps.child) : [])]
     : ROUTE_TOOLS.filter((tool) => tool.group === "notes");
   const tools = deps.child ? all.filter((tool) => CHILD_TOOLS.has(tool.name)) : all;
   const byName = new Map(tools.map((tool) => [tool.name, tool]));

@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { ChefHat, Heart, LayoutDashboard, Users, Utensils } from "lucide-react";
+import { ChefHat, Heart, LayoutDashboard, Sparkles, Users, Utensils } from "lucide-react";
 import {
   HiOutlineAcademicCap,
   HiOutlineArrowPath,
@@ -42,6 +42,7 @@ const PAGES: Record<AppPageId, Entry> = {
   "extended-family": { label: "Extended family", icon: HiOutlineHome, href: (base) => `${base}/extensions` },
   profile: { label: "Profile", icon: HiOutlineUser, href: "/profile" },
   "favorite-things": { label: "Favorite Things", icon: Heart, href: "/profile/favorites" },
+  interests: { label: "Interested In", icon: Sparkles, href: "/profile/interests" },
   settings: { label: "Settings", icon: HiOutlineCog6Tooth, href: "/settings" },
 };
 

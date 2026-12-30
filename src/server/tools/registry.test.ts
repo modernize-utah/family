@@ -2,6 +2,7 @@ import { unsafeChatMessage } from "@/lib/ai";
 import { createApi } from "@/server/api/create-api";
 import type { Actor } from "@/server/auth/actor";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
+import type { InterestsService } from "@/server/interests/interests-service";
 import type { NotesService } from "@/server/notes/notes-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import type { RecipesService } from "@/server/recipes/recipes-service";
@@ -19,6 +20,7 @@ const fields = {
     families: [],
     relationships: [],
     favorites: [{ id: "fav", title: "Chess", retiredAt: null }],
+    interests: [{ id: "int", name: "Reading", kind: "interested", level: 4 }],
     customFields: [plainField, secretField],
   })),
   visiblePeople: jest.fn(async () => []),
@@ -32,6 +34,7 @@ function registry(options: { child?: boolean; actor?: Actor; api?: jest.Mock } =
     fields,
     favorites: {} as FavoritesService,
     recipes: {} as RecipesService,
+    interests: {} as InterestsService,
   });
 }
 
@@ -80,7 +83,7 @@ it("never exposes raw field values", async () => {
   const tools = registry({ api });
   const profile = await tools.call("profile_get", { personId: "p" });
   expect(fields.visiblePerson).toHaveBeenCalledWith(actor, "p", null, { tokenize: true });
-  expect(profile).toMatchObject({ ok: true, data: { bio: "Loves chess", favorites: [{ title: "Chess" }] } });
+  expect(profile).toMatchObject({ ok: true, data: { bio: "Loves chess", favorites: [{ title: "Chess" }], interests: [{ name: "Reading" }] } });
   const created = await tools.call("field_create", { label: "a", value: "b" });
   expect(JSON.stringify([profile, created])).not.toContain("LEAKED");
 });

@@ -72,6 +72,11 @@ npx tsx scripts/create-api-key.ts <tenantId> [name]
 | MCP | `favorites_delete` | user-bound API key | permanently delete a favorite |
 | MCP | `favorites_set_item_image` | user-bound API key | attach an image from an https URL or base64 data |
 | MCP | `favorites_remove_item_image` | user-bound API key | remove an item's image |
+| MCP | `interests_list` | user-bound API key | visible Interested In and Not Interested In entries |
+| MCP | `interests_get` | user-bound API key | one interest entry |
+| MCP | `interests_create` | user-bound API key | create an Interested In or Not Interested In entry |
+| MCP | `interests_update` | user-bound API key | change an interest entry |
+| MCP | `interests_delete` | user-bound API key | permanently delete an interest entry |
 | MCP | `recipes_list` | user-bound API key | family recipes and recipes shared by extended family |
 | MCP | `recipes_get` | user-bound API key | one recipe, optionally scaled to a number of servings |
 | MCP | `recipes_import_preview` | user-bound API key | read a recipe from a public URL or photos without saving it |
@@ -81,6 +86,8 @@ npx tsx scripts/create-api-key.ts <tenantId> [name]
 | `GET` | `/api/public/profiles/:slug` | none | public non-secret fields and favorites |
 
 Favorites tools return plain content because favorites have no secret option. They change only the favorites of the person the API key belongs to. To manage a child's favorites, use an API key issued for that child.
+
+Interest tools work the same way. `interests_create` takes `kind` (`interested` or `not_interested`), `name`, `description`, and `level` from 1 to 5. For Interested In, 1 is sometimes enjoy and 5 is might want to major in. For Not Interested In, 1 is can handle and 5 is loath. They change only the lists of the person the API key belongs to.
 
 Recipe import takes two steps. `recipes_import_preview` accepts a page URL, photos as https URLs or base64 data, or the `uploadId` from `recipes_photo_upload_link`, and returns the extracted fields with a `sourceToken`. The assistant shows those fields to the user, then calls `recipes_create` with the reviewed fields, the same `sourceToken`, and `confirmed: true`. The token keeps the original link or photos with the recipe for up to 12 hours. For a page URL, the preview also returns the page's main photo as `imageUrl`, and saving with the token makes it the recipe's photo unless `skipImportedImage` is `true`. Children's accounts can list, read, and create recipes but cannot import them through MCP.
 

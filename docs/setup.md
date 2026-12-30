@@ -79,6 +79,10 @@ The MCP server is at `${AUTH_URL}/mcp`. Outside clients discover OAuth through `
 
 Tools live in `src/server/tools/`. Every `/api/v1` route must be mapped to a tool or listed in `EXCLUDED_ROUTES`, and a test enforces this. Guidance for agents is in [agent-rules.md](agent-rules.md).
 
+## Interests
+
+Apply the `20261230070000_interests` migration. Members can add Interested In and Not Interested In entries on Profile → Interested In, through the API, and with the `interests_create` MCP tool. Each entry has a name, a description, a level from 1 to 5, and the same visibility choices as favorites.
+
 ## Recipes
 
 Apply the `20261229230000_recipes` migration. Manual recipe entry needs no other setup.

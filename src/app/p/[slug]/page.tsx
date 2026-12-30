@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { BiographyHtml } from "@/components/biography-html";
 import { CustomFieldValueDisplay } from "@/components/custom-field-value";
 import { FavoritesList } from "@/components/favorites-list";
+import { InterestsList } from "@/components/interests-list";
 import { getFieldsService } from "@/server/composition";
 import { hasDatabase } from "@/server/db/client";
 
@@ -58,6 +59,12 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-medium">Favorite things</h2>
           <FavoritesList favorites={profile.favorites} />
+        </section>
+      ) : null}
+      {profile.interests.length > 0 ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-medium">Interested In</h2>
+          <InterestsList interests={profile.interests} />
         </section>
       ) : null}
       {profile.customFields.length > 0 ? (

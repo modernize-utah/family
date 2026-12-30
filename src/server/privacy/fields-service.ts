@@ -1,8 +1,11 @@
 import type { ResolvedField } from "@/lib/ai";
 import { householdName, visiblePersonName } from "@/lib/person-name";
 import type { Favorite } from "@/lib/favorites";
+import type { Interest } from "@/lib/interests";
 import { listPublicFavorites } from "@/server/db/favorite-records";
+import { listPublicInterests } from "@/server/db/interest-records";
 import { listVisibleFavorites } from "@/server/favorites/access";
+import { listVisibleInterests } from "@/server/interests/access";
 import type { Actor } from "@/server/auth/actor";
 import { isProxying, signedInUserId } from "@/server/auth/actor";
 import {
@@ -88,6 +91,7 @@ export type VisiblePersonPayload = {
   relationships: Relationship[];
   customFields: PublicCustomField[];
   favorites: Favorite[];
+  interests: Interest[];
   visibilities?: Record<BuiltinFieldKey, Visibility>;
   unlocked: boolean;
 };
@@ -293,6 +297,7 @@ export function createFieldsService() {
         relationships,
         customFields: fields,
         favorites: await listVisibleFavorites(userId, person.id, index),
+        interests: await listVisibleInterests(userId, person.id, index),
         visibilities: own ? visibilities : undefined,
         unlocked,
       };
@@ -433,6 +438,7 @@ export function createFieldsService() {
         image: null,
         customFields: fields,
         favorites: await listPublicFavorites(slug, person.id),
+        interests: await listPublicInterests(slug, person.id),
       };
     },
 

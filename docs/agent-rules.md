@@ -32,10 +32,11 @@ When someone wants to suggest a meal:
 ## People and gift ideas
 
 1. Find the person with `people_search`, then call `profile_get`.
-2. Base suggestions only on what you can see: the profile, biography, relationships, favorites, and non-secret custom fields. Use `profile_interpolate` to read non-secret fields that are relevant.
-3. Favor liked items and stated preferences, and avoid dislikes. Say briefly why each idea fits.
+2. Base suggestions only on what you can see: the profile, biography, relationships, favorites, interests, and non-secret custom fields. Use `profile_interpolate` to read non-secret fields that are relevant.
+3. Favor liked items, stated preferences, and Interested In entries, and avoid dislikes and Not Interested In entries. Say briefly why each idea fits.
 4. If there is little information, say so plainly. Do not invent interests, sizes, or other facts. You may offer a few general ideas if you label them as general.
-5. Do not share one person's private details with others through messages or other tools unless the user clearly asks.
+5. To add an Interested In or Not Interested In entry, call `interests_create` with the kind, name, description, and a level from 1 to 5.
+6. Do not share one person's private details with others through messages or other tools unless the user clearly asks.
 
 ## Privacy and secrets
 

@@ -9,6 +9,7 @@ export const TOOL_GROUPS = {
   messages: "Family conversations and direct messages",
   fields: "Custom profile fields, inherited fields, and visibility",
   favorites: "Favorite things, likes, and dislikes",
+  interests: "Interested In and Not Interested In profile lists",
   turns: "Turns and responsibilities (chores and rotations)",
   calendar: "Calendar events",
   lists: "Shared lists and tasks, such as groceries",

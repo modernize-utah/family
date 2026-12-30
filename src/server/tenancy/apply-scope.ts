@@ -47,6 +47,7 @@ const USER_MODELS = new Set([
   "CustomField",
   "FavoriteThing",
   "FavoriteThingItem",
+  "Interest",
   "ColorPalette",
   "Recipe",
   "RecipeIngredient",
@@ -425,6 +426,7 @@ export function applyScope(
         model !== "CustomField" &&
         model !== "FavoriteThing" &&
         model !== "FavoriteThingItem" &&
+        model !== "Interest" &&
         model !== "Profile") ||
       (operation !== "findFirst" && operation !== "findMany")
     ) {
