@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { mealErrorMessage } from "@/components/meal-avatar";
+import { mealEmptyClass, mealErrorMessage } from "@/components/meal-avatar";
 import { MealBuilderDialog } from "@/components/meal-builder-dialog";
 import { MealCatalogPanel } from "@/components/meal-catalog-panel";
 import { MealDayPanel } from "@/components/meal-day-panel";
@@ -38,7 +38,9 @@ import type { Meal, MealSuggestionRequest } from "@/server/meals/types";
 type Tab = "week" | "suggestions";
 type Builder = { meal: Meal | null; request: MealSuggestionRequest | null };
 
-const pageClass = "flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4 md:p-6";
+const pageClass = "flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4 md:p-6 min-[56rem]:gap-3 min-[56rem]:p-4 xl:gap-4 xl:p-6";
+/** Matches the `min-[56rem]` classes that put the catalog, dinners, and day panels in one row. */
+const THREE_COLUMN_QUERY = "(min-width: 56rem)";
 
 export function MealsPanel() {
   const router = useRouter();
@@ -127,7 +129,7 @@ export function MealsPanel() {
     setSelectedDate(date);
     setPlanError("");
     requestAnimationFrame(() => {
-      if (!window.matchMedia?.("(min-width: 64rem)").matches) {
+      if (!window.matchMedia?.(THREE_COLUMN_QUERY).matches) {
         document.getElementById("meal-day-panel")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       }
     });
@@ -279,7 +281,7 @@ export function MealsPanel() {
       {tab === "week" ? (
         <>
           {myRequests.length > 0 ? <div className="flex shrink-0 flex-col gap-2">{myRequests.map(requestCard)}</div> : null}
-          <div className="grid shrink-0 grid-cols-1 items-start gap-6 md:grid-cols-2 lg:min-h-80 lg:flex-1 lg:shrink lg:grid-cols-[repeat(3,minmax(0,500px))] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
+          <div className="grid shrink-0 grid-cols-1 items-start gap-6 md:grid-cols-2 min-[56rem]:min-h-80 min-[56rem]:w-full min-[56rem]:max-w-[1500px] min-[56rem]:flex-1 min-[56rem]:shrink min-[56rem]:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1.1fr)] min-[56rem]:grid-rows-[minmax(0,1fr)] min-[56rem]:items-stretch min-[56rem]:gap-3 xl:gap-6">
             <MealCatalogPanel
               meals={catalog}
               hasAcceptedMeals={accepted.length > 0}
@@ -310,14 +312,17 @@ export function MealsPanel() {
             <section
               id="meal-day-panel"
               aria-label="Day details"
-              className={`flex w-full max-w-[500px] min-w-0 scroll-mt-4 flex-col md:col-span-2 lg:col-span-1 lg:-m-1 lg:w-auto lg:max-w-none lg:min-h-0 lg:overflow-y-auto lg:p-1 ${selectedDate ? "" : "max-lg:hidden"}`}
+              className={`flex w-full max-w-[500px] min-w-0 scroll-mt-4 flex-col gap-2 md:col-span-2 min-[56rem]:col-span-1 min-[56rem]:-m-1 min-[56rem]:w-auto min-[56rem]:max-w-none min-[56rem]:min-h-0 min-[56rem]:overflow-y-auto min-[56rem]:p-1 ${selectedDate ? "" : "max-[56rem]:hidden"}`}
             >
               {selectedDate ? (
                 renderDay(selectedDate)
               ) : (
-                <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                  Select a day to see its schedule and prep.
-                </p>
+                <>
+                  <div className="flex min-h-7 shrink-0 flex-col justify-center">
+                    <h2 className="font-semibold">Day</h2>
+                  </div>
+                  <p className={mealEmptyClass}>Select a day to see its schedule and prep.</p>
+                </>
               )}
             </section>
           </div>

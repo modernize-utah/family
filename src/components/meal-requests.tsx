@@ -114,11 +114,13 @@ export function MealRequestCard({
   viewerPersonId,
   canManage,
   onRespond,
+  compact = false,
 }: {
   request: MealSuggestionRequest;
   viewerPersonId: string;
   canManage: boolean;
   onRespond: (request: MealSuggestionRequest) => void;
+  compact?: boolean;
 }) {
   const closeRequest = useCloseMealRequest();
   const mine = request.requestedOfPersonId === viewerPersonId;
@@ -126,8 +128,8 @@ export function MealRequestCard({
     closeRequest.mutate({ familyId: request.familyId, requestId: request.id, action });
 
   return (
-    <Card size="sm" className="shrink-0">
-      <CardContent className="flex flex-col gap-2">
+    <Card size="sm" className={compact ? "shrink-0 rounded-md bg-muted/50 py-2 ring-0" : "shrink-0"}>
+      <CardContent className={`flex flex-col gap-2 ${compact ? "px-2.5" : ""}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="font-medium">

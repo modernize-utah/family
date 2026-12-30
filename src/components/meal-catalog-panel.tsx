@@ -1,10 +1,9 @@
 "use client";
 
-import { GripVertical, Pencil } from "lucide-react";
-import { MEAL_DRAG_TYPE, MealAvatar } from "@/components/meal-avatar";
+import { Pencil } from "lucide-react";
+import { MEAL_DRAG_TYPE, MealAvatar, mealEmptyClass, mealRowClass, mealRowSelectedClass } from "@/components/meal-avatar";
 import { MealItemLinks, hasRecipeLinks } from "@/components/meal-item-links";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import type { Meal } from "@/server/meals/types";
 
 export function MealCatalogPanel({
@@ -25,27 +24,27 @@ export function MealCatalogPanel({
   onDragChange: (mealId: string | null) => void;
 }) {
   return (
-    <section aria-labelledby="meal-catalog-heading" className="flex min-h-0 min-w-0 flex-col gap-3">
-      <div className="flex min-h-8 flex-col justify-center">
+    <section aria-labelledby="meal-catalog-heading" className="flex min-h-0 min-w-0 flex-col gap-2">
+      <div className="flex min-h-7 shrink-0 flex-col justify-center">
         <h2 id="meal-catalog-heading" className="font-semibold">
           Catalog
         </h2>
       </div>
       {canManage && meals.length > 0 ? (
-        <p className="text-sm text-muted-foreground">Select a meal or drag it onto a day.</p>
+        <p className="shrink-0 text-xs text-muted-foreground">Select a meal or drag it onto a day.</p>
       ) : null}
       {meals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className={mealEmptyClass}>
           {hasAcceptedMeals ? "Every meal in the catalog is planned this week." : "No accepted meals yet."}
         </p>
       ) : (
-        <ul className="-m-1 flex min-h-0 flex-col gap-2 p-1 lg:overflow-y-auto">
+        <ul className="-m-1 flex min-h-0 flex-col gap-1.5 p-1 min-[56rem]:overflow-y-auto">
           {meals.map((meal) => {
             const selected = selectedId === meal.id;
             const linked = canManage && hasRecipeLinks(meal.items);
-            const title = <span className="block font-medium break-words">{meal.name}</span>;
+            const title = <span className="block leading-snug font-medium break-words">{meal.name}</span>;
             const itemList = (
-              <span className="block text-sm break-words text-muted-foreground">
+              <span className={`text-xs break-words text-muted-foreground ${linked ? "block" : "line-clamp-2"}`}>
                 {meal.items.length ? <MealItemLinks items={meal.items} /> : "No items"}
               </span>
             );
@@ -59,15 +58,14 @@ export function MealCatalogPanel({
               <button
                 type="button"
                 aria-pressed={selected}
-                className="block w-full min-w-0 flex-1 cursor-pointer rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="block w-full min-w-0 flex-1 cursor-pointer text-left outline-none"
               >
                 {details}
               </button>
             );
             return (
-              <li key={meal.id} className="w-full max-w-[500px] shrink-0">
-                <Card
-                  size="sm"
+              <li key={meal.id} className="w-full max-w-[500px] shrink-0 min-[56rem]:max-w-none">
+                <div
                   data-testid={`catalog-${meal.id}`}
                   draggable={canManage}
                   onClick={canManage ? () => onSelect(selected ? null : meal.id) : undefined}
@@ -77,9 +75,8 @@ export function MealCatalogPanel({
                     onDragChange(meal.id);
                   }}
                   onDragEnd={() => onDragChange(null)}
-                  className={`flex-row items-center gap-2 px-3 ${canManage ? "cursor-grab active:cursor-grabbing" : ""} ${selected ? "bg-muted ring-2 ring-foreground" : ""}`}
+                  className={`${mealRowClass} ${canManage ? "cursor-grab active:cursor-grabbing" : ""} ${selected ? mealRowSelectedClass : canManage ? "bg-card hover:border-foreground/30" : "bg-card"}`}
                 >
-                  {canManage ? <GripVertical className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
                   <MealAvatar name={meal.createdByName} image={meal.createdByImage} color={meal.createdByColor} />
                   {canManage ? (
                     <>
@@ -97,18 +94,19 @@ export function MealCatalogPanel({
                         variant="ghost"
                         aria-label={`Edit ${meal.name}`}
                         title="Edit"
+                        className="-mr-1 text-muted-foreground"
                         onClick={(event) => {
                           event.stopPropagation();
                           onEdit(meal);
                         }}
                       >
-                        <Pencil aria-hidden />
+                        <Pencil className="size-3.5" aria-hidden />
                       </Button>
                     </>
                   ) : (
                     <div className="min-w-0 flex-1">{details}</div>
                   )}
-                </Card>
+                </div>
               </li>
             );
           })}

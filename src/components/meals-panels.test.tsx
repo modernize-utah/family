@@ -203,6 +203,16 @@ describe("MealsPanel", () => {
     await waitFor(() => expect(mockCall("useClearMealPlan")).toHaveBeenCalledWith({ date: monday, slot: "dinner" }));
   });
 
+  it("links a planned meal's only recipe from a compact icon on its day", () => {
+    mockOverview = {
+      ...baseOverview,
+      meals: [{ ...mockMeal, items: [{ id: "item_1", mealId: "meal_1", name: "Beef", recipeId: "r1" } as (typeof mockMeal.items)[number]] }],
+      plans: [plan],
+    };
+    render(<MealsPanel />);
+    expect(within(day(monday)).getByRole("link", { name: "Recipe: Beef" })).toHaveAttribute("href", "/recipes/r1");
+  });
+
   it("adds a timed prep item to the family calendar", async () => {
     render(<MealsPanel />);
     fireEvent.click(day(tuesday));

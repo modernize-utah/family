@@ -3,7 +3,6 @@
 import { FormEvent, useState } from "react";
 import { CalendarCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { mealErrorMessage, mealSelectClass } from "@/components/meal-avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,8 +63,8 @@ function PrepForm({
   }
 
   return (
-    <form className="flex flex-col gap-3 rounded-lg border p-3" onSubmit={onSubmit}>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Item type">
+    <form className="@container flex flex-col gap-2.5 rounded-md bg-muted/50 p-2.5" onSubmit={onSubmit}>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Item type">
         {MEAL_PREP_KINDS.map((value) => (
           <Button
             key={value}
@@ -91,7 +90,7 @@ function PrepForm({
           required
         />
       </div>
-      <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2.5 @xs:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Label htmlFor="prep-date">Date</Label>
           <Input id="prep-date" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} required />
@@ -102,7 +101,7 @@ function PrepForm({
         </div>
       </div>
       <div className="flex flex-col gap-2">
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex flex-wrap items-center gap-x-2 text-sm">
           <input
             type="checkbox"
             checked={Boolean(time) && addToCalendar}
@@ -193,11 +192,11 @@ export function MealPrepItems({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5 border-t pt-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Prep and needs</h3>
         {canManage && editing !== "new" ? (
-          <Button type="button" size="sm" variant="outline" onClick={() => setEditing("new")}>
+          <Button type="button" size="sm" variant="ghost" className="-my-1 -mr-2 px-2" onClick={() => setEditing("new")}>
             <Plus aria-hidden />
             Add item
           </Button>
@@ -212,12 +211,12 @@ export function MealPrepItems({
             {editing === item.id ? (
               form(item)
             ) : (
-              <div className="flex flex-col gap-2 rounded-lg border p-2.5">
+              <div className="flex flex-col gap-1.5 border-l-2 border-foreground/20 pl-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex min-w-0 flex-col leading-snug">
                     <p className="text-sm font-medium break-words">{item.title}</p>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                      <Badge variant="secondary">{MEAL_PREP_KIND_LABELS[item.kind]}</Badge>
+                    <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      <span className="font-medium">{MEAL_PREP_KIND_LABELS[item.kind]}</span>
                       {item.dueDate !== date || item.time ? (
                         <span>
                           {[item.dueDate !== date ? formatMealDate(item.dueDate) : "", item.time ? formatMealTime(item.time) : ""]
@@ -234,9 +233,9 @@ export function MealPrepItems({
                     </div>
                   </div>
                   {canManage ? (
-                    <div className="flex shrink-0">
+                    <div className="-my-0.5 -mr-1.5 flex shrink-0 text-muted-foreground">
                       <Button type="button" size="icon-sm" variant="ghost" aria-label={`Edit ${item.title}`} onClick={() => setEditing(item.id)}>
-                        <Pencil aria-hidden />
+                        <Pencil className="size-3.5" aria-hidden />
                       </Button>
                       <Button
                         type="button"
@@ -246,7 +245,7 @@ export function MealPrepItems({
                         disabled={busy}
                         onClick={() => void run(() => deleteItem.mutateAsync(item.id), "Could not remove this item")}
                       >
-                        <Trash2 aria-hidden />
+                        <Trash2 className="size-3.5" aria-hidden />
                       </Button>
                     </div>
                   ) : null}

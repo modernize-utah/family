@@ -10,6 +10,7 @@ export function PersonAvatar({
   image,
   color,
   fallback = "?",
+  borderWidth = 4,
   className,
   ...props
 }: Omit<ComponentProps<"span">, "color" | "children"> & {
@@ -17,13 +18,14 @@ export function PersonAvatar({
   image?: string | null;
   color?: string | null;
   fallback?: string;
+  borderWidth?: number;
 }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const photo = image && image !== failedImage ? image : null;
   const tint = profileColorOrNull(color);
   const style = tint
     ? {
-        border: `4px solid ${tint}`,
+        border: `${borderWidth}px solid ${tint}`,
         ...(photo ? {} : { backgroundColor: tint, color: textColorOn(tint) }),
       }
     : undefined;
