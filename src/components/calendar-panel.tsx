@@ -26,6 +26,8 @@ import {
   MONTH_LABELS,
   WEEKDAY_LABELS,
   calendarPath,
+  dayDotColors,
+  eventColorStyle,
   eventsOnDay,
   exportRange,
   formatEventTime,
@@ -100,6 +102,7 @@ function EventChip({
     <button
       type="button"
       className="mt-1 block w-full truncate rounded bg-muted px-1 text-left text-[11px]"
+      style={eventColorStyle(event)}
       onClick={(clickEvent) => {
         clickEvent.stopPropagation();
         onSelect(event);
@@ -383,7 +386,7 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
                         const inMonth = day.getMonth() === monthStart.getMonth();
                         const isToday = localDateKey(day) === todayKey;
                         const isSelected = localDateKey(day) === cursorKey;
-                        const hasEvents = eventsOnDay(allEvents ?? [], day).length > 0;
+                        const dots = inMonth ? dayDotColors(eventsOnDay(allEvents ?? [], day)) : [];
                         return (
                           <div
                             key={`${monthStart.getMonth()}-${localDateKey(day)}`}
@@ -396,7 +399,18 @@ export function CalendarPanel({ view: viewParam, date: dateParam }: { view?: str
                             onKeyDown={(event) => (inMonth ? onDayKeyDown(event, day, selectDay) : undefined)}
                           >
                             {day.getDate()}
-                            {inMonth && hasEvents ? <span className="size-1 rounded-full bg-foreground" /> : null}
+                            {dots.length > 0 ? (
+                              <span className="flex gap-px">
+                                {dots.map((color) => (
+                                  <span
+                                    key={color ?? "default"}
+                                    data-testid="day-dot"
+                                    className={`size-1 rounded-full ${color ? "" : "bg-foreground"}`}
+                                    style={color ? { backgroundColor: color } : undefined}
+                                  />
+                                ))}
+                              </span>
+                            ) : null}
                           </div>
                         );
                       })}

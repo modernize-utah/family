@@ -65,6 +65,8 @@ export type VisibleCalendarEvent = {
   destination: string;
   sourceLabel: string;
   ownerPersonId: string;
+  /** Profile color of the person the event belongs to, or null when they have none. */
+  profileColor?: string | null;
   busyOnly: boolean;
   canEdit: boolean;
 };

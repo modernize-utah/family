@@ -5,7 +5,7 @@ import { EventExportLink } from "@/components/calendar-export";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useNow } from "@/hooks/use-now";
-import { eventsOnDay, fillsDay, formatEventTime, initialScrollMinute, layoutDayEvents, localDateKey, minutesIntoDay } from "@/lib/calendar-view";
+import { eventColorStyle, eventsOnDay, fillsDay, formatEventTime, initialScrollMinute, layoutDayEvents, localDateKey, minutesIntoDay } from "@/lib/calendar-view";
 import { cn } from "@/lib/utils";
 import type { VisibleCalendarEvent } from "@/server/calendar/types";
 
@@ -54,14 +54,15 @@ function EventPopover({
   footer,
 }: Actions & { event: VisibleCalendarEvent; className: string; style?: React.CSSProperties; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const tint = eventColorStyle(event);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
           aria-label={`${event.title}, ${formatEventTime(event)}`}
-          className={cn("overflow-hidden rounded-md px-2 text-left text-xs leading-tight hover:brightness-110 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", eventColor(event), className)}
-          style={style}
+          className={cn("overflow-hidden rounded-md px-2 text-left text-xs leading-tight hover:brightness-110 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", tint ? undefined : eventColor(event), className)}
+          style={tint ? { ...style, ...tint } : style}
         >
           {children}
         </button>

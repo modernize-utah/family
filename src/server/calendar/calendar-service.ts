@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { isIanaTimeZone } from "@/lib/assignment-schedule";
 import { parseUtcDateKey, wallClockToInstant } from "@/lib/calendar-ics";
+import { profileColorOrNull } from "@/lib/person-avatar";
 import type { Actor } from "@/server/auth/actor";
 import { decryptSecret, encryptSecret } from "@/server/privacy/crypto";
 import { findFamilyForUser, getDefaultFamilyForUser, getMembershipForUser } from "@/server/db/family-records";
@@ -19,6 +20,7 @@ import {
   getSourceById,
   getSourceByWatchChannel,
   listAllSelectedSourcesForJob,
+  listCalendarProfileColors,
   listConnectionsForJob,
   listEventsForFamily,
   listSelectedSourcesForFamily,
@@ -480,14 +482,15 @@ export function createCalendarService() {
       const events = await listEventsForFamily(userId, family.id);
       const sources = await listSourcesForFamily(userId, family.id);
       const connections = new Map<string, GoogleCalendarConnection>();
-      const visible: VisibleCalendarEvent[] = [];
+      const visible: Array<{ event: VisibleCalendarEvent; colorPersonId: string }> = [];
       const names = new Map<string, string>();
       for (const event of events) {
         if (!event.sourceId) {
           if (isOrphanedLocalEvent(event)) {
             continue;
           }
-          visible.push(await presentLocalEvent(userId, family.id, personId, event, names));
+          const shown = await presentLocalEvent(userId, family.id, personId, event, names);
+          visible.push({ event: shown, colorPersonId: shown.ownerPersonId });
           continue;
         }
         const source = sources.find((item) => item.id === event.sourceId);
@@ -508,16 +511,18 @@ export function createCalendarService() {
         const canEdit =
           !eventIsBusyLocked(event.visibility, personId, connection.personId) &&
           (source.role === "family" || connection.personId === personId);
-        visible.push(
-          redactCalendarEvent(event, {
+        visible.push({
+          event: redactCalendarEvent(event, {
             viewerPersonId: personId,
             ownerPersonId: connection.personId,
             sourceLabel,
             canEdit,
           }),
-        );
+          // The shared family calendar lives in one member's Google account, so its events follow whoever added them.
+          colorPersonId: source.role === "family" ? (event.createdByPersonId ?? "") : connection.personId,
+        });
       }
-      return visible;
+      return withProfileColors(userId, family.id, visible);
     },
 
     async createEvent(actor: Actor, familyIdOrSlug: string, input: CalendarEventInput) {
@@ -530,7 +535,7 @@ export function createCalendarService() {
           createdByPersonId: personId,
           destination: parsed.destination,
         });
-        return presentLocalEvent(userId, family.id, personId, local);
+        return presentColoredLocalEvent(userId, family.id, personId, local);
       }
       const accessToken = await accessTokenForConnection(target.connection, {
         type: "family",
@@ -580,7 +585,7 @@ export function createCalendarService() {
         if (!updated) {
           throw new NotFoundError("Event not found");
         }
-        return presentLocalEvent(userId, family.id, personId, updated);
+        return presentColoredLocalEvent(userId, family.id, personId, updated);
       }
       const source = await getSourceById(existing.sourceId, { type: "family", familyId: family.id, userId });
       if (!source) {
@@ -728,6 +733,22 @@ async function presentLocalEvent(
     sourceLabel,
     canEdit: canEditLocalEvent(event, viewerPersonId),
   });
+}
+
+async function withProfileColors(
+  userId: string,
+  familyId: string,
+  entries: Array<{ event: VisibleCalendarEvent; colorPersonId: string }>,
+): Promise<VisibleCalendarEvent[]> {
+  const personIds = [...new Set(entries.map((entry) => entry.colorPersonId).filter(Boolean))];
+  const colors = await listCalendarProfileColors(userId, familyId, personIds);
+  return entries.map(({ event, colorPersonId }) => ({ ...event, profileColor: profileColorOrNull(colors.get(colorPersonId)) }));
+}
+
+async function presentColoredLocalEvent(userId: string, familyId: string, viewerPersonId: string, record: CalendarEventRecord) {
+  const event = await presentLocalEvent(userId, familyId, viewerPersonId, record);
+  const [colored] = await withProfileColors(userId, familyId, [{ event, colorPersonId: event.ownerPersonId }]);
+  return colored;
 }
 
 function localFields(parsed: ReturnType<typeof parseEventInput>) {

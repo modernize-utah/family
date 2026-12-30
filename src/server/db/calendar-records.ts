@@ -500,4 +500,18 @@ export async function personDisplayName(userId: string, familyId: string, person
   });
 }
 
+/** Chosen profile colors for the given people in a family. */
+export async function listCalendarProfileColors(userId: string, familyId: string, personIds: string[]) {
+  if (personIds.length === 0) {
+    return new Map<string, string>();
+  }
+  return withScope({ type: "family", familyId, userId }, async (db) => {
+    const rows = await db.person.findMany({
+      where: { id: { in: personIds }, profileColor: { not: null } },
+      select: { id: true, profileColor: true },
+    });
+    return new Map(rows.map((row) => [asString(row.id), asString(row.profileColor)]));
+  });
+}
+
 export { asDate };

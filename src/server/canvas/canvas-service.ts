@@ -1,3 +1,4 @@
+import { profileColorOrNull } from "@/lib/person-avatar";
 import { householdName } from "@/lib/person-name";
 import type { Actor } from "@/server/auth/actor";
 import { isAppAdminEmail } from "@/server/app-admin";
@@ -527,7 +528,7 @@ export function createCanvasService() {
     async listVisibleCalendarEvents(actor: Actor, familyIdOrSlug: string): Promise<VisibleCalendarEvent[]> {
       const { userId, family, membership, personId } = await requireMember(actor, familyIdOrSlug);
       await this.syncFamilyForUser(userId, family.id).catch(() => undefined);
-      const { visible } = await visiblePersonIds(userId, family.id, personId, membership);
+      const { members, visible } = await visiblePersonIds(userId, family.id, personId, membership);
       const feeds = await listCanvasFeedsForFamily(userId, family.id);
       const feedPeople = new Set(feeds.map((feed) => feed.personId));
       const events = await listCanvasEventsForFamily(userId, family.id);
@@ -587,7 +588,8 @@ export function createCanvasService() {
         });
       }
 
-      return visibleEvents;
+      const colors = new Map(members.map((member) => [member.personId, profileColorOrNull(member.person.profileColor)]));
+      return visibleEvents.map((event) => ({ ...event, profileColor: colors.get(event.ownerPersonId) ?? null }));
     },
 
     async syncNow(actor: Actor, familyIdOrSlug?: string) {

@@ -32,6 +32,7 @@ const blank = { googleRecurringEventId: null, etag: "", visibility: "default", s
 jest.mock("../db/calendar-records", () => ({
   currentCalendarPerson: async (userId: string) => ({ id: `p_${userId}` }),
   personDisplayName: async (_u: string, _f: string, id: string) => `Name ${id}`,
+  listCalendarProfileColors: jest.fn(),
   getConnectionForPerson: jest.fn(),
   getFamilyCalendarSetting: jest.fn(),
   getSourceById: jest.fn(),
@@ -76,6 +77,7 @@ beforeEach(() => {
   stored = [];
   jest.resetAllMocks();
   mock(records.getConnectionForPerson).mockResolvedValue(null);
+  mock(records.listCalendarProfileColors).mockResolvedValue(new Map());
   mock(records.getFamilyCalendarSetting).mockResolvedValue(null);
   mock(records.listSourcesForConnection).mockResolvedValue([]);
   mock(records.listSourcesForFamily).mockResolvedValue([]);
@@ -111,6 +113,32 @@ describe("events without Google Calendar", () => {
     await expect(service.updateEvent(ben, "fam", mine!.id, input)).rejects.toThrow(ForbiddenError);
     await expect(service.deleteEvent(ben, "fam", mine!.id)).rejects.toThrow(ForbiddenError);
     await expect(service.updateEvent(ben, "fam", shared!.id, input)).resolves.toMatchObject({ destination: "family" });
+  });
+
+  it("attaches each person's profile color to their events", async () => {
+    mock(records.listCalendarProfileColors).mockResolvedValue(new Map([["p_ada", "#15803D"]]));
+    await expect(service.createEvent(ada, "fam", input)).resolves.toMatchObject({ profileColor: "#15803d" });
+    const shared = await service.createEvent(ada, "fam", { ...input, destination: "family" });
+    await service.createEvent(ben, "fam", input);
+    await expect(service.updateEvent(ben, "fam", shared!.id, input)).resolves.toMatchObject({ profileColor: "#15803d" });
+    const seen = await service.listEvents(ben, "fam");
+    expect(seen.map((event) => event.profileColor)).toEqual(["#15803d", "#15803d", null]);
+  });
+
+  it("colors Google events by calendar owner, or by creator on the family calendar", async () => {
+    mock(records.listCalendarProfileColors).mockResolvedValue(new Map([["p_ada", "#15803d"], ["p_ben", "#9333ea"]]));
+    const connection = { id: "c1", familyId: "fam", personId: "p_ada", expiresAt: null, status: "connected" };
+    const source = { id: "s1", familyId: "fam", connectionId: "c1", googleCalendarId: "g", role: "personal", selected: true, writable: true };
+    mock(records.listSourcesForFamily).mockResolvedValue([source, { ...source, id: "s2", role: "family" }]);
+    mock(records.getConnectionByIdForJob).mockResolvedValue(connection);
+    const event = { ...blank, familyId: "fam", googleEventId: "g1", title: "Swim", description: "", location: "", startsAt: input.startsAt, endsAt: input.endsAt, allDay: false, timeZone: "UTC" };
+    stored = [
+      { ...event, id: "e1", sourceId: "s1", destination: "personal", createdByPersonId: null },
+      { ...event, id: "e2", sourceId: "s2", destination: "family", createdByPersonId: "p_ben" },
+      { ...event, id: "e3", sourceId: "s2", destination: "family", createdByPersonId: null },
+    ];
+    const seen = await service.listEvents(ben, "fam");
+    expect(seen.map((item) => item.profileColor)).toEqual(["#15803d", "#9333ea", null]);
   });
 
   it("reads wall-clock times and all-day dates", async () => {

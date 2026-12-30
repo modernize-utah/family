@@ -143,6 +143,34 @@ describe("calendar panel", () => {
     expect(screen.getByLabelText("Title")).toHaveValue("Park picnic");
   });
 
+  it.each(["month", "week"])("fills events with their person's profile color in %s view", (view) => {
+    mockEvents = [
+      { ...picnic, profileColor: "#facc15" },
+      { ...picnic, id: "event_plain", title: "Plain" },
+    ];
+    render(<CalendarPanel view={view} date="2026-12-28" />);
+    const cell = within(screen.getByLabelText("Select December 28, 2026"));
+    const timeline = within(screen.getByRole("complementary", { name: "Day schedule" }));
+    for (const area of [cell, timeline]) {
+      expect(area.getByRole("button", { name: /Park picnic/ })).toHaveStyle({ backgroundColor: "#facc15", color: "#000000" });
+    }
+    expect(cell.getByRole("button", { name: /Plain/ })).not.toHaveAttribute("style");
+    expect(timeline.getByRole("button", { name: /Plain/ })).toHaveClass("bg-blue-600");
+  });
+
+  it("shows one marker per profile color in year view", () => {
+    mockEvents = [
+      { ...picnic, profileColor: "#15803d" },
+      { ...picnic, id: "event_2", profileColor: "#15803d" },
+      { ...picnic, id: "event_3", profileColor: "#9333ea" },
+    ];
+    render(<CalendarPanel view="year" date="2026-12-28" />);
+    const dots = within(screen.getByLabelText("Select December 28, 2026")).getAllByTestId("day-dot");
+    expect(dots).toHaveLength(2);
+    expect(dots[0]).toHaveStyle({ backgroundColor: "#15803d" });
+    expect(dots[1]).toHaveStyle({ backgroundColor: "#9333ea" });
+  });
+
   it("creates an event without a personal Google connection", async () => {
     mutateAsync.mockReset();
     render(<CalendarPanel view="month" date="2026-12-30" />);

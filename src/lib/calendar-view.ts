@@ -1,3 +1,5 @@
+import { profileColorOrNull, textColorOn } from "@/lib/person-avatar";
+
 export type CalendarView = "year" | "month" | "week" | "day";
 
 export const CALENDAR_VIEWS: { id: CalendarView; label: string }[] = [
@@ -335,4 +337,15 @@ export function initialScrollMinute(placements: Array<{ start: number; end: numb
     return Math.max(0, Math.min(minute - 60, ...ongoing));
   }
   return placements.length > 0 ? Math.max(0, placements[0].start - 30) : 7 * 60;
+}
+
+/** Fills an event with its person's profile color. Undefined keeps the default styling. */
+export function eventColorStyle(event: { profileColor?: string | null }) {
+  const color = profileColorOrNull(event.profileColor);
+  return color ? { backgroundColor: color, color: textColorOn(color) } : undefined;
+}
+
+/** Up to three distinct colors for a day's marker dots. Null stands for events without a profile color. */
+export function dayDotColors(events: Array<{ profileColor?: string | null }>) {
+  return [...new Set(events.map((event) => profileColorOrNull(event.profileColor)))].slice(0, 3);
 }

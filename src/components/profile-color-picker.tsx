@@ -67,7 +67,7 @@ export function ProfileColorPicker({
         </label>
       </div>
       <p id="profileColorHelp" className="text-xs text-muted-foreground">
-        This color identifies you on your avatar.
+        This color identifies you on your avatar and on your calendar events.
       </p>
     </div>
   );
