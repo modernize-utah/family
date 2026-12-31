@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "./api";
-import type { Family, MeResponse, VisibleGoogleTask, VisibleGoogleTaskList } from "./types";
+import { createTurnHooks } from "./turn-hooks";
+import type { Family, FamilyMember, MeResponse, VisibleGoogleTask, VisibleGoogleTaskList } from "./types";
 
 export type CreateTaskInput = { listId: string; title: string; notes?: string; due?: string | null };
 export type UpdateTaskInput = { id: string; title?: string; notes?: string; due?: string | null; completed?: boolean };
@@ -21,6 +22,27 @@ export function createHooks(api: ApiClient) {
         const body = await api<{ family: Family | null }>("/api/v1/families/default");
         return body.family;
       },
+    });
+  }
+
+  function useFamilies() {
+    return useQuery({
+      queryKey: ["families"],
+      queryFn: async () => {
+        const body = await api<{ families: Family[] }>("/api/v1/families");
+        return body.families;
+      },
+    });
+  }
+
+  function useFamilyMembers(familyId: string) {
+    return useQuery({
+      queryKey: ["families", familyId, "members"],
+      queryFn: async () => {
+        const body = await api<{ members: FamilyMember[] }>(`/api/v1/families/${familyId}/members`);
+        return body.members;
+      },
+      enabled: Boolean(familyId),
     });
   }
 
@@ -63,5 +85,5 @@ export function createHooks(api: ApiClient) {
     });
   }
 
-  return { useMe, useDefaultFamily, useTaskLists, useCreateTask, useUpdateTask };
+  return { useMe, useDefaultFamily, useFamilies, useFamilyMembers, useTaskLists, useCreateTask, useUpdateTask, ...createTurnHooks(api) };
 }

@@ -16,17 +16,7 @@ import type {
 } from "@/server/family/types";
 import type { Person } from "@/server/profile/types";
 
-export const { useDefaultFamily } = hooks;
-
-export function useFamilies() {
-  return useQuery({
-    queryKey: ["families"],
-    queryFn: async () => {
-      const body = await api<{ families: Family[] }>("/api/v1/families");
-      return body.families;
-    },
-  });
-}
+export const { useDefaultFamily, useFamilies, useFamilyMembers } = hooks;
 
 export function useFamily(familyId: string) {
   return useQuery({
@@ -34,17 +24,6 @@ export function useFamily(familyId: string) {
     queryFn: async () => {
       const body = await api<{ family: Family }>(`/api/v1/families/${familyId}`);
       return body.family;
-    },
-    enabled: Boolean(familyId),
-  });
-}
-
-export function useFamilyMembers(familyId: string) {
-  return useQuery({
-    queryKey: ["families", familyId, "members"],
-    queryFn: async () => {
-      const body = await api<{ members: FamilyMember[] }>(`/api/v1/families/${familyId}/members`);
-      return body.members;
     },
     enabled: Boolean(familyId),
   });

@@ -36,7 +36,26 @@ export const session = createTokenSession({
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 export const api = createApiClient({ baseUrl: API_URL, tokens: session });
-export const { useMe, useDefaultFamily, useTaskLists, useCreateTask, useUpdateTask } = createHooks(api);
+export const {
+  useMe,
+  useDefaultFamily,
+  useTaskLists,
+  useCreateTask,
+  useUpdateTask,
+  useFamilyMembers,
+  useTurns,
+  useTurn,
+  useAdvanceTurn,
+  useSkipTurn,
+  useGotoTurn,
+  useCompleteTurn,
+  useCheckTurnTask,
+  useCheckTurnChecklistItem,
+  useReviewTurnTask,
+  useReadyAlerts,
+  useDismissReadyAlert,
+  useDismissResponsibilityReminder,
+} = createHooks(api);
 
 const authorizedStream = createAuthorizedFetch({ tokens: session, fetch: streamingFetch as unknown as typeof fetch });
 export const chatFetch = ((input: string, init?: RequestInit) => authorizedStream(String(input), init)) as typeof fetch;

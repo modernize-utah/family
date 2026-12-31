@@ -70,7 +70,9 @@ npx eas-cli@latest build --profile preview --platform all
 
 For push, place `google-services.json` and `GoogleService-Info.plist` in `apps/mobile`, or upload them as EAS file variables named `GOOGLE_SERVICES_JSON` and `GOOGLE_SERVICES_PLIST`. Rebuild the app after adding them. Push does not work in Expo Go.
 
-Shared lists come from Google Tasks, which users connect on the website. Tapping a notification opens the matching page on the website.
+The Chores tab shows responsibilities and turns. People can check off work, review it, and advance turns. Creating and editing them, and writing comments, happens on the website. Shared lists come from Google Tasks, which users connect on the website.
+
+Reminders and "Ready for check" notifications open the matching responsibility in the app. Other notifications open the matching page on the website.
 
 ## Server configuration
 
@@ -97,3 +99,4 @@ Notifications stay hidden in the apps until both the server and the app build ha
 - A test notification, and opening a notification while the app is closed.
 - Capacitor: Android back button, external links, uploads, downloads, and the offline screen.
 - Expo: a task checked off on the phone appears on the website, the session refreshes after 15 minutes, and the assistant is hidden for a child whose parent turned it off.
+- Expo: a child marks a chore ready, a parent approves it from the notification, and a turn advances.

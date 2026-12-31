@@ -1,17 +1,5 @@
-import type { Person } from "@/server/profile/types";
-import type { Family } from "@family/core/types";
-export type { Family };
-
-export type FamilyMember = {
-  id: string;
-  familyId: string;
-  personId: string;
-  kinship: string;
-  accessRole: string;
-  invitedByUserId: string | null;
-  person: Person;
-  pendingInvite: boolean;
-};
+import type { Family, FamilyMember } from "@family/core/types";
+export type { Family, FamilyMember };
 
 export type FamilyInvite = {
   id: string;

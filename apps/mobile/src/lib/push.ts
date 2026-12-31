@@ -1,6 +1,8 @@
+import { notificationRoute } from "@family/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
+import { router, type Href } from "expo-router";
 import { useEffect } from "react";
 import { Alert, PermissionsAndroid, Platform } from "react-native";
 import { api, openWebsite, queryClient } from "./session";
@@ -64,10 +66,13 @@ export function usePush() {
   return { available: Boolean(query.data?.available), enabled: Boolean(query.data?.enabled), toggle, test };
 }
 
-/** The screens behind these notifications only exist on the website for now. */
-function open(url: unknown) {
+/** Opens the matching screen in the app, or the website when the app doesn't have one yet. */
+function open(data: Record<string, unknown> | undefined) {
+  const url = data?.url;
   if (typeof url === "string" && url.startsWith("/") && !url.startsWith("//") && !url.includes("\\") && url !== "/settings/notifications") {
-    openWebsite(url);
+    const route = notificationRoute(url, data?.tag);
+    if (route) router.push(route as Href);
+    else openWebsite(url);
   }
 }
 
@@ -80,16 +85,16 @@ export function usePushListeners() {
       if ((await status()).enabled && (await permitted(false))) await register(token ?? (await sdk.getToken(messaging)));
     };
     resync().catch(() => undefined);
-    sdk.getInitialNotification(messaging).then((message) => open(message?.data?.url), () => undefined);
+    sdk.getInitialNotification(messaging).then((message) => open(message?.data), () => undefined);
     const stops = [
-      sdk.onNotificationOpenedApp(messaging, (message) => open(message.data?.url)),
+      sdk.onNotificationOpenedApp(messaging, (message) => open(message.data)),
       sdk.onTokenRefresh(messaging, (token) => void resync(token).catch(() => undefined)),
       sdk.onMessage(messaging, (message) => {
         void queryClient.invalidateQueries();
         const { title, body } = message.notification ?? {};
         if (!title) return;
         const url = message.data?.url;
-        Alert.alert(title, body, url === "/settings/notifications" ? undefined : [{ text: "Dismiss", style: "cancel" }, { text: "Open", onPress: () => open(url) }]);
+        Alert.alert(title, body, url === "/settings/notifications" ? undefined : [{ text: "Dismiss", style: "cancel" }, { text: "Open", onPress: () => open(message.data) }]);
       }),
     ];
     return () => stops.forEach((stop) => stop());

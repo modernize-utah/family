@@ -1,15 +1,9 @@
 import type { RecurrenceCadence } from "@/server/assignments/constants";
+import { isIanaTimeZone } from "@family/core/dates";
+
+export { isIanaTimeZone };
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-export function isIanaTimeZone(value: string): boolean {
-  try {
-    Intl.DateTimeFormat("en-US", { timeZone: value }).format(new Date());
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function isRecurrenceTime(value: string): boolean {
   return TIME_PATTERN.test(value);

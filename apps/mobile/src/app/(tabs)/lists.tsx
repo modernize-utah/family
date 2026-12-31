@@ -1,11 +1,10 @@
 import type { VisibleGoogleTaskList } from "@family/core";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { Button, Card, Input, Label, Loading, Problem, Screen, useColors } from "@/components/ui";
+import { View } from "react-native";
+import { Button, Card, Checkbox, Input, Label, Loading, Problem, Screen } from "@/components/ui";
 import { openWebsite, useCreateTask, useDefaultFamily, useTaskLists, useUpdateTask } from "@/lib/session";
 
 function TaskList({ familyId, list }: { familyId: string; list: VisibleGoogleTaskList }) {
-  const c = useColors();
   const [title, setTitle] = useState("");
   const create = useCreateTask(familyId);
   const update = useUpdateTask(familyId);
@@ -27,20 +26,14 @@ function TaskList({ familyId, list }: { familyId: string; list: VisibleGoogleTas
         const pending = update.isPending && update.variables?.id === task.id;
         const done = pending ? Boolean(update.variables?.completed) : task.completed;
         return (
-          <Pressable
+          <Checkbox
             key={task.id}
-            accessibilityRole="checkbox"
-            accessibilityLabel={task.title}
-            accessibilityState={{ checked: done, disabled: !task.canEdit }}
+            label={task.title}
+            checked={done}
+            strike
             disabled={!task.canEdit || update.isPending}
-            onPress={() => update.mutate({ id: task.id, completed: !task.completed })}
-            style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }}
-          >
-            <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: done ? c.accent : c.muted, backgroundColor: done ? c.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
-              {done ? <Text style={{ color: c.onAccent, fontWeight: "700" }}>✓</Text> : null}
-            </View>
-            <Label muted={done} style={{ flex: 1, textDecorationLine: done ? "line-through" : "none" }}>{task.title}</Label>
-          </Pressable>
+            onChange={(completed) => update.mutate({ id: task.id, completed })}
+          />
         );
       })}
       {list.canEdit ? (

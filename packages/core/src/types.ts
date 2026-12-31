@@ -50,6 +50,17 @@ export type Family = {
   default: boolean;
 };
 
+export type FamilyMember = {
+  id: string;
+  familyId: string;
+  personId: string;
+  kinship: string;
+  accessRole: string;
+  invitedByUserId: string | null;
+  person: Person;
+  pendingInvite: boolean;
+};
+
 export type ProxyTarget = {
   personId: string;
   displayName: string;
