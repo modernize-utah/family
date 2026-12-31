@@ -14,6 +14,7 @@ import { languageModel, providerOptions } from "@/server/ai/providers";
 import { jsonError } from "@/server/ai/route";
 import { agentRules } from "@/server/ai/rules";
 import { startTurn, type TurnStore } from "@/server/ai/turn";
+import { createWebAccess } from "@/server/ai/web-search";
 import type { Actor } from "@/server/auth/actor";
 import { appOrigin } from "@/server/auth/origin";
 import { issueAgentToken } from "@/server/composition";
@@ -122,6 +123,13 @@ export async function agentChat(actor: Actor, body: unknown): Promise<Response> 
       personId: context.personId,
       family: family ? { id: family.id, name: family.name } : null,
       waitUntil: (work) => after(work),
+      web: turn.web
+        ? {
+            access: createWebAccess(turn.web, { ...context, timeZone: turn.request.timeZone }),
+            names: context.child ? [`${access!.person.givenName ?? ""} ${access!.person.familyName ?? ""}`] : [],
+            ownHosts: ["familyis.life", new URL(appOrigin()).hostname],
+          }
+        : undefined,
     });
   } catch (error) {
     await close?.();

@@ -149,7 +149,7 @@ export async function deleteAiModel(adminUserId: string, id: string) {
 export type AiUsageData = {
   provider: string;
   modelId: string;
-  purpose: "chat" | "moderation" | "palette";
+  purpose: "chat" | "moderation" | "palette" | "web";
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;

@@ -329,6 +329,13 @@ export default function PrivacyPolicyPage() {
           does not use your chats to train AI models.
         </p>
         <p>
+          The assistant can look things up on the web. To search, we send a short search query written by the assistant
+          to OpenAI, Anthropic, xAI, or OpenRouter, which may pass it to a search service. The rest of your chat is not
+          included. The assistant is instructed to keep private family details out of queries, and we refuse queries
+          that contain certain identifiers and contact details. To read a page, our server fetches it from that website
+          without your account details. We store search queries and results with your chat.
+        </p>
+        <p>
           When you ask for complementary color suggestions in My Palette and AI is available, Family is Life sends your
           chosen colors and color notes to one of these providers. The same daily limits and child safeguards apply.
         </p>
@@ -337,7 +344,7 @@ export default function PrivacyPolicyPage() {
           the assistant panel. We also record how much each request used and its estimated cost to enforce daily limits.
         </p>
         <p>
-          Children get a limited assistant. Their messages, attachments, and the replies are checked by an AI model
+          Children get a limited assistant. Their messages, attachments, web lookups, and the replies are checked by an AI model
           before they are shown or saved. When a message is blocked, we record the time and general category without the
           message, and parents may be emailed after several blocks in one day. Parents can turn the assistant off for a
           child.

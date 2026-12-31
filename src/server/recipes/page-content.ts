@@ -225,6 +225,18 @@ export function extractPageContent(html: string): PageContent {
   return { kind: "text", content: text.slice(0, MAX_CONTENT) };
 }
 
+/** The title and readable text of any web page. */
+export function extractReadablePage(html: string): { title: string; text: string } {
+  const page = stripComments(html);
+  const title = clean(splitBlocks(page, "title").blocks[0]?.body ?? "");
+  const body = splitBlocks(page, /<\/head\s*>/i.test(page) ? "head" : "title").rest;
+  const main = splitBlocks(body, "main").blocks[0]?.body ?? splitBlocks(body, "article").blocks[0]?.body;
+  const mainText = main ? htmlToText(main) : "";
+  const recipe = structuredRecipe(page);
+  const text = mainText.length > 300 ? mainText : htmlToText(body);
+  return { title, text: recipe ? `Recipe data: ${recipe}\n\n${text}` : text };
+}
+
 /** A photo the page offers. `declared` is false when it was only guessed from an <img> tag. */
 export type PageImage = { url: string; declared: boolean };
 

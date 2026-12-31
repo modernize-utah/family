@@ -47,6 +47,14 @@ export function aiLimits(env: Env = process.env): AiLimits {
   };
 }
 
+/** `AI_WEB_SEARCH` is "on" (default), "adults", or "off". */
+export function webSearchEnabled(child: boolean, env: Env = process.env): boolean {
+  const mode = env.AI_WEB_SEARCH?.trim().toLowerCase() || "on";
+  if (mode === "adults") return !child;
+  // An unrecognized value turns search off, so a typo never opens it up.
+  return mode === "on";
+}
+
 export function withinChildCeiling(rates: AiRates, limits: AiLimits): boolean {
   return rates.inputRate <= limits.childMaxInputRate && rates.outputRate <= limits.childMaxOutputRate;
 }

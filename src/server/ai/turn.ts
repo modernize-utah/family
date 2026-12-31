@@ -7,7 +7,7 @@ import {
 } from "@/lib/agent-attachments";
 import { unsafeChatMessage, type AiModel } from "@/lib/ai";
 import { attachmentPart, attachmentsIn, kindsOf, TURN_MAX_ATTACHMENTS, withInputs } from "@/server/ai/attachments";
-import { aiLimits, availableModels, defaultModel, startOfUtcDay, usageCost, type TokenUsage } from "@/server/ai/config";
+import { aiLimits, availableModels, defaultModel, startOfUtcDay, usageCost, webSearchEnabled, type TokenUsage } from "@/server/ai/config";
 import {
   appendUserMessage,
   applyApprovals,
@@ -52,6 +52,8 @@ export type PreparedTurn = {
   /** Present for children. Screens content and records blocked attempts. */
   guard: ((stage: SafetyStage, content: string) => ReturnType<typeof screen>) | null;
   recordUsage: (usage: TokenUsage) => Promise<void>;
+  /** Present when this person may look things up on the web. */
+  web: { models: AiModel[]; recordUsage: (model: AiModel, usage: TokenUsage, costUsd: number) => Promise<void> } | null;
   overBudget: () => boolean;
   /** Stores the finished reply and releases the conversation. */
   finish: (reply: ChatMessage | null) => Promise<void>;
@@ -74,6 +76,20 @@ export function usageRecorder(store: TurnStore, scope: PersonScope, model: AiMod
 
 export const cheapestModel = (models: AiModel[]) =>
   [...models].sort((a, b) => a.inputRate + a.outputRate - (b.inputRate + b.outputRate))[0] ?? null;
+
+/**
+ * Gemini is left out because its grounding terms require showing results unchanged with Google's search suggestions.
+ */
+const SEARCH_PROVIDERS = new Set<AiModel["provider"]>(["openai", "anthropic", "xai", "openrouter"]);
+
+/** The cheapest model of the chat's provider, then the cheapest from another provider as a fallback. */
+export function searchModels(models: AiModel[], current: AiModel): AiModel[] {
+  const usable = models.filter((model) => SEARCH_PROVIDERS.has(model.provider));
+  const first = cheapestModel(usable.filter((model) => model.provider === current.provider)) ?? cheapestModel(usable);
+  if (!first) return [];
+  const second = cheapestModel(usable.filter((model) => model.provider !== first.provider));
+  return second ? [first, second] : [first];
+}
 
 /** Validates a chat request and prepares everything one turn needs. */
 export async function startTurn(
@@ -251,6 +267,15 @@ export async function startTurn(
         child,
         guard,
         recordUsage: usageRecorder(store, scope, model, "chat", addCost),
+        web: webSearchEnabled(child, deps.env)
+          ? {
+              models: searchModels(models, model),
+              async recordUsage(used, usage, costUsd) {
+                addCost(costUsd);
+                await store.recordUsage(scope, { provider: used.provider, modelId: used.modelId, purpose: "web", ...usage, costUsd });
+              },
+            }
+          : null,
         overBudget: () => spent >= budget,
         async finish(reply) {
           if (done) {

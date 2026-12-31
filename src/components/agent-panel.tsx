@@ -16,9 +16,11 @@ import { AgentApprovalFields } from "@/components/agent-approval-fields";
 import { fileParts, PendingAttachments, SentAttachments, sentKinds, useAttachments } from "@/components/agent-attachments";
 import { AgentFieldToken, useAgentFields } from "@/components/agent-fields";
 import { AgentMarkdown } from "@/components/agent-markdown";
+import { AgentWebSources } from "@/components/agent-web-sources";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ATTACHMENT_ACCEPT, attachmentIdFromUrl, modelFitsAttachments, modelForAttachments, pastedFiles, type AttachmentKind } from "@/lib/agent-attachments";
+import { isWebTool } from "@/lib/agent-web";
 import { collectNames, errorMessage, humanize } from "@/lib/agent-view";
 import {
   AGENT_MESSAGE_MAX,
@@ -70,11 +72,13 @@ function ToolActivity({
   part,
   names,
   active,
+  child,
   onDecide,
 }: {
   part: ToolPart;
   names: Map<string, string>;
   active: boolean;
+  child: boolean;
   onDecide: (id: string, approved: boolean) => void;
 }) {
   const name = getToolName(part);
@@ -95,20 +99,32 @@ function ToolActivity({
       </div>
     );
   }
-  const output = part.output as { error?: unknown } | undefined;
+  const output = part.output as { error?: unknown; query?: unknown } | undefined;
   const failure = part.state === "output-error" ? part.errorText : typeof output?.error === "string" ? output.error : null;
   const skipped = part.state === "output-denied" || part.state === "approval-requested" || (part.state === "approval-responded" && !part.approval.approved);
   const done = part.state === "output-available";
   if (name === "load_tools" && (done || failure)) return null;
   const Icon = failure ? TriangleAlert : skipped ? Minus : done ? Check : active ? Loader2 : Minus;
-  return (
+  const web = isWebTool(name);
+  // Only a finished lookup shows its query, because that one has been checked.
+  const query = web && done && typeof output?.query === "string" ? output.query : "";
+  const shown = web && failure ? (child ? "Not available" : failure.split(/(?<=\.)\s/)[0]) : failure;
+  const line = (
     <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
       <Icon className={cn("mt-0.5 size-3.5 shrink-0", Icon === Loader2 && "animate-spin")} aria-hidden />
       <span className="min-w-0">
         {title}
-        {failure ? `: ${failure}` : skipped ? " (cancelled)" : ""}
+        {query ? `: ${query}` : ""}
+        {shown ? `: ${shown}` : skipped ? " (cancelled)" : ""}
       </span>
     </p>
+  );
+  if (!web || !done || failure) return line;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {line}
+      <AgentWebSources output={output} linkable={!child} />
+    </div>
   );
 }
 
@@ -178,7 +194,7 @@ function Conversation({
   const names = useMemo(
     () =>
       collectNames(
-        messages.flatMap((m) => m.parts.flatMap((p) => (isToolUIPart(p) && p.output ? [p.output] : []))),
+        messages.flatMap((m) => m.parts.flatMap((p) => (isToolUIPart(p) && p.output && !isWebTool(getToolName(p)) ? [p.output] : []))),
         new Map(familyId && familyName ? [[familyId, familyName]] : []),
       ),
     [messages, familyId, familyName],
@@ -311,6 +327,7 @@ function Conversation({
                       key={part.toolCallId}
                       part={part}
                       names={names}
+                      child={status.child}
                       active={message === last && (part.state !== "approval-requested" || !busy)}
                       onDecide={(approvalId, approved) => void addToolApprovalResponse({ id: approvalId, approved })}
                     />

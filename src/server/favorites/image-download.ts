@@ -102,6 +102,28 @@ const PAGE: FetchProfile = {
       : `That link is not a web page. ${PAGE_FALLBACK}`,
 };
 
+const WEB: FetchProfile = {
+  ...PAGE,
+  headers: {
+    ...PAGE.headers,
+    accept: "text/html,application/xhtml+xml,text/plain;q=0.9,application/pdf;q=0.8",
+    "user-agent": "Mozilla/5.0 (compatible; FamilyWebReader/1.0)",
+  },
+  statusMessage: (status) => {
+    if ([401, 402, 403, 429, 451].includes(status)) {
+      return "That site blocked access or requires a login.";
+    }
+    if (status === 404 || status === 410) {
+      return "That page could not be found.";
+    }
+    return `That page could not be loaded (HTTP ${status}).`;
+  },
+  acceptType: (contentType) =>
+    !contentType || /^(text\/(html|plain|markdown)|application\/(xhtml\+xml|pdf|json))/i.test(contentType)
+      ? null
+      : "That link is not a web page or PDF.",
+};
+
 function parsePublicUrl(profile: FetchProfile, value: string, base?: URL): URL {
   let url: URL;
   try {
@@ -293,8 +315,7 @@ export async function downloadImage(value: string, deps?: DownloadDeps): Promise
   return (await download(IMAGE, value, deps)).data;
 }
 
-export async function downloadPage(value: string, deps?: DownloadDeps): Promise<{ html: string; url: URL }> {
-  const { data, contentType, url } = await download(PAGE, value, deps);
+export function decodePage(data: Buffer, contentType: string): string {
   const charset = /charset=["']?([\w-]+)/i.exec(contentType)?.[1] ?? "utf-8";
   let decoder: TextDecoder;
   try {
@@ -302,5 +323,15 @@ export async function downloadPage(value: string, deps?: DownloadDeps): Promise<
   } catch {
     decoder = new TextDecoder("utf-8");
   }
-  return { html: decoder.decode(data), url };
+  return decoder.decode(data);
+}
+
+export async function downloadPage(value: string, deps?: DownloadDeps): Promise<{ html: string; url: URL }> {
+  const { data, contentType, url } = await download(PAGE, value, deps);
+  return { html: decodePage(data, contentType), url };
+}
+
+/** Downloads a public page or PDF for the assistant to read. */
+export function downloadWebPage(value: string, deps?: DownloadDeps) {
+  return download(WEB, value, deps);
 }

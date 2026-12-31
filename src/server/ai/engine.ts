@@ -20,6 +20,7 @@ import {
   type UIMessageChunk,
 } from "ai";
 import { z } from "zod";
+import { READ_WEB_PAGE, SEARCH_WEB } from "@/lib/agent-web";
 import { attachmentsIn, convertWithAttachments, nativeFile, withInputs } from "@/server/ai/attachments";
 import type { TokenUsage } from "@/server/ai/config";
 import {
@@ -31,8 +32,9 @@ import {
   recentHistory,
   type ChatMessage,
 } from "@/server/ai/conversation";
-import { MODERATION_INSTRUCTIONS, readableText, SAFETY_CATEGORIES, type Moderator } from "@/server/ai/safety";
+import { MODERATION_INSTRUCTIONS, readableText, SAFETY_CATEGORIES, WEB_MODERATION_NOTE, type Moderator } from "@/server/ai/safety";
 import { reviewReply, TURN_TIMEOUT_MS, type PreparedTurn } from "@/server/ai/turn";
+import { createWebSession, QUERY_MAX, trimWebHistory, webInstructions, type WebAccess } from "@/server/ai/web";
 import type { AgentAttachmentData } from "@/server/db/ai-records";
 import { needsApproval, TOOL_GROUPS, type ToolGroup, type ToolRisk } from "@/server/tools/types";
 
@@ -51,7 +53,7 @@ export const tokenUsage = (usage: LanguageModelUsage): TokenUsage => ({
 
 type Options = Record<string, Record<string, unknown>>;
 
-const STAGE_LABELS = { input: "Message written by a child", output: "Assistant reply for a child", tool: "Change the assistant wants to save for a child" };
+const STAGE_LABELS = { input: "Message written by a child", output: "Assistant reply for a child", tool: "Change the assistant wants to save for a child", web: "Web lookup for a child" };
 
 export function createModerator(model: LanguageModel, record: (usage: TokenUsage) => Promise<void>, providerOptions?: Options): Moderator {
   return async (stage, content) => {
@@ -59,7 +61,7 @@ export function createModerator(model: LanguageModel, record: (usage: TokenUsage
     for (let start = 0; start < content.length; start += 20_000) {
       const result = await generateText({
         model,
-        instructions: MODERATION_INSTRUCTIONS,
+        instructions: stage === "web" ? `${MODERATION_INSTRUCTIONS}\n\n${WEB_MODERATION_NOTE}` : MODERATION_INSTRUCTIONS,
         prompt: `${STAGE_LABELS[stage]}, encoded as a JSON string:\n${JSON.stringify(content.slice(Math.max(0, start - 500), start + 20_000))}`,
         output: Output.object({ schema: z.object({ category: z.enum(SAFETY_CATEGORIES) }) }),
         maxOutputTokens: 2000,
@@ -210,6 +212,7 @@ export async function runTurn(
     personId: string;
     family: { id: string; name: string } | null;
     waitUntil?: (work: Promise<unknown>) => void;
+    web?: { access: WebAccess; names?: string[]; ownHosts?: string[] };
   },
 ): Promise<Response> {
   const { source } = deps;
@@ -217,6 +220,20 @@ export async function runTurn(
   const selection = createToolSelection(source.tools, turn.request.page, history);
   const byName = new Map(source.tools.map((item) => [item.name, item]));
   const groups = selection.available();
+  const guard = turn.guard;
+  const web =
+    deps.web && turn.web
+      ? createWebSession({
+          ...deps.web,
+          history,
+          child: turn.child,
+          guard: guard && ((content) => guard("web", content)),
+          overBudget: turn.overBudget,
+          ids: [deps.personId, ...(deps.family ? [deps.family.id] : [])],
+        })
+      : null;
+  const canSearch = Boolean(web && deps.web?.access.search);
+  const webTools = web ? [...(canSearch ? [SEARCH_WEB] : []), READ_WEB_PAGE] : [];
 
   const tools: ToolSet = {
     [LOAD_TOOLS]: tool({
@@ -229,6 +246,22 @@ export async function runTurn(
       },
     }),
   };
+  if (web && canSearch) {
+    tools[SEARCH_WEB] = tool({
+      title: "Search the web",
+      description: "Search the public web for current facts. Returns a summary and the sources it came from. The query leaves the Family app, so keep private details out of it.",
+      inputSchema: z.object({ query: z.string().min(2).max(QUERY_MAX).describe("A short, self-contained search query.") }),
+      execute: (input, { abortSignal }) => web.search(input.query, abortSignal),
+    });
+  }
+  if (web) {
+    tools[READ_WEB_PAGE] = tool({
+      title: "Read web page",
+      description: "Read the text of a public web page or PDF. Works only for links the user wrote in this chat and sources returned by a web search.",
+      inputSchema: z.object({ url: z.string().min(4).max(2000).describe("The link, exactly as given.") }),
+      execute: (input) => web.read(input.url),
+    });
+  }
   for (const item of source.tools) {
     tools[item.name] = tool({
       title: item.title,
@@ -242,7 +275,9 @@ export async function runTurn(
           }
         }
         try {
-          return limitToolOutput(await source.call(item.name, input));
+          const output = limitToolOutput(await source.call(item.name, input));
+          web?.observe(item.name, output);
+          return output;
         } catch {
           return { error: "Something went wrong" };
         }
@@ -262,15 +297,26 @@ export async function runTurn(
       timeZone: turn.request.timeZone,
       groups,
       hasAttachments: attachmentsIn(history).length > 0,
+      web: web ? webInstructions({ canSearch, child: turn.child }) : undefined,
     }),
-    messages: await convertWithAttachments(history, turn.attachments, withInputs(turn.model), (messages) =>
+    messages: await convertWithAttachments(trimWebHistory(history), turn.attachments, withInputs(turn.model), (messages) =>
       convertToModelMessages(asUi(messages), { tools, ignoreIncompleteToolCalls: true }),
     ),
     tools,
-    prepareStep: () => ({ activeTools: selection.active() }),
+    prepareStep: () => ({ activeTools: [...webTools, ...selection.active()] }),
     toolApproval: ({ toolCall }) => {
       const item = byName.get(toolCall.toolName);
-      return item && needsApproval(item, toolCall.input, turn.child) ? "user-approval" : undefined;
+      if (!item) return undefined;
+      if (needsApproval(item, toolCall.input, turn.child)) return "user-approval";
+      if (!web?.exposed()) return undefined;
+      // Text from the web could be steering the assistant, so the user confirms what happens next.
+      if (item.risk !== "read") return "user-approval";
+      if (item.name === "recipes_import_preview") {
+        const { url, imageUrls } = (toolCall.input ?? {}) as { url?: unknown; imageUrls?: unknown };
+        const links = [url, ...(Array.isArray(imageUrls) ? imageUrls : [])].filter(Boolean);
+        if (links.some((link) => !web.known(link))) return "user-approval";
+      }
+      return undefined;
     },
     stopWhen: [isStepCount(MAX_STEPS), () => turn.overBudget()],
     maxOutputTokens: Math.min(turn.model.maxOutputTokens || 8000, turn.child ? 4000 : 8000),

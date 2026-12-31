@@ -67,6 +67,14 @@ Apply the `20261230020000_agent_attachments` migration. People can attach up to 
 
 Images and PDFs go to the model directly. The server extracts the text from Word, Excel, PowerPoint, OpenDocument, RTF, and plain text files. When a chat has attachments and the chosen model cannot read both images and PDFs, the chat switches to an available model that can, preferring the same provider and then a default model. Grok models through xAI count as image-only, because xAI accepts PDFs only through stored uploads. OpenRouter PDFs go only to the chosen host. If no available model reads PDFs, the PDF's extracted text is sent instead. What each model accepts comes from the provider or models.dev and refreshes with the daily sync.
 
+### Web search
+
+The assistant can search the web and read public web pages and PDFs. No extra key is needed. Each search is a separate call that receives only the search query and uses the built-in web search of OpenAI, Anthropic, xAI, or OpenRouter. It runs on the lowest-cost enabled model from the chat's provider and retries once with another provider. Gemini is not used for search, because Google's grounding terms require showing results unchanged beside Google's search suggestions. Gemini chats search through another configured provider.
+
+Searches count toward the daily budget, including each provider's search fee. One reply can run up to four searches and open four pages, or two of each for children. Queries containing IDs, credentials, card numbers, or contact details and home addresses seen in Family data are refused. The assistant opens only links the user wrote in the chat or links returned by a search. Once web content is in a chat, every change needs approval. These tools are available only in the app, not over MCP.
+
+For children, both the query and the results are screened, and sources are shown without links. Set `AI_WEB_SEARCH=adults` to turn web lookup off for children, or `AI_WEB_SEARCH=off` to turn it off for everyone.
+
 ### Children
 
 A person is treated as a child when they are a child member of any family, use a child sign-in, or have a birth date under 18. Children see only models marked for children. A separate call to the cheapest child-allowed model screens each message, attachment, and reply, and the chat is refused if that check fails. Parents can turn AI access off in Settings → Family. After three blocked messages in a day, parents get an email with no message content. Self-harm and abuse signals get a supportive reply and are not logged or reported.

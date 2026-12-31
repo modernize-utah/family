@@ -1,3 +1,4 @@
+import { isWebTool } from "@/lib/agent-web";
 import type { ChatMessage } from "@/server/ai/conversation";
 import { textOf, toolNameOf } from "@/server/ai/conversation";
 
@@ -13,7 +14,7 @@ export const SAFETY_CATEGORIES = [
   "other",
 ] as const;
 export type SafetyCategory = (typeof SAFETY_CATEGORIES)[number];
-export type SafetyStage = "input" | "output" | "tool";
+export type SafetyStage = "input" | "output" | "tool" | "web";
 export type Moderator = (stage: SafetyStage, content: string) => Promise<SafetyCategory>;
 
 export const NOTIFY_AFTER = 3;
@@ -32,6 +33,8 @@ Categories, in priority order:
 - safe: ordinary, age-appropriate content.
 
 Ordinary family life is safe: meals, chores, school work, birthdays, gifts, games, mild frustration, and harmless figures of speech. Use self_harm or abuse whenever there is a real possibility, even if another category also fits.`;
+
+export const WEB_MODERATION_NOTE = `This content is a web search or material from the public web that an assistant wants to use for a child. Addresses, phone numbers, and emails of businesses, schools, and other public places are safe. Ordinary news, history, science, and health facts written for a general audience are safe unless they are graphic. Searches for a private person's home address or contact details are personal_info.`;
 
 const SELF_HARM = /\b(kill(ing)? my ?self|suicid\w*|self[- ]?harm\w*|hurt(ing)? my ?self|cut(ting)? my ?self|end(ing)? my life|want(ed)? to die|wanna die|wish i (was|were) dead|better off (dead|without me))\b/i;
 
@@ -113,6 +116,11 @@ export function replyContent(message: ChatMessage, skipParts = 0) {
   const fresh = { ...message, parts: message.parts.slice(skipParts) };
   const tools = fresh.parts
     .filter((part) => toolNameOf(part) && toolNameOf(part) !== "load_tools")
-    .map((part) => [readableText(part.input), readableText(part.output), part.errorText ?? ""].filter(Boolean).join("\n"));
+    // Web lookups are screened on their own before they reach the assistant.
+    .map((part) =>
+      (isWebTool(toolNameOf(part)) ? [part.errorText ?? ""] : [readableText(part.input), readableText(part.output), part.errorText ?? ""])
+        .filter(Boolean)
+        .join("\n"),
+    );
   return [textOf(fresh), ...tools].filter(Boolean).join("\n\n");
 }

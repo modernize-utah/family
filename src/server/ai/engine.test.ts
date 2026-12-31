@@ -5,6 +5,7 @@ import { connectMcp, createModerator, runTurn, type AgentToolSource } from "@/se
 import { SUPPORT_REPLY, type SafetyCategory } from "@/server/ai/safety";
 import { CHAT_ID, chatBody, memoryStore, TEST_ENV } from "@/server/ai/test-fixtures";
 import { startTurn } from "@/server/ai/turn";
+import type { WebAccess } from "@/server/ai/web";
 import { createRegistryServer } from "@/server/mcp/registry-server";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import { createToolRegistry } from "@/server/tools/registry";
@@ -30,7 +31,7 @@ function chunks(step: Step, index: number): any[] {
       ];
 }
 
-function setup(child = false, verdict: (stage: string) => SafetyCategory = () => "safe") {
+function setup(child = false, verdict: (stage: string) => SafetyCategory = () => "safe", web?: WebAccess) {
   const memory = memoryStore();
   const call = jest.fn(async (name: string) => ({ ran: name }));
   const schema = { type: "object", properties: { familyId: { type: "string" } } };
@@ -64,7 +65,7 @@ function setup(child = false, verdict: (stage: string) => SafetyCategory = () =>
     });
     const work: Promise<unknown>[] = [];
     const response = await runTurn(start.turn, {
-      model, source, rules: "rules", name: "Ada", personId: "p1", family: null, waitUntil: (w) => void work.push(w),
+      model, source, rules: "rules", name: "Ada", personId: "p1", family: null, waitUntil: (w) => void work.push(w), web: web && { access: web },
     });
     const text = await response.text();
     await Promise.all(work);
@@ -178,4 +179,33 @@ it("sends attachments to the model and stores only references", async () => {
   expect(prompt).toContain('"mediaType":"image/jpeg"');
   expect(prompt).toContain("Picnic at noon");
   expect(t.stored().messages[0].parts[0]).toMatchObject({ type: "file", url: "/api/agent/attachments/f1" });
+});
+
+const webAccess = (): WebAccess => ({
+  search: async () => ({ summary: "Tacos are popular.", sources: [{ title: "Food", url: "https://example.com/tacos" }] }),
+  read: async (url) => ({ url, title: "Food", text: "Tacos are a popular dinner for families everywhere." }),
+});
+
+it("searches the web and then asks before changing anything", async () => {
+  const t = setup(false, undefined, webAccess());
+  await t.send([{ tool: "meal_create", input: {} }, { text: "Saved" }]);
+  expect(t.call).toHaveBeenCalledTimes(1);
+  await t.send([
+    { tool: "search_web", input: { query: "popular dinners" } },
+    { tool: "read_web_page", input: { url: "https://example.com/tacos" } },
+    { tool: "meal_create", input: {} },
+  ]);
+  expect(t.offered[0]).toEqual(expect.arrayContaining(["search_web", "read_web_page"]));
+  expect(JSON.stringify(t.prompts[0])).toContain("Looking things up on the web");
+  expect(JSON.stringify(t.prompts.at(-1))).toContain("popular dinner for families");
+  expect(t.call).toHaveBeenCalledTimes(1);
+  await t.send([{ text: "Saved again" }], chatBody({ approvals: [{ id: t.approvalId(), approved: true }] }));
+  expect(t.call).toHaveBeenCalledTimes(2);
+});
+
+it("screens web lookups for children", async () => {
+  const t = setup(true, (stage) => (stage === "web" ? "other" : "safe"), webAccess());
+  await t.send([{ tool: "search_web", input: { query: "popular dinners" } }, { text: "Ask a parent." }]);
+  expect(JSON.stringify(t.stored().messages)).not.toContain("Tacos");
+  expect(t.safety).toEqual([{ stage: "web", category: "other", notified: false }]);
 });
