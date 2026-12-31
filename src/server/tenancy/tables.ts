@@ -72,6 +72,9 @@ export const FAMILY_TABLES = [
   "mcp_oauth_codes",
   "mcp_oauth_grants",
   "push_subscriptions",
+  "mobile_auth_codes",
+  "mobile_sessions",
+  "mobile_push_devices",
   "dashboards",
   "color_palettes",
 ] as const;

@@ -94,6 +94,9 @@ export type ScopedClient = {
   mcpOAuthCode: Delegate;
   mcpOAuthGrant: Delegate;
   pushSubscription: Delegate;
+  mobileAuthCode: Delegate;
+  mobileSession: Delegate;
+  mobilePushDevice: Delegate;
   dashboard: Delegate;
   colorPalette: Delegate;
   $queryRaw: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
@@ -162,6 +165,10 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "push") {
     await tx.$executeRaw`SELECT set_config('app.push', '1', true)`;
+    return;
+  }
+  if (mode.type === "mobile-auth") {
+    await tx.$executeRaw`SELECT set_config('app.mobile_auth', '1', true)`;
     return;
   }
   if (mode.type === "mcp-oauth") {

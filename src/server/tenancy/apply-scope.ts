@@ -21,6 +21,7 @@ export type ScopeMode =
   | { type: "ai-job" }
   | { type: "mcp-oauth" }
   | { type: "push" }
+  | { type: "mobile-auth" }
   | { type: "app-admin"; userId: string }
   | { type: "provision"; tenantId: string };
 
@@ -513,8 +514,15 @@ export function applyScope(
   }
 
   if (mode.type === "push") {
-    if (model !== "PushSubscription") {
+    if (model !== "PushSubscription" && model !== "MobilePushDevice") {
       throw new TenantScopeError("Push delivery cannot access this model");
+    }
+    return args;
+  }
+
+  if (mode.type === "mobile-auth") {
+    if (model !== "MobileAuthCode" && model !== "MobileSession") {
+      throw new TenantScopeError("Mobile auth cannot access this model");
     }
     return args;
   }

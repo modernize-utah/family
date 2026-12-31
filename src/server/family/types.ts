@@ -1,15 +1,6 @@
 import type { Person } from "@/server/profile/types";
-
-export type Family = {
-  id: string;
-  name: string;
-  slug: string;
-  description: string;
-  createdByUserId: string;
-  createdAt: string;
-  updatedAt: string;
-  default: boolean;
-};
+import type { Family } from "@family/core/types";
+export type { Family };
 
 export type FamilyMember = {
   id: string;

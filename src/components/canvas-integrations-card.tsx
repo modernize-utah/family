@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { ConnectOnWebsite } from "@/components/native-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,7 @@ import {
   useDisconnectCanvas,
   useDisconnectCanvasCalendar,
 } from "@/hooks/use-canvas";
+import { inNativeShell } from "@/lib/native-shell";
 
 export function CanvasIntegrationsCard() {
   const searchParams = useSearchParams();
@@ -27,6 +29,7 @@ export function CanvasIntegrationsCard() {
   const [accessToken, setAccessToken] = useState("");
   const [feedUrl, setFeedUrl] = useState("");
   const [needsToken, setNeedsToken] = useState(false);
+  const [needsWebsite, setNeedsWebsite] = useState(false);
   const canvasError = searchParams.get("canvasError");
   const canvasConnected = searchParams.get("canvasConnected");
 
@@ -34,6 +37,10 @@ export function CanvasIntegrationsCard() {
     event.preventDefault();
     const started = await connect.mutateAsync(canvasUrl);
     if (started.mode === "oauth" && started.url) {
+      if (inNativeShell()) {
+        setNeedsWebsite(true);
+        return;
+      }
       window.location.href = started.url;
       return;
     }
@@ -108,6 +115,7 @@ export function CanvasIntegrationsCard() {
             </div>
           </form>
         ) : null}
+        {needsWebsite ? <ConnectOnWebsite /> : null}
         {needsToken ? (
           <form className="flex flex-col gap-2" onSubmit={onToken}>
             <Label htmlFor="canvas-token">Temporary Canvas access token</Label>

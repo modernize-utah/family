@@ -36,6 +36,15 @@ export async function signInChildWithMuAuth(formData?: FormData) {
   redirect(muAuthChildSignInUrl(authorizeUrl));
 }
 
+/** Ends the browser session and returns to sign-in, keeping the destination. */
+export async function switchAccountAction(formData?: FormData) {
+  const redirectTo = requestedRedirect(formData);
+  const store = await cookies();
+  store.delete(ACTING_PERSON_COOKIE);
+  await signOut({ redirect: false });
+  redirect(`/sign-in?callbackUrl=${encodeURIComponent(redirectTo)}`);
+}
+
 export async function signOutAction() {
   const store = await cookies();
   store.delete(ACTING_PERSON_COOKIE);

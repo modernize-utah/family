@@ -1,6 +1,9 @@
+import { isWrapperUserAgent } from "@family/mobile-auth";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
+import { NativeSignIn } from "@/components/native-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { signInChildWithMuAuth, signInWithMuAuth } from "@/server/auth/actions";
@@ -20,6 +23,7 @@ export default async function SignInPage({
   const { callbackUrl, error } = await searchParams;
   const redirectTo = signInRedirectPath(callbackUrl);
   const configured = muAuthConfigured();
+  const wrapper = isWrapperUserAgent((await headers()).get("user-agent"));
 
   return (
     <main id="main" className="flex flex-1 items-center justify-center p-6">
@@ -31,12 +35,16 @@ export default async function SignInPage({
             {configured
               ? error
                 ? "Modernize Utah could not complete sign-in. Try again."
-                : "Choose Parent Signin or Child Signin."
+                : wrapper
+                  ? "Sign in with your parent or child account in your browser."
+                  : "Choose Parent Signin or Child Signin."
               : "Use your Modernize Utah account. New and returning accounts use the same sign-in."}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {configured ? (
+          {configured && wrapper ? (
+            <NativeSignIn />
+          ) : configured ? (
             <>
               <form action={signInWithMuAuth}>
                 <input type="hidden" name="redirectTo" value={redirectTo} />

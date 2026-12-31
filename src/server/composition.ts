@@ -1,6 +1,7 @@
 import { authenticateRequest } from "@/server/auth/authenticate";
 import { authenticateMcpRequest, signAgentToken } from "@/server/auth/mcp-auth";
 import { oauthStore } from "@/server/db/oauth-records";
+import { authenticateMobile, presentsCredential } from "@/server/mobile/auth";
 import { createOAuthServer } from "@/server/oauth/server";
 import type { Actor } from "@/server/auth/actor";
 import { verifyAccessToken, signAccessToken } from "@/server/auth/jwt";
@@ -62,6 +63,9 @@ export async function authenticateProduction(request: Request): Promise<Actor | 
   });
   if (credentialed) {
     return credentialed;
+  }
+  if (presentsCredential(request.headers)) {
+    return authenticateMobile(request);
   }
   return authenticateSessionActor(request);
 }

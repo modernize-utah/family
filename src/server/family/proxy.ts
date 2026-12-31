@@ -1,30 +1,13 @@
 import type { Person } from "@/server/profile/types";
+import type { ProxyTarget, ProxyState } from "@family/core/types";
+
+export type { ProxyTarget, ProxyState };
 
 export type ProxyMembership = {
   familyId: string;
   familyName: string;
   personId: string;
   kinship: string;
-};
-
-export type ProxyTarget = {
-  personId: string;
-  displayName: string;
-  slug: string;
-  username: string | null;
-  hasAccount: boolean;
-  familyNames: string[];
-  /** Profile photo, when the signed-in user may see it. */
-  image?: string | null;
-  profileColor?: string | null;
-};
-
-export type ProxyState = {
-  active: boolean;
-  actingPerson: Person | null;
-  targets: ProxyTarget[];
-  /** The signed-in user, who stays the same while switched to another member. */
-  self?: { displayName: string; image: string | null; profileColor?: string | null };
 };
 
 type RankedProxyTarget = ProxyTarget & { birthDate: string | null };

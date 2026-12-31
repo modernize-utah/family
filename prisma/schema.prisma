@@ -22,6 +22,9 @@ model User {
   apiKeys          ApiKey[]
   mcpOAuthCodes    McpOAuthCode[]
   mcpOAuthGrants   McpOAuthGrant[]
+  mobileAuthCodes  MobileAuthCode[]
+  mobileSessions   MobileSession[]
+  mobilePushDevices MobilePushDevice[]
   pushSubscriptions PushSubscription[]
 
   @@map("users")
@@ -53,6 +56,7 @@ model Session {
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   pushSubscriptions PushSubscription[]
+  mobilePushDevices MobilePushDevice[]
 
   @@map("sessions")
 }
@@ -225,6 +229,7 @@ model Person {
   dashboards Dashboard[]
   colorPalette ColorPalette?
   pushSubscriptions PushSubscription[]
+  mobilePushDevices MobilePushDevice[]
 
   @@map("persons")
 }
@@ -1655,6 +1660,61 @@ model PushSubscription {
   @@index([userId])
   @@index([sessionId])
   @@map("push_subscriptions")
+}
+
+model MobileAuthCode {
+  id            String   @id
+  hash          String   @unique
+  clientId      String   @map("client_id")
+  userId        String   @map("user_id")
+  redirectUri   String   @map("redirect_uri")
+  codeChallenge String   @map("code_challenge")
+  expiresAt     DateTime @map("expires_at")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("mobile_auth_codes")
+}
+
+model MobileSession {
+  id                  String             @id
+  clientId            String             @map("client_id")
+  userId              String             @map("user_id")
+  refreshHash         String             @unique @map("refresh_hash")
+  previousRefreshHash String?            @map("previous_refresh_hash")
+  rotatedAt           DateTime?          @map("rotated_at")
+  expiresAt           DateTime           @map("expires_at")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushDevices         MobilePushDevice[]
+
+  @@index([userId])
+  @@index([previousRefreshHash])
+  @@map("mobile_sessions")
+}
+
+/// An FCM device tied to exactly one sign-in: a web session (wrapper) or a mobile session (Expo).
+model MobilePushDevice {
+  id              String         @id
+  personId        String         @map("person_id")
+  userId          String         @map("user_id")
+  sessionId       String?        @map("session_id")
+  mobileSessionId String?        @map("mobile_session_id")
+  token           String         @unique
+  platform        String
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  person          Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session         Session?       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  mobileSession   MobileSession? @relation(fields: [mobileSessionId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
+  @@index([userId])
+  @@index([sessionId])
+  @@index([mobileSessionId])
+  @@map("mobile_push_devices")
 }
 
 model Dashboard {

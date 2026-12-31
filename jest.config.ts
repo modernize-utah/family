@@ -7,7 +7,8 @@ const config: Config = {
   coverageProvider: "v8",
   testEnvironment: "node",
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
-  testPathIgnorePatterns: ["<rootDir>/e2e/", "<rootDir>/.next/", "<rootDir>/src/generated/"],
+  modulePathIgnorePatterns: ["<rootDir>/apps/"],
+  testPathIgnorePatterns: ["<rootDir>/e2e/", "<rootDir>/apps/", "<rootDir>/.next/", "<rootDir>/src/generated/"],
 };
 
 const jestConfig = async () => {

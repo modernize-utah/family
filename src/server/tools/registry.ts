@@ -262,7 +262,7 @@ export function createToolRegistry(deps: {
   interests?: InterestsService;
 }): ToolRegistry {
   // Tools never run with browser-session privileges.
-  const actor: Actor = deps.actor.method === "session" ? { ...deps.actor, method: "jwt" } : deps.actor;
+  const actor: Actor = deps.actor.method === "session" || deps.actor.method === "mobile" ? { ...deps.actor, method: "jwt" } : deps.actor;
   const context: ToolContext = { actor, child: deps.child, api: deps.api, fields: deps.fields };
   const all = actor.userId
     ? [...CUSTOM_TOOLS, ...ROUTE_TOOLS, ...(deps.favorites ? favoriteDefinitions(actor, deps.favorites, deps.fields) : []), ...(deps.interests ? interestDefinitions(actor, deps.interests) : []), ...(deps.recipes ? recipesTools(actor, deps.recipes, deps.child) : [])]

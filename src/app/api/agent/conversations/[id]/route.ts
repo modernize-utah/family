@@ -1,11 +1,11 @@
 import { resolveAgentAccess } from "@/server/ai/access";
-import { jsonError, withAgentSession } from "@/server/ai/route";
+import { jsonError, withAgentUser } from "@/server/ai/route";
 import { deleteAgentConversation, findAgentConversation } from "@/server/db/ai-records";
 
 type Context = { params: Promise<{ id: string }> };
 
 export function GET(request: Request, { params }: Context) {
-  return withAgentSession(request, async (actor) => {
+  return withAgentUser(request, async (actor) => {
     const access = await resolveAgentAccess(actor);
     if (!access?.chatEnabled) {
       return jsonError("forbidden", 403);
@@ -16,7 +16,7 @@ export function GET(request: Request, { params }: Context) {
 }
 
 export function DELETE(request: Request, { params }: Context) {
-  return withAgentSession(request, async (actor) => {
+  return withAgentUser(request, async (actor) => {
     const access = await resolveAgentAccess(actor);
     if (!access?.chatEnabled) {
       return jsonError("forbidden", 403);

@@ -1,0 +1,92 @@
+import type { ReactNode } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View, type TextInputProps, type TextProps } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+const light = { bg: "#F4F5F7", card: "#FFFFFF", text: "#0B111D", muted: "#5B6475", border: "#DDE1E8", accent: "#0B111D", onAccent: "#FFFFFF", danger: "#B42318" };
+const dark = { bg: "#0B111D", card: "#151D2E", text: "#F4F5F7", muted: "#A3ADBF", border: "#283349", accent: "#F4F5F7", onAccent: "#0B111D", danger: "#FF8A80" };
+
+export const useColors = () => (useColorScheme() === "dark" ? dark : light);
+
+export function Screen({ children, onRefresh, scroll = true }: { children: ReactNode; onRefresh?: () => Promise<unknown>; scroll?: boolean }) {
+  const c = useColors();
+  return (
+    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: c.bg }}>
+      {scroll ? (
+        <ScrollView
+          contentContainerStyle={styles.screen}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          refreshControl={onRefresh ? <RefreshControl refreshing={false} onRefresh={() => void onRefresh()} /> : undefined}
+        >
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={{ flex: 1 }}>{children}</View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+export function Label({ muted, title, heading, danger, style, ...props }: TextProps & { muted?: boolean; title?: boolean; heading?: boolean; danger?: boolean }) {
+  const c = useColors();
+  return (
+    <Text
+      accessibilityRole={title || heading ? "header" : danger ? "alert" : undefined}
+      {...props}
+      style={[{ color: danger ? c.danger : muted ? c.muted : c.text, fontSize: 16, lineHeight: 22 }, title && styles.title, heading && styles.heading, style]}
+    />
+  );
+}
+
+export function Card({ children }: { children: ReactNode }) {
+  const c = useColors();
+  return <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>{children}</View>;
+}
+
+export function Button({ label, onPress, secondary, disabled, busy }: { label: string; onPress: () => void; secondary?: boolean; disabled?: boolean; busy?: boolean }) {
+  const c = useColors();
+  const color = secondary ? c.text : c.onAccent;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || busy, busy }}
+      disabled={disabled || busy}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: secondary ? "transparent" : c.accent, borderColor: secondary ? c.border : c.accent, opacity: disabled ? 0.45 : pressed ? 0.75 : 1 },
+      ]}
+    >
+      {busy ? <ActivityIndicator color={color} /> : <Text style={{ color, fontSize: 16, fontWeight: "600" }}>{label}</Text>}
+    </Pressable>
+  );
+}
+
+export function Input(props: TextInputProps) {
+  const c = useColors();
+  return <TextInput placeholderTextColor={c.muted} {...props} style={[styles.input, { color: c.text, borderColor: c.border, backgroundColor: c.card }, props.style]} />;
+}
+
+export function Loading() {
+  const c = useColors();
+  return <ActivityIndicator style={{ marginTop: 48 }} color={c.muted} />;
+}
+
+export function Problem({ error, retry }: { error: Error; retry: () => unknown }) {
+  return (
+    <Card>
+      <Label danger>{error.message || "Something went wrong."}</Label>
+      <Button label="Try again" secondary onPress={() => void retry()} />
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { padding: 20, gap: 16, paddingBottom: 48 },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: "700" },
+  heading: { fontSize: 18, lineHeight: 24, fontWeight: "700" },
+  card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
+  button: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
+  input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+});
