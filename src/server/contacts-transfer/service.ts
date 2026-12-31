@@ -10,6 +10,7 @@ import {
   isUsableContact,
   line,
   normalizeContact,
+  resolveRelatedTo,
 } from "@/lib/contacts/normalize";
 import { validateMerge } from "@/lib/contacts/merge";
 import { buildCsv, guessMapping, parseMapping, sheetToContacts } from "@/lib/contacts/spreadsheet";
@@ -38,6 +39,7 @@ import {
   type TreeLink,
 } from "@/lib/contacts/types";
 import { buildVcards, looksLikeVcard } from "@/lib/contacts/vcard";
+import { householdName } from "@/lib/person-name";
 import { isProxying, type Actor } from "@/server/auth/actor";
 import { appOrigin } from "@/server/auth/origin";
 import {
@@ -77,6 +79,8 @@ type NewPerson = {
   middleName: string;
   familyName: string;
   preferredName: string;
+  suffix: string;
+  maidenName: string;
   email: string | null;
   altEmail: string;
   phone: string;
@@ -133,7 +137,8 @@ type Known = {
   middleName: string;
   familyName: string;
   preferredName: string;
-  maidenName?: string;
+  suffix: string;
+  maidenName: string;
   email: string;
   altEmail: string;
   phone: string;
@@ -163,11 +168,13 @@ const toAddress = (a: ContactAddress): ContactAddress => ({
   postalCode: a.postalCode,
   country: a.country,
 });
-const detailsOf = (c: ContactDetails): ContactDetails => ({
+const detailsOf = (c: Omit<ContactDetails, "relatedTo" | "relatedThrough"> & Partial<Pick<ContactDetails, "relatedTo" | "relatedThrough">>): ContactDetails => ({
   givenName: c.givenName,
   middleName: c.middleName,
   familyName: c.familyName,
   preferredName: c.preferredName,
+  suffix: c.suffix ?? "",
+  maidenName: c.maidenName ?? "",
   email: c.email,
   altEmail: c.altEmail,
   phone: c.phone,
@@ -176,6 +183,8 @@ const detailsOf = (c: ContactDetails): ContactDetails => ({
   deceased: c.deceased,
   notes: c.notes,
   relationship: c.relationship,
+  relatedTo: c.relatedTo ?? "",
+  relatedThrough: c.relatedThrough ?? "",
   addresses: c.addresses,
 });
 
@@ -264,6 +273,7 @@ export function createContactTransferService(deps: TransferDeps) {
         middleName: p.middleName,
         familyName: p.familyName,
         preferredName: p.preferredName ?? "",
+        suffix: p.suffix ?? "",
         maidenName: p.maidenName ?? "",
         email: (p.email ?? "").toLowerCase(),
         altEmail: (p.altEmail ?? "").toLowerCase(),
@@ -312,6 +322,7 @@ export function createContactTransferService(deps: TransferDeps) {
         self: person.id === ctx.personId,
         details: detailsOf({ ...person, notes: person.entry?.notes ?? "", relationship: "" }),
         relationships: Object.fromEntries((person.entry?.relationships ?? []).map((r) => [r.memberPersonId, r.relationship])),
+        relatedThroughs: Object.fromEntries((person.entry?.relationships ?? []).map((r) => [r.memberPersonId, r.relatedThrough ?? ""])),
       };
       return { personId: person.id, name: person.name, reason, household: person.household, canFill: person.editable };
     };
@@ -321,7 +332,8 @@ export function createContactTransferService(deps: TransferDeps) {
       id: draft.id,
       source: draft.source,
       expiresAt: draft.expiresAt,
-      contacts: payload.contacts.map((c) => {
+      contacts: payload.contacts.map((raw) => {
+        const c = { ...raw, ...detailsOf(raw), key: raw.key, groups: raw.groups, dropped: raw.dropped, submissionId: raw.submissionId };
         const result = draft.results[c.key] ?? null;
         const done = result?.status === "added" || result?.status === "updated";
         const matches = done ? [] : finder.find(c).map((m) => toMatch(m.person, m.reason));
@@ -368,7 +380,8 @@ export function createContactTransferService(deps: TransferDeps) {
     if (!(await store.claimContactExtraction(ctx.userId, ctx.familyId, aiLimit()))) {
       throw new ValidationError("Your family has reached today's limit for AI imports. Try again tomorrow.");
     }
-    return createDraft(ctx, source, buildContacts(extractedContacts(await deps.extractor.extract(prepared))));
+    const household = (await deps.members(ctx.userId, ctx.familyId)).map((member) => householdName(member.person)).filter(Boolean);
+    return createDraft(ctx, source, buildContacts(extractedContacts(await deps.extractor.extract({ ...prepared, household }))));
   }
 
   async function commit(ctx: Context, draftId: string, body: Record<string, unknown>) {
@@ -384,6 +397,8 @@ export function createContactTransferService(deps: TransferDeps) {
     try {
       const byKey = new Map(payload.contacts.map((c) => [c.key, c]));
       const { known, shared } = await loadKnown(ctx);
+      const members = await deps.members(ctx.userId, ctx.familyId);
+      const relatedMember = (value: string, fallback: string) => resolveRelatedTo(value, members, fallback);
       const pending = payload.contacts.some((c) => c.submissionId)
         ? new Set((await store.listSubmissions(ctx.userId, ctx.familyId)).map((s) => s.id))
         : new Set<string>();
@@ -411,21 +426,25 @@ export function createContactTransferService(deps: TransferDeps) {
         const described = root ? describeRelation(index, rootKey, key, contact.sex) : null;
         const wanted = row.details?.relationship;
         const fromTree = Boolean(root && described && (!contact.relationship || contact.relationship === described.label) && wanted === described.label);
-        const relatedTo = fromTree && root ? root.id : ctx.personId;
+        const relatedTo = fromTree && root ? root.id : relatedMember(row.details?.relatedTo || contact.relatedTo, ctx.personId);
         const current = (target.entry?.relationships ?? []).map(({ memberPersonId, relationship, relatedThrough }) => ({
           memberPersonId,
           relationship,
           relatedThrough,
         }));
+        const existingRel = current.find((r) => r.memberPersonId === relatedTo);
         const existing = detailsOf({
           ...target,
           notes: target.entry?.notes ?? "",
-          relationship: current.find((r) => r.memberPersonId === relatedTo)?.relationship ?? "",
+          relationship: existingRel?.relationship ?? "",
+          relatedTo,
+          relatedThrough: existingRel?.relatedThrough ?? "",
         });
         const changes = validateMerge(existing, row.details, { lockEmail: target.household, directory: Boolean(target.entry) });
         if (typeof changes === "string") throw new ValidationError(changes);
 
-        const { email, birthDate, sex, notes, relationship, deceased, addresses = [], ...plain } = changes;
+        const { email, birthDate, sex, notes, relationship, relatedThrough, deceased, addresses = [], ...plain } = changes;
+        delete plain.relatedTo;
         const patch: Partial<NewPerson> = { ...plain };
         if (birthDate !== undefined) patch.birthDate = birthDate || null;
         if (sex !== undefined) patch.sex = sex || null;
@@ -448,13 +467,13 @@ export function createContactTransferService(deps: TransferDeps) {
         if (target.entry) {
           if (notes !== undefined) entryPatch.notes = notes;
           if (deceased !== undefined) entryPatch.deceased = deceased;
-          if (relationship !== undefined) {
+          if (relationship !== undefined || relatedThrough !== undefined) {
             const previous = current.find((r) => r.memberPersonId === relatedTo);
+            const nextRelationship = relationship ?? previous?.relationship ?? "";
+            const nextThrough = relatedThrough ?? previous?.relatedThrough ?? "";
             entryPatch.relationships = [
               ...current.filter((r) => r.memberPersonId !== relatedTo),
-              ...(relationship
-                ? [{ memberPersonId: relatedTo, relationship, ...(previous?.relatedThrough ? { relatedThrough: previous.relatedThrough } : {}) }]
-                : []),
+              ...(nextRelationship ? [{ memberPersonId: relatedTo, relationship: nextRelationship, relatedThrough: nextThrough }] : []),
             ];
           }
           if (Object.keys(entryPatch).length) await deps.updateEntry(ctx.userId, ctx.familyId, target.entry.id, entryPatch);
@@ -494,12 +513,14 @@ export function createContactTransferService(deps: TransferDeps) {
         if (typeof d === "string") throw new ValidationError(d);
         const sameEmail = d.email ? [...known.values()].find((k) => k.email === d.email) : undefined;
 
-        let relation: Relation | null = d.relationship ? { memberPersonId: ctx.personId, relationship: d.relationship } : null;
+        const relatedTo = relatedMember(d.relatedTo, ctx.personId);
+        let relation: Relation | null = d.relationship ? { memberPersonId: relatedTo, relationship: d.relationship, relatedThrough: d.relatedThrough } : null;
         let group = directoryGroupFor(d.relationship);
         if (root) {
           const described = describeRelation(index, rootKey, key, d.sex);
-          if (described && (!d.relationship || d.relationship === described.label)) {
-            relation = { memberPersonId: root.id, relationship: described.label };
+          const keepTree = described && (!d.relationship || d.relationship === described.label) && (!d.relatedTo || relatedTo === root.id);
+          if (keepTree && described) {
+            relation = { memberPersonId: root.id, relationship: described.label, relatedThrough: d.relatedThrough };
             group = root.id === ctx.personId ? described.group : "other";
           }
         }
@@ -508,7 +529,7 @@ export function createContactTransferService(deps: TransferDeps) {
           if (!target) throw new ValidationError("Choose the existing person to update");
           if (!target.editable) throw new ForbiddenError(`${target.name} manages their own details`);
           const patch: Partial<NewPerson> = {};
-          for (const f of ["middleName", "familyName", "preferredName", "altEmail", "phone", "birthDate", "sex"] as const) {
+          for (const f of ["middleName", "familyName", "preferredName", "suffix", "maidenName", "altEmail", "phone", "birthDate", "sex"] as const) {
             if (!target[f] && d[f]) patch[f] = d[f];
           }
           const entryPatch: Parameters<TransferDeps["updateEntry"]>[3] = {};
@@ -532,6 +553,12 @@ export function createContactTransferService(deps: TransferDeps) {
               relatedThrough,
             }));
             if (relation && !current.some((r) => r.memberPersonId === relation.memberPersonId)) entryPatch.relationships = [...current, relation];
+            else if (relation?.relatedThrough) {
+              const have = current.find((r) => r.memberPersonId === relation.memberPersonId);
+              if (have && !have.relatedThrough) {
+                entryPatch.relationships = current.map((r) => (r.memberPersonId === relation.memberPersonId ? { ...r, relatedThrough: relation.relatedThrough } : r));
+              }
+            }
             if (Object.keys(entryPatch).length) await deps.updateEntry(ctx.userId, ctx.familyId, target.entry.id, entryPatch);
           }
           await saveAddresses(target.id, d.addresses, target.addresses);
@@ -544,6 +571,8 @@ export function createContactTransferService(deps: TransferDeps) {
           middleName: d.middleName,
           familyName: d.familyName,
           preferredName: d.preferredName,
+          suffix: d.suffix,
+          maidenName: d.maidenName,
           email: d.email || null,
           altEmail: d.altEmail,
           phone: d.phone,
@@ -752,6 +781,7 @@ export function createContactTransferService(deps: TransferDeps) {
         displayName: k.name,
         notes: query.notes === "1" || query.notes === "true" ? (k.entry?.notes ?? "") : "",
         relationship: k.entry?.relationships.find((r) => r.memberPersonId === ctx.personId)?.relationship ?? "",
+        relatedThrough: k.entry?.relationships.find((r) => r.memberPersonId === ctx.personId)?.relatedThrough ?? "",
       }));
       let content: string;
       if (format === "vcard") content = buildVcards(people);

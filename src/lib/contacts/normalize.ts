@@ -18,6 +18,7 @@ import {
   type MatchReason,
   type RawContact,
 } from "@/lib/contacts/types";
+import { householdName } from "@/lib/person-name";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -38,6 +39,8 @@ export function emptyContact(): ContactDetails {
     middleName: "",
     familyName: "",
     preferredName: "",
+    suffix: "",
+    maidenName: "",
     email: "",
     altEmail: "",
     phone: "",
@@ -46,8 +49,53 @@ export function emptyContact(): ContactDetails {
     deceased: false,
     notes: "",
     relationship: "",
+    relatedTo: "",
+    relatedThrough: "",
     addresses: [],
   };
+}
+
+/** Splits labels such as "Jason's Niece through Sister" into the related person, kinship, and connecting relative. */
+export function splitRelationship(value: string): { relatedTo: string; relationship: string; relatedThrough: string } {
+  const raw = line(value);
+  const through = /^(.*?)\s+through\s+(.+)$/i.exec(raw);
+  const body = through ? through[1].trim() : raw;
+  const relatedThrough = through ? through[2].trim() : "";
+  const possessive = /^(.+?)['’]s\s+(.+)$/.exec(body);
+  if (possessive) return { relatedTo: possessive[1].trim(), relationship: possessive[2].trim(), relatedThrough };
+  return { relatedTo: "", relationship: body, relatedThrough };
+}
+
+type RelatedMember = {
+  personId: string;
+  person: {
+    givenName?: string | null;
+    middleName?: string | null;
+    familyName?: string | null;
+    preferredName?: string | null;
+    displayName?: string | null;
+    householdName?: string | null;
+    familyTitle?: string | null;
+  };
+};
+
+/** Turns a related-to name or person id into a household member id, or the fallback when it is missing or ambiguous. */
+export function resolveRelatedTo(value: string, members: RelatedMember[], fallback: string): string {
+  const raw = line(value);
+  if (!raw) return fallback;
+  if (members.some((member) => member.personId === raw)) return raw;
+  const folded = raw.toLowerCase();
+  const hits = members.filter((member) => {
+    const names = [
+      householdName(member.person),
+      member.person.givenName,
+      member.person.preferredName,
+      member.person.displayName,
+      [member.person.givenName, member.person.familyName].filter(Boolean).join(" "),
+    ];
+    return names.some((name) => name && name.toLowerCase() === folded);
+  });
+  return hits.length === 1 ? hits[0].personId : fallback;
 }
 
 export function splitName(full: string): { givenName: string; middleName: string; familyName: string } {
@@ -206,6 +254,11 @@ export function normalizeContact(raw: RawContact, key: string): DraftContact {
   const sex = parseSex(rawSex);
   if (rawSex && !sex && !/^(u|unknown|unspecified)$/i.test(rawSex)) dropped.push(`Gender ${rawSex.slice(0, 40)}`);
 
+  const split = splitRelationship(line(raw.relationship));
+  const relatedTo = line(raw.relatedTo) || split.relatedTo;
+  const relationship = split.relatedTo ? split.relationship : line(raw.relationship) || split.relationship;
+  const relatedThrough = line(raw.relatedThrough) || split.relatedThrough;
+
   const addresses: ContactAddress[] = [];
   const seen = new Set<string>();
   for (const input of Array.isArray(raw.addresses) ? raw.addresses.slice(0, 30) : []) {
@@ -227,6 +280,8 @@ export function normalizeContact(raw: RawContact, key: string): DraftContact {
     middleName: clip(middleName, CONTACT_NAME_MAX, "Middle name"),
     familyName: clip(familyName, CONTACT_NAME_MAX, "Last name"),
     preferredName: preferredName === givenName ? "" : clip(preferredName, CONTACT_NAME_MAX, "Preferred name"),
+    suffix: clip(line(raw.suffix), CONTACT_NAME_MAX, "Suffix"),
+    maidenName: clip(line(raw.maidenName), CONTACT_NAME_MAX, "Maiden name"),
     email: emails[0] ?? "",
     altEmail: emails[1] ?? "",
     phone: phones[0] ?? "",
@@ -234,7 +289,9 @@ export function normalizeContact(raw: RawContact, key: string): DraftContact {
     sex,
     deceased: raw.deceased === true,
     notes: clip(text(raw.notes), CONTACT_NOTES_MAX, "Notes"),
-    relationship: clip(line(raw.relationship), CONTACT_RELATIONSHIP_MAX, "Relationship"),
+    relationship: clip(relationship, CONTACT_RELATIONSHIP_MAX, "Relationship"),
+    relatedTo: clip(relatedTo, CONTACT_NAME_MAX, "Related to"),
+    relatedThrough: clip(relatedThrough, CONTACT_RELATIONSHIP_MAX, "Related through"),
     addresses,
     groups: [...new Set(list(raw.groups).map((group) => group.slice(0, 60)))].slice(0, 10),
     dropped: dropped.slice(0, 12),
@@ -248,28 +305,39 @@ export function isUsableContact(contact: ContactDetails) {
 /** Applies an editor's changes. Returns an error message when a value is invalid. */
 export function applyEdits(base: ContactDetails, edits: Partial<ContactDetails> | undefined): ContactDetails | string {
   const input = edits && typeof edits === "object" ? edits : {};
+  const current = { ...emptyContact(), ...base };
   const pick = (key: Exclude<keyof ContactDetails, "addresses" | "deceased">) =>
-    input[key] === undefined ? base[key] : key === "notes" ? text(input[key]) : line(input[key]);
+    input[key] === undefined ? current[key] : key === "notes" ? text(input[key]) : line(input[key]);
   const next: ContactDetails = {
     givenName: pick("givenName"),
     middleName: pick("middleName"),
     familyName: pick("familyName"),
     preferredName: pick("preferredName"),
+    suffix: pick("suffix"),
+    maidenName: pick("maidenName"),
     email: pick("email"),
     altEmail: pick("altEmail"),
     phone: pick("phone"),
     birthDate: pick("birthDate"),
     sex: pick("sex") as ContactDetails["sex"],
-    deceased: typeof input.deceased === "boolean" ? input.deceased : base.deceased,
+    deceased: typeof input.deceased === "boolean" ? input.deceased : current.deceased,
     notes: pick("notes"),
     relationship: pick("relationship"),
-    addresses: (Array.isArray(input.addresses) ? input.addresses : base.addresses)
+    relatedTo: pick("relatedTo"),
+    relatedThrough: pick("relatedThrough"),
+    addresses: (Array.isArray(input.addresses) ? input.addresses : current.addresses)
       .filter((address) => address && typeof address === "object")
       .map(cleanAddress)
       .filter(hasAddress),
   };
+  const split = splitRelationship(next.relationship);
+  if (split.relatedTo) {
+    if (!next.relatedTo) next.relatedTo = split.relatedTo;
+    next.relationship = split.relationship;
+    if (!next.relatedThrough && split.relatedThrough) next.relatedThrough = split.relatedThrough;
+  }
   if (!next.givenName) return "First name is required";
-  if ([next.givenName, next.middleName, next.familyName, next.preferredName].some((v) => v.length > CONTACT_NAME_MAX)) {
+  if ([next.givenName, next.middleName, next.familyName, next.preferredName, next.suffix, next.maidenName, next.relatedTo].some((v) => v.length > CONTACT_NAME_MAX)) {
     return `Names must be ${CONTACT_NAME_MAX} characters or fewer`;
   }
   for (const key of ["email", "altEmail"] as const) {
@@ -291,6 +359,9 @@ export function applyEdits(base: ContactDetails, edits: Partial<ContactDetails> 
   if (next.notes.length > CONTACT_NOTES_MAX) return `Notes must be ${CONTACT_NOTES_MAX} characters or fewer`;
   if (next.relationship.length > CONTACT_RELATIONSHIP_MAX) {
     return `Relationship must be ${CONTACT_RELATIONSHIP_MAX} characters or fewer`;
+  }
+  if (next.relatedThrough.length > CONTACT_RELATIONSHIP_MAX) {
+    return `Related through must be ${CONTACT_RELATIONSHIP_MAX} characters or fewer`;
   }
   if (next.addresses.length > ADDRESS_MAX_PER_PERSON) return `A person can have at most ${ADDRESS_MAX_PER_PERSON} addresses`;
   for (const address of next.addresses) {

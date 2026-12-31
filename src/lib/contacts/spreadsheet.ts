@@ -7,11 +7,15 @@ export const SHEET_FIELDS = {
   middleName: "Middle name",
   familyName: "Last name",
   preferredName: "Preferred name",
+  suffix: "Suffix",
+  maidenName: "Maiden name",
   email: "Email",
   phone: "Phone",
   birthDate: "Birth date",
   sex: "Gender",
+  relatedTo: "Related to",
   relationship: "Relationship",
+  relatedThrough: "Related through",
   notes: "Notes",
   groups: "Group or label",
   deceased: "Deceased",
@@ -75,11 +79,15 @@ const ALIASES: Record<SheetField, string[]> = {
   middleName: ["middlename", "additionalname", "middle", "middleinitial"],
   familyName: ["lastname", "familyname", "surname", "last"],
   preferredName: ["nickname", "preferredname", "goesby"],
+  suffix: ["suffix", "namesuffix", "generational"],
+  maidenName: ["maidenname", "maiden", "birthname", "nee", "nameatbirth"],
   email: ["email", "emailaddress", "emailvalue", "primaryemail", "altemail", "alternateemail", "secondaryemail", "otheremail", "mail"],
   phone: ["phone", "phonenumber", "phonevalue", "mobile", "mobilephone", "cell", "cellphone", "homephone", "businessphone", "workphone", "primaryphone", "otherphone", "telephone", "tel"],
   birthDate: ["birthday", "birthdate", "dateofbirth", "dob", "born", "bday"],
   sex: ["gender", "sex"],
+  relatedTo: ["relatedto", "relationto", "relatedperson", "relatedtomember"],
   relationship: ["relationship", "relation", "relationshipvalue", "relationshiptype", "relationshiplabel", "related"],
+  relatedThrough: ["relatedthrough", "through", "connectingrelative", "via"],
   notes: ["notes", "note", "comments", "comment"],
   groups: ["labels", "label", "groupmembership", "categories", "category", "group", "groups", "tags"],
   deceased: ["deceased"],
@@ -172,7 +180,7 @@ export function csvCell(value: string): string {
 }
 
 const csvLine = (cells: string[]) => `${cells.map(csvCell).join(",")}\r\n`;
-const BASE = ["First name", "Middle name", "Last name", "Preferred name", "Email", "Alternate email", "Phone", "Birth date", "Gender", "Relationship"];
+const BASE = ["First name", "Middle name", "Last name", "Preferred name", "Suffix", "Maiden name", "Email", "Alternate email", "Phone", "Birth date", "Gender", "Related to", "Relationship", "Related through"];
 const ADDR = ["Label", "Street", "Extended Address", "City", "Region", "Postal Code", "Country"];
 
 export function csvTemplate() {
@@ -190,7 +198,7 @@ export function buildCsv(people: ExportPerson[]): string {
     csvLine(header) +
     people
       .map((p) => {
-        const cells = [contactName(p) ? p.givenName : p.displayName, p.middleName, p.familyName, p.preferredName, p.email, p.altEmail, p.phone, p.birthDate, p.sex, p.relationship, p.deceased ? "yes" : ""];
+        const cells = [contactName(p) ? p.givenName : p.displayName, p.middleName, p.familyName, p.preferredName, p.suffix, p.maidenName, p.email, p.altEmail, p.phone, p.birthDate, p.sex, p.relatedTo, p.relationship, p.relatedThrough, p.deceased ? "yes" : ""];
         for (let n = 0; n < slots; n++) {
           const a = p.addresses[n];
           cells.push(...(a ? [a.label, a.line1, a.line2, a.city, a.region, a.postalCode, a.country] : ADDR.map(() => "")));

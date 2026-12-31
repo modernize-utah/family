@@ -69,6 +69,8 @@ export function parseGedcom(input: string, now = new Date()): { contacts: RawCon
       middleName: given.slice(1).join(" "),
       familyName: val(name, "SURN") || (parsed?.[2] ?? "").trim(),
       preferredName: val(name, "NICK") || val(name, "_AKA"),
+      suffix: val(name, "NSFX"),
+      maidenName: val(name, "_MARNM") || val(r, "_MARNM"),
       sex: val(r, "SEX"),
       birthDate,
       // People born more than 120 years ago are treated as deceased.
@@ -162,6 +164,8 @@ export function buildGedcom(people: ExportPerson[], links: TreeLink[], now = new
     if (given) out.push(`2 GIVN ${given}`);
     if (surname) out.push(`2 SURN ${surname}`);
     if (p.preferredName) out.push(`2 NICK ${clean(p.preferredName)}`);
+    if (p.suffix) out.push(`2 NSFX ${clean(p.suffix)}`);
+    if (p.maidenName) out.push(`2 _MARNM ${clean(p.maidenName)}`);
     out.push(`1 SEX ${p.sex === "Male" ? "M" : p.sex === "Female" ? "F" : "U"}`);
     if (p.birthDate) out.push("1 BIRT", `2 DATE ${gedDate(p.birthDate)}`);
     if (p.deceased) out.push("1 DEAT Y");

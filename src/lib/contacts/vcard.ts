@@ -154,8 +154,8 @@ function toContact(props: Prop[]): RawContact | null {
         contact.fullName = value;
         break;
       case "N": {
-        const [family = "", given = "", middle = ""] = components(p.value);
-        Object.assign(contact, { familyName: family, givenName: given, middleName: middle });
+        const [family = "", given = "", middle = "", , suffix = ""] = components(p.value);
+        Object.assign(contact, { familyName: family, givenName: given, middleName: middle, suffix });
         break;
       }
       case "NICKNAME":
@@ -202,6 +202,16 @@ function toContact(props: Prop[]): RawContact | null {
         break;
       case "X-RELATIONSHIP":
         contact.relationship = value;
+        break;
+      case "X-MAIDEN-NAME":
+      case "X-MAIDENNAME":
+        contact.maidenName = value;
+        break;
+      case "X-RELATED-TO":
+        contact.relatedTo = value;
+        break;
+      case "X-RELATED-THROUGH":
+        contact.relatedThrough = value;
         break;
       case "KIND":
       case "X-ADDRESSBOOKSERVER-KIND":
@@ -263,8 +273,9 @@ export function buildVcards(people: ExportPerson[]): string {
   const lines: string[] = [];
   for (const person of people) {
     const name = contactName(person) || person.displayName;
-    lines.push("BEGIN:VCARD", "VERSION:3.0", `N:${esc(person.familyName)};${esc(person.givenName)};${esc(person.middleName)};;`, `FN:${esc(name)}`);
+    lines.push("BEGIN:VCARD", "VERSION:3.0", `N:${esc(person.familyName)};${esc(person.givenName)};${esc(person.middleName)};;${esc(person.suffix)}`, `FN:${esc(name)}`);
     if (person.preferredName) lines.push(`NICKNAME:${esc(person.preferredName)}`);
+    if (person.maidenName) lines.push(`X-MAIDEN-NAME:${esc(person.maidenName)}`);
     if (person.email) lines.push(`EMAIL;TYPE=INTERNET,PREF:${person.email}`);
     if (person.altEmail) lines.push(`EMAIL;TYPE=INTERNET:${person.altEmail}`);
     if (person.phone) lines.push(`TEL;TYPE=VOICE:${esc(person.phone)}`);
@@ -276,7 +287,9 @@ export function buildVcards(people: ExportPerson[]): string {
     });
     if (person.birthDate) lines.push(`BDAY:${person.birthDate}`);
     if (person.sex) lines.push(`X-GENDER:${person.sex}`);
+    if (person.relatedTo) lines.push(`X-RELATED-TO:${esc(person.relatedTo)}`);
     if (person.relationship) lines.push(`X-RELATIONSHIP:${esc(person.relationship)}`);
+    if (person.relatedThrough) lines.push(`X-RELATED-THROUGH:${esc(person.relatedThrough)}`);
     if (person.notes) lines.push(`NOTE:${esc(person.notes)}`);
     lines.push("END:VCARD");
   }

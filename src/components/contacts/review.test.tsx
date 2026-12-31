@@ -27,7 +27,7 @@ function draft(): DraftView {
     expiresAt: "",
     contacts: list.map((c, i) => ({ ...c, match: i ? null : match, matches: i ? [] : [match], repeatOf: repeats.get(c.key) ?? null, result: null })),
     matchedPeople: {
-      p5: { personId: "p5", name: "Eve Ray", household: false, directory: true, canMerge: true, self: false, relationships: {}, details: { ...emptyContact(), givenName: "Eve", familyName: "Ray", phone: "555-555-5555" } },
+      p5: { personId: "p5", name: "Eve Ray", household: false, directory: true, canMerge: true, self: false, relationships: {}, relatedThroughs: {}, details: { ...emptyContact(), givenName: "Eve", familyName: "Ray", phone: "555-555-5555" } },
     },
     links: [],
     sheet: null,
@@ -69,4 +69,30 @@ it("warns before adding a duplicate anyway", () => {
   show();
   fireEvent.change(screen.getByLabelText("Duplicate action for Eve Ray"), { target: { value: "add" } });
   expect(screen.getByText(/will be added as a separate person/)).toBeInTheDocument();
+});
+
+it("lets the editor set suffix, maiden name, related to, and related through", async () => {
+  const members = [
+    { personId: "p1", person: { givenName: "Jason", familyName: "Baddley", displayName: "Jason Baddley" } },
+    { personId: "p2", person: { givenName: "Ben", familyName: "Ray", displayName: "Ben Ray" } },
+  ] as never;
+  const view = draft();
+  view.contacts = [normalizeContact({ fullName: "Brooke Bromley", relationship: "Jason's Niece through Sister", suffix: "Jr.", maidenName: "Lee" }, "c1")].map((c) => ({
+    ...c,
+    match: null,
+    matches: [],
+    repeatOf: null,
+    result: null,
+  }));
+  render(<Review familyId="f1" draft={view} members={members} selfId="p1" backHref="/" onDiscard={() => undefined} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit Brooke Bromley Jr." }));
+  expect(screen.getByLabelText("Suffix")).toHaveValue("Jr.");
+  expect(screen.getByLabelText("Maiden name")).toHaveValue("Lee");
+  expect(screen.getByLabelText("Related to")).toHaveValue("p1");
+  expect(screen.getByLabelText("Relationship")).toHaveValue("Niece");
+  expect(screen.getByLabelText("Related through")).toHaveValue("Sister");
+  fireEvent.change(screen.getByLabelText("Related to"), { target: { value: "p2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Import 1 person" }));
+  await waitFor(() => expect(mockPost).toHaveBeenCalled());
+  expect(mockPost.mock.calls[0][2].rows[0].details).toMatchObject({ suffix: "Jr.", maidenName: "Lee", relatedTo: "p2", relationship: "Niece", relatedThrough: "Sister" });
 });

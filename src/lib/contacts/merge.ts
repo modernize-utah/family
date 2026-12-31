@@ -3,7 +3,7 @@ import { addressKey, applyEdits, cleanAddress, cleanEmail, emptyContact, line, p
 import type { ContactAddress, ContactDetails } from "@/lib/contacts/types";
 import { CONTACT_NOTES_MAX } from "@/lib/emergency-contacts";
 
-export const MERGE_FIELDS = ["givenName", "middleName", "familyName", "preferredName", "email", "altEmail", "phone", "birthDate", "sex", "relationship", "notes"] as const;
+export const MERGE_FIELDS = ["givenName", "middleName", "familyName", "preferredName", "suffix", "maidenName", "email", "altEmail", "phone", "birthDate", "sex", "relatedTo", "relationship", "relatedThrough", "notes"] as const;
 export type MergeField = (typeof MERGE_FIELDS)[number];
 export type MergeChanges = Partial<ContactDetails>;
 
@@ -12,12 +12,16 @@ export const MERGE_LABELS: Record<MergeField | "deceased", string> = {
   middleName: "Middle name",
   familyName: "Last name",
   preferredName: "Preferred name",
+  suffix: "Suffix",
+  maidenName: "Maiden name",
   email: "Email",
   altEmail: "Alternate email",
   phone: "Phone",
   birthDate: "Birth date",
   sex: "Gender",
+  relatedTo: "Related to",
   relationship: "Relationship",
+  relatedThrough: "Related through",
   notes: "Notes",
   deceased: "Deceased",
 };
@@ -25,7 +29,8 @@ export const MERGE_LABELS: Record<MergeField | "deceased", string> = {
 /** `lockEmail` keeps a household member's sign-in email. `directory` adds notes, relationship, and deceased. */
 export type MergeRules = { lockEmail: boolean; directory: boolean };
 
-export const fieldsFor = (rules: MergeRules) => MERGE_FIELDS.filter((f) => rules.directory || (f !== "notes" && f !== "relationship"));
+const DIRECTORY_FIELDS = new Set<MergeField>(["notes", "relatedTo", "relationship", "relatedThrough"]);
+export const fieldsFor = (rules: MergeRules) => MERGE_FIELDS.filter((f) => rules.directory || !DIRECTORY_FIELDS.has(f));
 
 export function sameValue(field: MergeField, a: string, b: string) {
   if (field === "phone") return (phoneKey(a) || a.trim()) === (phoneKey(b) || b.trim());

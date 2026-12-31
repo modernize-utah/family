@@ -104,7 +104,7 @@ function setup() {
   };
   const taken = new Set(["outside@x.com"]);
   const find = (id: string) => [...members, ...directory].find((m) => m.personId === id)!.person;
-  const extracted = { givenName: "May", middleName: "", familyName: "Ray", preferredName: "", emails: ["may@x.com"], phones: [], birthDate: "", relationship: "Aunt", notes: "", line1: "", line2: "", city: "", region: "", postalCode: "", country: "" };
+  const extracted = { givenName: "May", middleName: "", familyName: "Ray", preferredName: "", suffix: "", maidenName: "", emails: ["may@x.com"], phones: [], birthDate: "", sex: "Female", relatedTo: "", relationship: "Aunt", relatedThrough: "", notes: "", line1: "", line2: "", city: "", region: "", postalCode: "", country: "" };
   const deps = {
     store,
     extractor: { available: () => true, extract: jest.fn(async (): Promise<ContactExtraction> => ({ people: [extracted] })) },
@@ -186,6 +186,16 @@ describe("saving", () => {
     expect(deps.createDirectoryPerson.mock.calls[0][2].preferredName).toBe("Z");
     expect(deps.addAddress.mock.calls[0][4]).toBe("a5");
   });
+  it("saves suffix, maiden name, related to, and related through", async () => {
+    const { service, deps } = setup();
+    const d = await service.preview(owner, "f1", {
+      people: [{ fullName: "Brooke Bromley", suffix: "Jr.", maidenName: "Lee", relationship: "Ben's Niece through Sister", sex: "Female" }],
+    });
+    expect(d.contacts[0]).toMatchObject({ suffix: "Jr.", maidenName: "Lee", relatedTo: "Ben", relationship: "Niece", relatedThrough: "Sister", sex: "Female" });
+    await service.commit(owner, "f1", d.id, { rows: [add("c1")] });
+    expect(deps.createDirectoryPerson.mock.calls[0][2]).toMatchObject({ suffix: "Jr.", maidenName: "Lee", sex: "Female" });
+    expect(deps.createDirectoryPerson.mock.calls[0][3].relationships).toEqual([{ memberPersonId: "p2", relationship: "Niece", relatedThrough: "Sister" }]);
+  });
   it("refuses overlapping saves and oversized batches", async () => {
     const { service, drafts } = setup();
     const d = await service.preview(owner, "f1", { people: [{ fullName: "Zed" }] });
@@ -214,7 +224,7 @@ describe("saving", () => {
     const { results } = await merge({ phone: "555-000-0000", email: "outside@x.com", notes: "Both", relationship: "Aunt", addresses: [home] });
     expect(results[0]).toMatchObject({ status: "updated", merged: true, personId: "p5" });
     expect(deps.updatePerson).toHaveBeenCalledWith("u1", "f1", "p5", { phone: "555-000-0000", email: null });
-    expect(deps.updateEntry).toHaveBeenCalledWith("u1", "f1", "ep5", { contactEmail: "outside@x.com", notes: "Both", relationships: [{ memberPersonId: "p1", relationship: "Aunt" }] });
+    expect(deps.updateEntry).toHaveBeenCalledWith("u1", "f1", "ep5", { contactEmail: "outside@x.com", notes: "Both", relationships: [{ memberPersonId: "p1", relationship: "Aunt", relatedThrough: "" }] });
     expect(deps.addAddress).not.toHaveBeenCalled();
     expect((await service.getDraft(owner, "f1", d.id)).contacts[0].match).toBeNull();
   });

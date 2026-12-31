@@ -66,6 +66,8 @@ export type RawContact = {
   middleName?: string;
   familyName?: string;
   preferredName?: string;
+  suffix?: string;
+  maidenName?: string;
   emails?: string[];
   phones?: string[];
   birthDate?: string;
@@ -73,6 +75,8 @@ export type RawContact = {
   deceased?: boolean;
   notes?: string;
   relationship?: string;
+  relatedTo?: string;
+  relatedThrough?: string;
   groups?: string[];
   addresses?: Array<Partial<ContactAddress>>;
 };
@@ -82,6 +86,8 @@ export type ContactDetails = {
   middleName: string;
   familyName: string;
   preferredName: string;
+  suffix: string;
+  maidenName: string;
   email: string;
   altEmail: string;
   phone: string;
@@ -89,8 +95,12 @@ export type ContactDetails = {
   sex: "" | "Male" | "Female";
   deceased: boolean;
   notes: string;
-  /** How this person relates to the importer, such as Aunt. */
+  /** How this person relates to the household member in `relatedTo`, such as Aunt. */
   relationship: string;
+  /** Household member this person is related to. A name or person id; empty means the importer. */
+  relatedTo: string;
+  /** The connecting relative, such as Sister. */
+  relatedThrough: string;
   addresses: ContactAddress[];
 };
 
@@ -129,6 +139,8 @@ export type MatchedPerson = {
   details: ContactDetails;
   /** Relationships already recorded, by household member. */
   relationships: Record<string, string>;
+  /** Connecting relatives already recorded, by household member. */
+  relatedThroughs: Record<string, string>;
 };
 
 /** "merge" saves exactly the fields given in `details` onto the matched person. */

@@ -45,6 +45,19 @@ describe("normalization", () => {
   it("rejects incomplete addresses", () => {
     expect(applyEdits(person, { addresses: [{ ...home, country: "" }] })).toMatch(/country/);
   });
+  it("splits a possessive relationship and keeps suffix and maiden name", () => {
+    expect(norm({ fullName: "Stephen Baddley", suffix: "Jr.", maidenName: "Lee", relationship: "Jason's Brother" })).toMatchObject({
+      suffix: "Jr.",
+      maidenName: "Lee",
+      relatedTo: "Jason",
+      relationship: "Brother",
+    });
+    expect(norm({ fullName: "Brooke Bromley", relationship: "Jason's Niece through Sister" })).toMatchObject({
+      relatedTo: "Jason",
+      relationship: "Niece",
+      relatedThrough: "Sister",
+    });
+  });
   it("matches duplicates", () => {
     const match = createMatcher([person]);
     const base = emptyContact();

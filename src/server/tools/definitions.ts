@@ -166,11 +166,15 @@ const contactShape = {
   middleName: opt(),
   familyName: opt(),
   preferredName: opt(),
+  suffix: opt("Name suffix such as Jr. or III."),
+  maidenName: opt("Family name before marriage."),
   birthDate: date("Birth date").optional(),
-  sex: z.enum(["Male", "Female"]).optional(),
+  sex: z.enum(["Male", "Female"]).optional().describe("Male or Female. Set this from the source, or from the name and other clues when gender is clear."),
   deceased: flag(),
   notes: opt(),
-  relationship: opt('How this person is related to the caller, such as "Aunt".'),
+  relatedTo: opt("Household member this person is related to, such as Jason."),
+  relationship: opt('Kinship such as "Brother" or "Niece".'),
+  relatedThrough: opt("The connecting relative, such as Sister."),
   addresses: z.array(contactAddress).max(5).optional(),
 };
 

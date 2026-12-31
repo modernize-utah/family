@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { transferPost, useRefreshAfterImport } from "@/hooks/use-contact-transfer";
 import { MATCH_REASONS } from "@/lib/contacts/duplicates";
 import { applyMerge, validateMerge, type MergeChanges } from "@/lib/contacts/merge";
-import { applyEdits, contactName, missingAddressFields } from "@/lib/contacts/normalize";
+import { applyEdits, contactName, missingAddressFields, resolveRelatedTo } from "@/lib/contacts/normalize";
 import { describeRelation, treeIndex, treeSubset } from "@/lib/contacts/tree";
 import {
   HOUSEHOLD_DESTINATIONS,
@@ -29,6 +29,7 @@ import {
   type ImportResult,
   type ImportRow,
 } from "@/lib/contacts/types";
+import { CONTACT_RELATIONSHIPS, relationshipLabel } from "@/lib/emergency-contacts";
 import { householdName } from "@/lib/person-name";
 import { cn } from "@/lib/utils";
 import type { FamilyMember } from "@/server/family/types";
@@ -126,12 +127,18 @@ export function Review({
 
   const update = (key: string, patch: Partial<RowState>) => setRows((r) => ({ ...r, [key]: { ...r[key], ...patch } }));
   const derived = (c: Contact) => (rootKey ? (describeRelation(index, rootKey, c.key, c.sex)?.label ?? "") : "");
-  const detailsFor = (c: Contact): ContactDetails => ({ ...c, relationship: c.relationship || derived(c), ...rows[c.key].edits });
+  const detailsFor = (c: Contact): ContactDetails => {
+    const merged = { ...c, relationship: c.relationship || derived(c), ...rows[c.key].edits };
+    const fromTree = Boolean(rootKey) && (!c.relationship || c.relationship === derived(c)) && merged.relationship === derived(c);
+    return { ...merged, relatedTo: resolveRelatedTo(merged.relatedTo, members, fromTree ? rootPersonId : selfId) };
+  };
   const prepared = (c: Contact): ContactDetails => {
     const d = detailsFor(c);
     const addresses = d.addresses.map((a) => withCountry(a, country)).filter((a) => !skipIncomplete || !missingAddressFields(a).length);
     return { ...d, addresses };
   };
+  const relatedName = (id: string) => householdName(members.find((m) => m.personId === id)?.person, id);
+  const forMerge = (d: ContactDetails): ContactDetails => ({ ...d, relatedTo: relatedName(d.relatedTo) });
 
   const matchesOf = (c: Contact) => c.matches ?? (c.match ? [c.match] : []);
   const repeatOf = (c: Contact) => (!c.match && c.repeatOf && c.repeatOf.key !== rootKey ? c.repeatOf : null);
@@ -145,8 +152,8 @@ export function Review({
     if (!person) return null;
     const d = detailsFor(c);
     const fromTree = Boolean(rootKey) && (!c.relationship || c.relationship === derived(c)) && d.relationship === derived(c);
-    const relatedTo = fromTree ? rootPersonId : selfId;
-    let existing = { ...person.details, relationship: person.relationships[relatedTo] ?? "" };
+    const relatedTo = fromTree ? rootPersonId : resolveRelatedTo(d.relatedTo, members, selfId);
+    let existing = forMerge({ ...person.details, relationship: person.relationships[relatedTo] ?? "", relatedTo, relatedThrough: person.relatedThroughs?.[relatedTo] ?? "" });
     for (const other of draft.contacts) {
       if (other.key === c.key) break;
       const o = rows[other.key];
@@ -176,7 +183,7 @@ export function Review({
       id: first.key,
       name,
       label: name,
-      existing: detailsFor(first),
+      existing: forMerge(detailsFor(first)),
       rules: { lockEmail: false, directory: rows[first.key].destination === "directory" },
     };
   }
@@ -431,11 +438,17 @@ export function Review({
           const result = results[c.key];
           const done = isDone(result);
           const d = detailsFor(c);
-          const name = contactName(d) || contactName(c);
+          const name = [contactName(d), d.suffix].filter(Boolean).join(" ") || contactName(c);
           const edit = (patch: Partial<ContactDetails>) => update(c.key, { edits: { ...r.edits, ...patch }, selected: true });
-          const text = (key: "givenName" | "middleName" | "familyName" | "preferredName" | "email" | "altEmail" | "phone" | "birthDate" | "relationship", label: string, type = "text") => (
+          const text = (key: "givenName" | "middleName" | "familyName" | "preferredName" | "suffix" | "maidenName" | "email" | "altEmail" | "phone" | "birthDate", label: string, type = "text") => (
             <Field label={label} type={type} value={d[key]} onValue={(v) => edit({ [key]: v })} />
           );
+          const relatedName = members.find((m) => m.personId === d.relatedTo);
+          const relationBadge = d.relationship
+            ? relatedName
+              ? relationshipLabel(householdName(relatedName.person), d.relationship, d.relatedThrough)
+              : d.relationship
+            : "";
           const problem = problems.get(c.key);
           const match = matchOf(c);
           const repeat = repeatOf(c);
@@ -449,7 +462,7 @@ export function Review({
                 <div className="min-w-40 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     {name}
-                    {d.relationship ? <Badge variant="outline">{d.relationship}</Badge> : null}
+                    {relationBadge ? <Badge variant="outline">{relationBadge}</Badge> : null}
                     {d.deceased ? <Badge variant="outline">Deceased</Badge> : null}
                     {duplicate ? <Badge variant="outline" className={WARNING}>Possible duplicate</Badge> : null}
                     {done ? <Badge variant="secondary">{result.status === "added" ? "Added" : result.merged ? "Merged" : "Updated"}</Badge> : null}
@@ -539,6 +552,8 @@ export function Review({
                     {text("givenName", "First name")}
                     {text("middleName", "Middle name")}
                     {text("familyName", "Last name")}
+                    {text("suffix", "Suffix")}
+                    {text("maidenName", "Maiden name")}
                     {text("preferredName", "Preferred name")}
                     {text("email", "Email", "email")}
                     {text("altEmail", "Alternate email", "email")}
@@ -549,7 +564,35 @@ export function Review({
                       <option>Female</option>
                       <option>Male</option>
                     </SelectField>
-                    {r.destination === "directory" ? text("relationship", "Relationship") : null}
+                    {r.destination === "directory" ? (
+                      <>
+                        <SelectField label="Related to" value={d.relatedTo} onChange={(e) => edit({ relatedTo: e.target.value })}>
+                          {members.map((m) => (
+                            <option key={m.personId} value={m.personId}>
+                              {householdName(m.person)}
+                            </option>
+                          ))}
+                        </SelectField>
+                        <SelectField label="Relationship" value={d.relationship} onChange={(e) => edit({ relationship: e.target.value })}>
+                          <option value="">Relationship</option>
+                          {CONTACT_RELATIONSHIPS.map((relationship) => (
+                            <option key={relationship} value={relationship}>
+                              {relationship}
+                            </option>
+                          ))}
+                          {d.relationship && !(CONTACT_RELATIONSHIPS as readonly string[]).includes(d.relationship) ? <option value={d.relationship}>{d.relationship}</option> : null}
+                        </SelectField>
+                        <SelectField label="Related through" value={d.relatedThrough} onChange={(e) => edit({ relatedThrough: e.target.value })}>
+                          <option value="">Related through</option>
+                          {CONTACT_RELATIONSHIPS.map((relationship) => (
+                            <option key={relationship} value={relationship}>
+                              {relationship}
+                            </option>
+                          ))}
+                          {d.relatedThrough && !(CONTACT_RELATIONSHIPS as readonly string[]).includes(d.relatedThrough) ? <option value={d.relatedThrough}>{d.relatedThrough}</option> : null}
+                        </SelectField>
+                      </>
+                    ) : null}
                   </div>
                   {r.destination === "directory" ? (
                     <>
@@ -599,7 +642,7 @@ export function Review({
         const initial = targets.find((t) => t.id === match?.personId) ?? targets[0];
         return (
           <MergeDialog
-            incoming={prepared(c)}
+            incoming={forMerge(prepared(c))}
             targets={targets}
             initialTargetId={initial.id}
             initialDraft={r.merge?.targetId === initial.id ? r.merge.draft : undefined}

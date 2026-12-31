@@ -97,7 +97,7 @@ Apply the `20261231000000_contact_import_export` migration. Family owners and ed
 
 - **Files.** vCard 2.1, 3.0, and 4.0, CSV, `.xlsx`, and GEDCOM 5.5.1 and 7. Exports are vCard 3.0, CSV, and GEDCOM 5.5.1. Any member can download their own card from their profile.
 - **Drafts.** Drafts and form submissions are encrypted with `FIELD_ENCRYPTION_KEY` (or `AUTH_SECRET`). Drafts expire after 24 hours, and the daily `/api/cron/contact-drafts-cleanup` job removes them. It needs `CRON_SECRET`.
-- **AI extraction.** Uses the same Vercel AI Gateway settings as recipes. `CONTACT_AI_DAILY_LIMIT` caps requests per family in 24 hours and defaults to 20.
+- **AI extraction.** Uses the same Vercel AI Gateway settings as recipes. `CONTACT_AI_DAILY_LIMIT` caps requests per family in 24 hours and defaults to 20. Extraction fills suffix, maiden name, related to, relationship, and related through when the source supports them, and may set gender from a name or other clear clues.
 - **Phones.** The contact picker appears in browsers that support it, such as Chrome on Android. The installed app accepts shared `.vcf` files and text at `/api/contacts/share` where the browser supports share targets.
 - **Self-entry links.** Editors create expiring links on the Import screen. Visitors fill in `/contact-form/:token`, and submissions wait for review.
 
