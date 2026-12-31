@@ -1,5 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { signAccessToken, verifyAccessToken } from "@/server/auth/jwt";
+import { randomToken as random, sha256, validChallenge, verifyPkce } from "@/server/oauth/pkce";
 
 export const MCP_SCOPE = "mcp";
 const CODE_TTL_MS = 5 * 60 * 1000;
@@ -57,8 +57,6 @@ export class OAuthError extends Error {
   }
 }
 
-const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
-const random = (prefix: string) => `${prefix}${randomBytes(32).toString("base64url")}`;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const APP_SCHEMES = new Set(["cursor:", "vscode:", "vscode-insiders:", "claude:", "windsurf:", "raycast:", "zed:"]);
 
@@ -235,7 +233,7 @@ export function createOAuthServer(deps: {
         return fail("unsupported_response_type", "Only the code response type is supported");
       }
       const codeChallenge = params.get("code_challenge") ?? "";
-      if (params.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)) {
+      if (!validChallenge(codeChallenge, params.get("code_challenge_method"))) {
         return fail("invalid_request", "PKCE with S256 is required");
       }
       if (!sameResource(params.get("resource"))) {
@@ -283,13 +281,7 @@ export function createOAuthServer(deps: {
         ) {
           throw new OAuthError("invalid_grant", "The authorization code is invalid or expired");
         }
-        const expected = Buffer.from(code.codeChallenge);
-        const actual = Buffer.from(createHash("sha256").update(verifier).digest("base64url"));
-        if (
-          !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) ||
-          expected.length !== actual.length ||
-          !timingSafeEqual(expected, actual)
-        ) {
+        if (!verifyPkce(verifier, code.codeChallenge)) {
           throw new OAuthError("invalid_grant", "PKCE verification failed");
         }
         const grant = await store.createGrant({

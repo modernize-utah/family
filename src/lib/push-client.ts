@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { inNativeShell, shellPush } from "@/lib/native-shell";
 
 export type PushStatus = "loading" | "unavailable" | "unsupported" | "browser" | "blocked" | "off" | "on" | "error";
 
@@ -55,6 +56,9 @@ function writeFlag(key: string, on: boolean) {
 }
 
 export function isInstalledApp(): boolean {
+  if (inNativeShell()) {
+    return true;
+  }
   const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
   return (
     standalone ||
@@ -102,8 +106,35 @@ async function register(publicKey: string) {
   await send("/api/bff/push", "POST", subscription.toJSON());
 }
 
+async function registerShell() {
+  await send("/api/mobile/push", "POST", { token: await shellPush.token(), platform: shellPush.platform() });
+}
+
+async function syncShell() {
+  const { available, userId } = await api<{ available: boolean; userId: string }>("/api/mobile/push");
+  if (!available || !(await shellPush.available())) {
+    setState({ status: "unavailable" });
+    return;
+  }
+  config = { publicKey: "", userId };
+  setState({ promptDismissed: readFlag(dismissKey(userId)) });
+  const permission = await shellPush.permission();
+  if (permission === "denied") {
+    setState({ status: "blocked" });
+  } else if (permission === "granted" && readFlag(optInKey(userId))) {
+    await registerShell();
+    setState({ status: "on" });
+  } else {
+    setState({ status: "off" });
+  }
+}
+
 async function sync() {
   try {
+    if (inNativeShell()) {
+      await syncShell();
+      return;
+    }
     const { publicKey, userId } = await api<{ publicKey: string | null; userId: string }>("/api/bff/push");
     if (!publicKey) {
       setState({ status: "unavailable" });
@@ -171,12 +202,13 @@ export function enablePush() {
     if (!config) {
       return;
     }
-    const permission = await Notification.requestPermission();
+    const shell = inNativeShell();
+    const permission = shell ? await shellPush.requestPermission() : await Notification.requestPermission();
     if (permission !== "granted") {
       setState({ status: permission === "denied" ? "blocked" : "off" });
       return;
     }
-    await register(config.publicKey);
+    await (shell ? registerShell() : register(config.publicKey));
     writeFlag(optInKey(config.userId), true);
     setState({ status: "on" });
   });
@@ -187,7 +219,10 @@ export function disablePush() {
     if (!config) {
       return;
     }
-    const subscription = await currentSubscription();
+    if (inNativeShell()) {
+      await api<void>("/api/mobile/push", { method: "DELETE" });
+    }
+    const subscription = inNativeShell() ? null : await currentSubscription();
     if (subscription) {
       await send("/api/bff/push", "DELETE", { endpoint: subscription.endpoint });
       await subscription.unsubscribe();
@@ -201,6 +236,10 @@ export function disablePush() {
 
 export function testPush() {
   return run("The test notification could not be sent.", async () => {
+    if (inNativeShell()) {
+      await api<void>("/api/mobile/push/test", { method: "POST" });
+      return;
+    }
     const subscription = await currentSubscription();
     if (!subscription) {
       setState({ status: "off" });
@@ -219,6 +258,10 @@ export function dismissPushPrompt() {
 
 /** Clears delivered notifications from the screen when signing out. */
 export async function clearShownNotifications() {
+  if (inNativeShell()) {
+    await shellPush.clear().catch(() => undefined);
+    return;
+  }
   if (!pushSupported()) {
     return;
   }

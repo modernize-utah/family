@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=24"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi && next build",
@@ -18,9 +21,15 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "mobile:install": "npm --prefix apps/capacitor ci && npm --prefix apps/mobile ci",
+    "capacitor": "npm --prefix apps/capacitor run",
+    "mobile": "npm --prefix apps/mobile run",
+    "mobile:check": "npm --prefix apps/capacitor run check && npm --prefix apps/mobile run check"
   },
   "dependencies": {
+    "@family/core": "0.1.0",
+    "@family/mobile-auth": "0.1.0",
     "@ai-sdk/anthropic": "^4.0.129",
     "@ai-sdk/google": "^4.0.149",
     "@ai-sdk/mcp": "^2.0.122",

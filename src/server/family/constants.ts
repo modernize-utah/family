@@ -1,3 +1,7 @@
+import { canEditFamily, canManageFamilyMembers, CHILD_KINSHIPS, isChildMember } from "@family/core/family-roles";
+
+export { canEditFamily, canManageFamilyMembers, CHILD_KINSHIPS, isChildMember };
+
 export const KINSHIPS = [
   "mother",
   "father",
@@ -29,7 +33,6 @@ export const ACCESS_ROLES = ["owner", "editor", "viewer"] as const;
 
 export const PARENT_KINSHIPS = new Set(["mother", "father", "parent", "guardian", "step_parent", "spouse", "partner", "other"]);
 export const MEAL_PARENT_KINSHIPS = new Set(["mother", "father", "parent", "guardian", "step_parent"]);
-export const CHILD_KINSHIPS = new Set(["child", "son", "daughter"]);
 export const COUPLE_KINSHIPS = new Set(["spouse", "partner", "mother", "father"]);
 export const PARTNER_KINSHIPS = new Set(["spouse", "partner"]);
 
@@ -71,25 +74,6 @@ export function inverseConnectionRelationship(value: string): ConnectionRelation
 
 export function isAccessRole(value: string): value is AccessRole {
   return (ACCESS_ROLES as readonly string[]).includes(value);
-}
-
-export function canEditFamily(role: string): boolean {
-  return role === "owner" || role === "editor";
-}
-
-export function isChildMember(member: {
-  kinship: string;
-  person?: { username?: string | null } | null;
-}): boolean {
-  return CHILD_KINSHIPS.has(member.kinship) || Boolean(member.person?.username);
-}
-
-export function canManageFamilyMembers(member: {
-  kinship: string;
-  accessRole: string;
-  person?: { username?: string | null } | null;
-}): boolean {
-  return canEditFamily(member.accessRole) && !isChildMember(member);
 }
 
 export function canManageMeals(member: {

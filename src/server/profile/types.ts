@@ -1,43 +1,5 @@
-export type Profile = {
-  id: string;
-  userId: string;
-  givenName: string;
-  middleName: string;
-  familyName: string;
-  preferredName: string;
-  familyTitle?: string;
-  profileColor?: string | null;
-  displayName: string;
-  bio: string;
-  birthDate: string | null;
-  sex: string | null;
-  phone: string;
-  altEmail: string;
-  image: string | null;
-  onboardingCompletedAt: string | null;
-};
-
-export type Person = {
-  id: string;
-  userId: string | null;
-  email: string | null;
-  username: string | null;
-  slug: string;
-  altEmail: string;
-  givenName: string;
-  middleName: string;
-  familyName: string;
-  preferredName?: string;
-  familyTitle?: string;
-  profileColor?: string | null;
-  displayName: string;
-  /** Set when the viewer shares an immediate family with this person. */
-  householdName?: string;
-  birthDate: string | null;
-  sex: string | null;
-  phone: string;
-  living: boolean;
-};
+import type { Profile, Person } from "@family/core/types";
+export type { Profile, Person };
 
 export type ProfileInput = {
   givenName?: string;

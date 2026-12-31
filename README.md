@@ -41,6 +41,7 @@ npm run db:seed
 | --- | --- | --- |
 | Person in the browser | Modernize Utah sign-in, then an Auth.js session cookie | `/families`, `/workspace`, `/api/bff` |
 | HTTP client | `Authorization: Bearer <jwt>` or a `wak_` API key | `/api/v1` |
+| Expo app | Mobile access token, see [docs/mobile-auth.md](docs/mobile-auth.md) | `/api/v1`, assistant routes |
 | MCP client | `wak_` API key in `Authorization` or `X-Api-Key` | `/mcp` |
 
 A signed-in person can issue a 15-minute JWT from the workspace. The first successful sign-in creates a personal tenant. Family owners and editors can create a Modernize Utah account for a child member. The child then signs in with Modernize Utah.
@@ -104,6 +105,20 @@ Recipe import takes two steps. `recipes_import_preview` accepts a page URL, phot
 }
 ```
 
+## Mobile apps
+
+The Next.js app stays at the repository root. `packages/core` holds shared types, the API client, and React Query hooks, and `packages/mobile-auth` holds the client side of mobile sign-in. `npm install` at the root links both packages.
+
+The apps in `apps/capacitor` and `apps/mobile` install separately, so web installs and Vercel builds skip their dependencies.
+
+```bash
+npm run mobile:install
+npm run capacitor sync
+npm run mobile start
+```
+
+Read [docs/mobile-builds.md](docs/mobile-builds.md) to build and distribute the apps and [docs/mobile-auth.md](docs/mobile-auth.md) for how sign-in works.
+
 ## Scripts
 
 | Script | Purpose |
@@ -113,3 +128,7 @@ Recipe import takes two steps. `recipes_import_preview` accepts a page URL, phot
 | `npm test` | Jest |
 | `npm run db:migrate` | Apply SQL migrations |
 | `npm run db:seed` | Insert the demo tenant |
+| `npm run mobile:install` | Install dependencies for both mobile apps |
+| `npm run capacitor <script>` | Run a script in `apps/capacitor` |
+| `npm run mobile <script>` | Run a script in `apps/mobile` |
+| `npm run mobile:check` | Typecheck both mobile apps |

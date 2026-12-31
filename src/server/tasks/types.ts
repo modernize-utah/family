@@ -1,3 +1,5 @@
+export type { VisibleGoogleTask, VisibleGoogleTaskList } from "@family/core/types";
+
 export type GoogleTasksConnection = {
   id: string;
   familyId: string;
@@ -32,27 +34,6 @@ export type GoogleTaskRecord = {
   parentGoogleTaskId: string | null;
   position: string;
   hidden: boolean;
-};
-
-export type VisibleGoogleTask = {
-  id: string;
-  listId: string;
-  title: string;
-  notes: string;
-  status: string;
-  due: string | null;
-  completed: boolean;
-  parentGoogleTaskId: string | null;
-  canEdit: boolean;
-};
-
-export type VisibleGoogleTaskList = {
-  id: string;
-  title: string;
-  ownerPersonId: string;
-  ownerName: string;
-  canEdit: boolean;
-  tasks: VisibleGoogleTask[];
 };
 
 export type TasksIntegrationStatus = {

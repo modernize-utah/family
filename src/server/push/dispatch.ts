@@ -8,7 +8,9 @@ import {
   listActivePushSubscriptions,
   type PushSubscriptionRecord,
 } from "@/server/db/push-records";
+import { deleteMobilePushDevice, listActiveMobilePushDevices, type MobilePushDevice } from "@/server/db/mobile-push-records";
 import { isAllowedPushEndpoint } from "@/server/push/endpoint";
+import { fcmConfig, sendFcm } from "@/server/push/fcm";
 
 export type PushNotification = {
   title: string;
@@ -29,7 +31,7 @@ export function pushConfig(): PushConfig | null {
 }
 
 export function pushConfigured(): boolean {
-  return pushConfig() !== null;
+  return pushConfig() !== null || fcmConfig() !== null;
 }
 
 export function clip(value: string, max: number): string {
@@ -73,21 +75,60 @@ export async function sendPush(subscription: PushSubscriptionRecord, notificatio
   }
 }
 
+export async function sendMobilePush(device: MobilePushDevice, notification: PushNotification): Promise<boolean> {
+  const account = fcmConfig();
+  if (!account) {
+    return false;
+  }
+  try {
+    const result = await sendFcm(account, device.token, {
+      ...notification,
+      title: clip(notification.title, 80),
+      body: clip(notification.body, 160),
+    });
+    if (result === "sent") {
+      metric("push.sent", 1, { outcome: "success" });
+      return true;
+    }
+    if (result === "expired") {
+      metric("push.sent", 1, { outcome: "expired" });
+      await deleteMobilePushDevice(device.id).catch(() => logFailure("could not remove expired device"));
+      return false;
+    }
+    metric("push.sent", 1, { outcome: "error" });
+    logFailure(`fcm status ${result.status}`);
+  } catch {
+    metric("push.sent", 1, { outcome: "error" });
+    logFailure("fcm request error");
+  }
+  return false;
+}
+
+type Device = { personId: string; userId: string; send: (notification: PushNotification) => Promise<boolean> };
+
 /** Sends to every active device of these people. `build` may tailor or skip each recipient. */
 export async function pushToPeople(
   personIds: string[],
   build: (recipient: { personId: string; userId: string }) => Promise<PushNotification | null> | PushNotification | null,
 ): Promise<void> {
-  const subscriptions = await listActivePushSubscriptions([...new Set(personIds)]);
-  const byPerson = new Map<string, PushSubscriptionRecord[]>();
-  for (const subscription of subscriptions) {
-    byPerson.set(subscription.personId, [...(byPerson.get(subscription.personId) ?? []), subscription]);
+  const ids = [...new Set(personIds)];
+  const [subscriptions, mobile] = await Promise.all([
+    listActivePushSubscriptions(ids),
+    fcmConfig() ? listActiveMobilePushDevices(ids) : [],
+  ]);
+  const all: Device[] = [
+    ...subscriptions.map((item) => ({ ...item, send: (n: PushNotification) => sendPush(item, n) })),
+    ...mobile.map((item) => ({ ...item, send: (n: PushNotification) => sendMobilePush(item, n) })),
+  ];
+  const byPerson = new Map<string, Device[]>();
+  for (const device of all) {
+    byPerson.set(device.personId, [...(byPerson.get(device.personId) ?? []), device]);
   }
   const results = await Promise.allSettled(
     [...byPerson.values()].map(async (devices) => {
       const notification = await build({ personId: devices[0].personId, userId: devices[0].userId });
       if (notification) {
-        await Promise.all(devices.map((device) => sendPush(device, notification)));
+        await Promise.all(devices.map((device) => device.send(notification)));
       }
     }),
   );

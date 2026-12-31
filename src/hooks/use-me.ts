@@ -1,26 +1,13 @@
 "use client";
 
+import { hooks } from "@/lib/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { ProxyState } from "@/server/family/proxy";
-import type { Person, Profile, ProfileInput } from "@/server/profile/types";
+import type { Profile, ProfileInput } from "@/server/profile/types";
 
-export type MeResponse = {
-  userId: string;
-  profile: Profile;
-  person: Person;
-  onboardingComplete: boolean;
-  familyCount: number;
-  proxy?: ProxyState;
-  isAppAdmin?: boolean;
-};
+export type { MeResponse } from "@family/core/types";
 
-export function useMe() {
-  return useQuery({
-    queryKey: ["me"],
-    queryFn: () => api<MeResponse>("/api/v1/me"),
-  });
-}
+export const { useMe } = hooks;
 
 export function useProfile() {
   return useQuery({

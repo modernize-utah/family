@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { ConnectOnWebsite, useNativeShell } from "@/components/native-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -79,9 +80,9 @@ export function IntegrationsPanel() {
           )}
           <div className="flex flex-wrap gap-2">
             {data.configured && data.canConnect ? (
-              <form action="/api/v1/integrations/google-calendar/connect" method="get">
+              <ConnectForm><form action="/api/v1/integrations/google-calendar/connect" method="get">
                 <Button type="submit">{data.connected ? "Reconnect Google Calendar" : "Connect Google Calendar"}</Button>
-              </form>
+              </form></ConnectForm>
             ) : null}
             {data.connected ? (
               <Button type="button" variant="outline" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>
@@ -180,9 +181,9 @@ export function IntegrationsPanel() {
           )}
           <div className="flex flex-wrap gap-2">
             {tasks.configured && tasks.canConnect ? (
-              <form action="/api/v1/integrations/google-tasks/connect" method="get">
+              <ConnectForm><form action="/api/v1/integrations/google-tasks/connect" method="get">
                 <Button type="submit">{tasks.connected ? "Reconnect Google Tasks" : "Connect Google Tasks"}</Button>
-              </form>
+              </form></ConnectForm>
             ) : null}
             {tasks.connected ? (
               <Button
@@ -201,4 +202,8 @@ export function IntegrationsPanel() {
       <CanvasIntegrationsCard />
     </div>
   );
+}
+
+function ConnectForm({ children }: { children: React.ReactNode }) {
+  return useNativeShell() ? <ConnectOnWebsite /> : children;
 }
