@@ -9,6 +9,9 @@ import type {
   KnowMePromptRow,
   KnowMeSnapshot,
 } from "@/server/games/know-me-types";
+import { ConflictError } from "@/server/tenancy/errors";
+
+export const KNOW_ME_STALE_SAVE = "The game changed. Try again.";
 
 type Row = Record<string, unknown>;
 type Scope = { type: "user"; userId: string } | { type: "game-code"; hash: string };
@@ -223,10 +226,14 @@ export async function createKnowMeRecord(
   return snapshot;
 }
 
-export async function saveKnowMeSnapshot(hash: string, snapshot: KnowMeSnapshot): Promise<void> {
+export async function saveKnowMeSnapshot(
+  hash: string,
+  snapshot: KnowMeSnapshot,
+  expectedVersion: number,
+): Promise<void> {
   await withScope({ type: "game-code", hash }, async (db) => {
-    await db.game.updateMany({
-      where: { id: snapshot.game.id },
+    const updated = await db.game.updateMany({
+      where: { id: snapshot.game.id, version: expectedVersion },
       data: {
         status: snapshot.game.status,
         clueSeconds: snapshot.game.clueSeconds,
@@ -242,6 +249,9 @@ export async function saveKnowMeSnapshot(hash: string, snapshot: KnowMeSnapshot)
         updatedAt: new Date(),
       },
     });
+    if (!updated || typeof updated !== "object" || !("count" in updated) || updated.count !== 1) {
+      throw new ConflictError(KNOW_ME_STALE_SAVE);
+    }
     for (const player of snapshot.players) {
       const existing = await db.gamePlayer.findFirst({ where: { id: player.id } });
       if (existing) {

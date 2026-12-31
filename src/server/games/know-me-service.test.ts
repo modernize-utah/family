@@ -3,6 +3,7 @@ import { fallbackKnowMeAi } from "@/server/games/know-me-ai";
 import { createKnowMeService, type KnowMeRepository } from "@/server/games/know-me-service";
 import type { KnowMeSnapshot } from "@/server/games/know-me-types";
 import type { MemberScoreRow } from "@/server/games/types";
+import { ConflictError } from "@/server/tenancy/errors";
 
 function memoryStore(): KnowMeRepository & { scores: MemberScoreRow[]; snapshot: KnowMeSnapshot | null } {
   const scores: MemberScoreRow[] = [];
@@ -59,9 +60,12 @@ function memoryStore(): KnowMeRepository & { scores: MemberScoreRow[]; snapshot:
       };
       return structuredClone(snapshot);
     },
-    async save(hash, next) {
+    async save(hash, next, expectedVersion) {
       if (snapshot?.game.codeHash !== hash) {
         throw new Error("missing game");
+      }
+      if (snapshot.game.version !== expectedVersion) {
+        throw new ConflictError("The game changed. Try again.");
       }
       snapshot = structuredClone(next);
     },
@@ -229,6 +233,76 @@ describe("Know Me service", () => {
     now = new Date(now.getTime() + 301_000);
     const timedOut = await games.publicState(created.code, created.token);
     expect(["prepare", "guess", "reveal"]).toContain(timedOut.phase);
+  });
+
+  it("keeps a saved answer after a stale poll and retries a conflicting save", async () => {
+    const store = memoryStore();
+    const now = new Date("2026-12-31T12:00:00Z");
+    const games = createKnowMeService(store, deps(now));
+    const created = await games.createKnowMe(actor);
+    const guest = await games.join(created.code, { displayName: "Sam" });
+    await games.start(created.code, created.token);
+    const started = await games.publicState(created.code, created.token);
+    const prompt = started.answerPrompts[0];
+    expect(prompt).toBeTruthy();
+
+    const stale = structuredClone(store.snapshot);
+    await games.submitAnswer(created.code, created.token, { promptId: prompt?.id ?? "", text: "A brass key" });
+    await expect(store.save(stale?.game.codeHash ?? "", stale as KnowMeSnapshot, stale?.game.version ?? 0)).rejects.toThrow(
+      "The game changed. Try again.",
+    );
+    const afterStale = await games.publicState(created.code, created.token);
+    expect(afterStale.answerPrompts[0]?.answerText).toBe("A brass key");
+
+    let conflicts = 1;
+    const originalSave = store.save.bind(store);
+    store.save = async (hash, next, expectedVersion) => {
+      if (conflicts > 0) {
+        conflicts -= 1;
+        throw new ConflictError("The game changed. Try again.");
+      }
+      await originalSave(hash, next, expectedVersion);
+    };
+    const guestStart = await games.publicState(created.code, guest.token);
+    const saved = await games.submitAnswer(created.code, guest.token, {
+      promptId: guestStart.answerPrompts[0]?.id ?? "",
+      text: "A paper boat",
+    });
+    expect(saved.answerPrompts[0]?.answerText).toBe("A paper boat");
+  });
+
+  it("asks to rewrite only unsafe answers and still saves when screening is unavailable", async () => {
+    const store = memoryStore();
+    const now = new Date("2026-12-31T12:00:00Z");
+    const unsafe = createKnowMeService(store, {
+      ...deps(now),
+      ai: { ...fallbackKnowMeAi, safeForPlayers: async () => "unsafe" },
+    });
+    const created = await unsafe.createKnowMe(actor);
+    await unsafe.join(created.code, { displayName: "Sam" });
+    await unsafe.start(created.code, created.token);
+    const started = await unsafe.publicState(created.code, created.token);
+    await expect(
+      unsafe.submitAnswer(created.code, created.token, {
+        promptId: started.answerPrompts[0]?.id ?? "",
+        text: "Soccer",
+      }),
+    ).rejects.toThrow("Please rewrite that answer");
+
+    const unavailableStore = memoryStore();
+    const unavailable = createKnowMeService(unavailableStore, {
+      ...deps(now),
+      ai: { ...fallbackKnowMeAi, safeForPlayers: async () => "unavailable" },
+    });
+    const second = await unavailable.createKnowMe(actor);
+    await unavailable.join(second.code, { displayName: "Sam" });
+    await unavailable.start(second.code, second.token);
+    const secondStart = await unavailable.publicState(second.code, second.token);
+    const saved = await unavailable.submitAnswer(second.code, second.token, {
+      promptId: secondStart.answerPrompts[0]?.id ?? "",
+      text: "Soccer",
+    });
+    expect(saved.answerPrompts[0]?.answerText).toBe("Soccer");
   });
 
   it("does not play a Mindreader code as Know Me?", async () => {

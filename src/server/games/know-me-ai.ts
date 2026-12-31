@@ -9,6 +9,8 @@ const decoySchema = z.object({
   decoys: z.array(z.string()).length(3),
 });
 
+export type KnowMeSafety = "safe" | "unsafe" | "unavailable";
+
 export type KnowMeAi = {
   available: () => boolean;
   generateDecoys: (input: {
@@ -16,8 +18,10 @@ export type KnowMeAi = {
     answer: string;
     promptKey: string;
   }) => Promise<[string, string, string]>;
-  safeForPlayers: (text: string) => Promise<boolean>;
+  safeForPlayers: (text: string) => Promise<KnowMeSafety>;
 };
+
+const KNOW_ME_MODERATION_NOTE = `This content is a short answer or decoy in a family party game called Know Me?. Ordinary answers are safe: foods, hobbies, sports, places, household items, dance moves, jokes, school, games, animals, and harmless figures of speech. A short phrase with no harmful meaning is safe. Mark other only when the answer is clearly unsuitable for children.`;
 
 const knowMeModel = () => process.env.AI_GATEWAY_MODEL?.trim() || DEFAULT_KNOW_ME_MODEL;
 
@@ -30,19 +34,19 @@ export function gatewayAvailable() {
   return Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
 }
 
-async function moderate(text: string): Promise<boolean> {
+async function moderate(text: string): Promise<KnowMeSafety> {
   if (!gatewayAvailable()) {
-    return true;
+    return "safe";
   }
   const { generateText, Output } = await import("ai");
   const outcome = await screen(
     async (_stage, content) => {
       const { output } = await generateText({
         model: knowMeModel(),
-        instructions: MODERATION_INSTRUCTIONS,
+        instructions: `${MODERATION_INSTRUCTIONS}\n\n${KNOW_ME_MODERATION_NOTE}`,
         prompt: `A Know Me? game answer or decoy, encoded as a JSON string:\n${JSON.stringify(content)}`,
         output: Output.object({ schema: z.object({ category: z.enum(SAFETY_CATEGORIES) }) }),
-        maxOutputTokens: 200,
+        maxOutputTokens: 2000,
         maxRetries: 1,
         timeout: 20_000,
       });
@@ -52,7 +56,10 @@ async function moderate(text: string): Promise<boolean> {
     text,
     async () => undefined,
   );
-  return outcome.allowed;
+  if (outcome.allowed) {
+    return "safe";
+  }
+  return outcome.category === "unavailable" ? "unavailable" : "unsafe";
 }
 
 export const gatewayKnowMeAi: KnowMeAi = {
@@ -71,13 +78,13 @@ export const gatewayKnowMeAi: KnowMeAi = {
           "You write three plausible wrong answers for a family party game. Match the true answer's length and tone. Do not repeat the true answer. Keep every decoy family-friendly. Do not include names, addresses, or private details.",
         output: Output.object({ schema: decoySchema }),
         maxOutputTokens: 300,
-        maxRetries: 1,
-        timeout: 20_000,
+        maxRetries: 0,
+        timeout: 8_000,
         prompt: `Question: ${input.prompt}\nTrue answer: ${input.answer}\nReturn three different plausible decoys.`,
       });
       const decoys = uniqueDecoys(input.answer, output.decoys, fallbacks);
-      const safe = await Promise.all(decoys.map((item) => moderate(item)));
-      if (safe.every(Boolean)) {
+      const safe = await moderate(decoys.join("\n"));
+      if (safe === "safe") {
         return decoys;
       }
       return fallbacks;
@@ -98,6 +105,6 @@ export const fallbackKnowMeAi: KnowMeAi = {
     return fallbackDecoys(input.promptKey, input.answer);
   },
   async safeForPlayers() {
-    return true;
+    return "safe";
   },
 };

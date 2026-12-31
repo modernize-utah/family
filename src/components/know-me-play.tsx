@@ -38,6 +38,29 @@ function remainingLabel(phaseEndsAt: string | null, now: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+function promptSaved(prompt: KnowMeState["answerPrompts"][number]): boolean {
+  if (prompt.kind === "scale") {
+    return prompt.scaleValue != null;
+  }
+  if (prompt.kind === "most-likely") {
+    return Boolean(prompt.pickedPlayerId);
+  }
+  return Boolean(prompt.answerText);
+}
+
+function draftMatchesSaved(
+  prompt: KnowMeState["answerPrompts"][number],
+  draft: { text: string; scale: number; picked: string },
+): boolean {
+  if (prompt.kind === "scale") {
+    return prompt.scaleValue === draft.scale;
+  }
+  if (prompt.kind === "most-likely") {
+    return prompt.pickedPlayerId === draft.picked;
+  }
+  return prompt.answerText === draft.text.trim();
+}
+
 export function KnowMePlay({ code }: { code: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -46,6 +69,7 @@ export function KnowMePlay({ code }: { code: string }) {
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [drafts, setDrafts] = useState<Record<string, { text: string; scale: number; picked: string }>>({});
+  const [savingPromptId, setSavingPromptId] = useState("");
   const joinUrl = useMemo(() => {
     if (typeof window === "undefined") {
       return knowMePath(normalized);
@@ -54,7 +78,14 @@ export function KnowMePlay({ code }: { code: string }) {
   }, [normalized]);
   const query = useQuery({
     queryKey: ["know-me", normalized],
-    queryFn: () => playRequest(normalized),
+    queryFn: async () => {
+      const next = await playRequest(normalized);
+      const current = queryClient.getQueryData<KnowMeState>(["know-me", normalized]);
+      if (current && next.version < current.version) {
+        return current;
+      }
+      return next;
+    },
     refetchInterval: 1000,
   });
   const qr = useQuery({
@@ -66,7 +97,10 @@ export function KnowMePlay({ code }: { code: string }) {
       playRequest(normalized, { method: "POST", body: JSON.stringify(body) }),
     onSuccess: async (next) => {
       setError("");
-      queryClient.setQueryData(["know-me", normalized], next);
+      const current = queryClient.getQueryData<KnowMeState>(["know-me", normalized]);
+      if (!current || next.version >= current.version) {
+        queryClient.setQueryData(["know-me", normalized], next);
+      }
     },
     onError: (caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not update the game"),
   });
@@ -194,12 +228,17 @@ export function KnowMePlay({ code }: { code: string }) {
             <CardDescription>Time left {remainingLabel(state.phaseEndsAt, now)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
+            {state.answerPrompts.length > 0 && state.answerPrompts.every(promptSaved) ? (
+              <p className="text-sm text-muted-foreground">Saved. Waiting for the other players.</p>
+            ) : null}
             {state.answerPrompts.map((prompt) => {
               const draft = drafts[prompt.id] ?? {
                 text: prompt.answerText,
                 scale: prompt.scaleValue ?? 5,
                 picked: prompt.pickedPlayerId ?? "",
               };
+              const saved = promptSaved(prompt) && draftMatchesSaved(prompt, draft);
+              const saving = savingPromptId === prompt.id;
               return (
                 <div key={prompt.id} className="space-y-3 rounded-xl border p-4">
                   <p className="text-sm font-medium">{prompt.text}</p>
@@ -246,19 +285,24 @@ export function KnowMePlay({ code }: { code: string }) {
                       ))}
                     </div>
                   ) : null}
-                  <Button
-                    onClick={() =>
-                      void act({
-                        action: "answer",
-                        promptId: prompt.id,
-                        text: draft.text,
-                        scaleValue: draft.scale,
-                        pickedPlayerId: draft.picked,
-                      })
-                    }
-                  >
-                    Save answer
-                  </Button>
+                  <div className="flex items-center gap-3">
+                    <Button
+                      disabled={saving || action.isPending}
+                      onClick={() => {
+                        setSavingPromptId(prompt.id);
+                        void act({
+                          action: "answer",
+                          promptId: prompt.id,
+                          text: draft.text,
+                          scaleValue: draft.scale,
+                          pickedPlayerId: draft.picked,
+                        }).finally(() => setSavingPromptId(""));
+                      }}
+                    >
+                      {saving ? "Saving…" : saved ? "Saved" : "Save answer"}
+                    </Button>
+                    {saved ? <p className="text-sm text-muted-foreground">Saved</p> : null}
+                  </div>
                 </div>
               );
             })}

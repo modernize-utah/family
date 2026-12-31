@@ -49,6 +49,7 @@ import { findPersonRowInScope } from "@/server/db/current-person";
 import { withScope } from "@/server/db/scoped";
 import { asString } from "@/server/db/map";
 import { hashGameCode, hashGameSecret, hashIp, newGameCode, newPlayerToken } from "@/server/games/crypto";
+import { looksLikeSelfHarm } from "@/server/ai/safety";
 import { gatewayKnowMeAi, knowMeDailyLimit, type KnowMeAi } from "@/server/games/know-me-ai";
 import type {
   KnowMeAnswerRow,
@@ -62,6 +63,7 @@ import type { MemberScoreRow, PlayerRow } from "@/server/games/types";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 import { appOrigin } from "@/server/auth/origin";
 
+const STALE_SAVE = "The game changed. Try again.";
 const LOBBY_HOURS = 24;
 const PLAY_HOURS = 24;
 const JOIN_WINDOW_MS = 15 * 60 * 1000;
@@ -71,7 +73,7 @@ export type KnowMeRepository = {
   findByCodeHash(hash: string): Promise<KnowMeSnapshot | null>;
   codeTaken(hash: string): Promise<boolean>;
   create(userId: string, input: Parameters<typeof createKnowMeRecord>[1]): Promise<KnowMeSnapshot>;
-  save(hash: string, snapshot: KnowMeSnapshot): Promise<void>;
+  save(hash: string, snapshot: KnowMeSnapshot, expectedVersion: number): Promise<void>;
   insertScores(hash: string, rows: MemberScoreRow[]): Promise<void>;
   listScores(userId: string, familyIds: string[]): Promise<MemberScoreRow[]>;
   readAttempt(hash: string, ipHash: string): Promise<Record<string, unknown> | null>;
@@ -488,8 +490,7 @@ async function prepareDecoys(snapshot: KnowMeSnapshot, hash: string, deps: KnowM
         ? await deps.ai.generateDecoys({ prompt: prompt.text, answer: answer.text, promptKey: prompt.promptKey })
         : fallbackDecoys(prompt.promptKey, answer.text);
       const decoys = uniqueDecoys(answer.text, generated, fallbackDecoys(prompt.promptKey, answer.text));
-      const safe = await Promise.all(decoys.map((item) => deps.ai.safeForPlayers(item)));
-      answer.decoys = safe.every(Boolean) ? [...decoys] : [...fallbackDecoys(prompt.promptKey, answer.text)];
+      answer.decoys = [...decoys];
       answer.choices = buildChoices(answer.text, answer.decoys as [string, string, string], deps.random);
     }
     startGuessPhase(snapshot, deps.now());
@@ -747,8 +748,23 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
     return { code: normalized, hash, snapshot };
   }
 
-  async function persist(hash: string, snapshot: KnowMeSnapshot) {
-    await store.save(hash, snapshot);
+  async function persist(hash: string, snapshot: KnowMeSnapshot, expectedVersion: number) {
+    await store.save(hash, snapshot, expectedVersion);
+  }
+
+  async function withRetry<T>(run: () => Promise<T>): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      try {
+        return await run();
+      } catch (error) {
+        if (!(error instanceof ConflictError) || error.message !== STALE_SAVE) {
+          throw error;
+        }
+        lastError = error;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new ConflictError(STALE_SAVE);
   }
 
   async function recordScores(hash: string, snapshot: KnowMeSnapshot) {
@@ -777,26 +793,34 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
     });
     await store.insertScores(hash, rows);
     snapshot.game.scoresRecorded = true;
-    await persist(hash, snapshot);
+    await persist(hash, snapshot, snapshot.game.version);
   }
 
   async function sync(code: string, token: string | null) {
-    const loaded = await loadPlayable(code);
-    if (tick(loaded.snapshot, deps.now())) {
-      await persist(loaded.hash, loaded.snapshot);
-    }
-    if (loaded.snapshot.game.phase === "prepare") {
-      if (await prepareDecoys(loaded.snapshot, loaded.hash, deps, store)) {
-        await persist(loaded.hash, loaded.snapshot);
+    return withRetry(async () => {
+      const loaded = await loadPlayable(code);
+      let expectedVersion = loaded.snapshot.game.version;
+      if (tick(loaded.snapshot, deps.now())) {
+        await persist(loaded.hash, loaded.snapshot, expectedVersion);
+        expectedVersion = loaded.snapshot.game.version;
       }
-    }
-    if (loaded.snapshot.game.phase === "finished") {
-      await recordScores(loaded.hash, loaded.snapshot);
-    }
-    return { ...loaded, player: playerByToken(loaded.snapshot, token) };
+      if (loaded.snapshot.game.phase === "prepare") {
+        if (await prepareDecoys(loaded.snapshot, loaded.hash, deps, store)) {
+          await persist(loaded.hash, loaded.snapshot, expectedVersion);
+        }
+      }
+      if (loaded.snapshot.game.phase === "finished") {
+        await recordScores(loaded.hash, loaded.snapshot);
+      }
+      return {
+        ...loaded,
+        expectedVersion: loaded.snapshot.game.version,
+        player: playerByToken(loaded.snapshot, token),
+      };
+    });
   }
 
-  return {
+  const api = {
     async createKnowMe(actor: Actor) {
       const startedAt = Date.now();
       try {
@@ -905,9 +929,10 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
         const seated = personId ? snapshot.players.find((player) => player.personId === personId) : null;
         if (seated) {
           const token = newPlayerToken();
+          const expectedVersion = snapshot.game.version;
           seated.tokenHash = hashGameSecret(token);
           bump(snapshot);
-          await persist(hashGameCode(normalized), snapshot);
+          await persist(hashGameCode(normalized), snapshot, expectedVersion);
           return { token, state: presentKnowMeState(snapshot, normalized, seated) };
         }
         displayName = cleanDisplayName(await deps.findPersonName(input.actor.userId)) || displayName;
@@ -938,8 +963,9 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
         joinOrder: snapshot.players.length + 1,
       };
       snapshot.players.push(player);
+      const expectedVersion = snapshot.game.version;
       bump(snapshot);
-      await persist(hashGameCode(normalized), snapshot);
+      await persist(hashGameCode(normalized), snapshot, expectedVersion);
       return { token, state: presentKnowMeState(snapshot, normalized, player) };
     },
 
@@ -948,7 +974,7 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       token: string | null,
       input: { answerSeconds?: number; guessSeconds?: number; round2Format?: string },
     ) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
         throw new ForbiddenError("Only the host can change settings");
       }
@@ -974,12 +1000,12 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
         snapshot.game.round2Format = input.round2Format;
       }
       bump(snapshot);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentKnowMeState(snapshot, normalized, player);
     },
 
     async start(code: string, token: string | null) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
         throw new ForbiddenError("Only the host can start the game");
       }
@@ -991,7 +1017,7 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       }
       startAnswerRound(snapshot, 1, deps.now(), deps.random);
       bump(snapshot);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentKnowMeState(snapshot, normalized, player);
     },
 
@@ -1000,7 +1026,7 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       token: string | null,
       input: { promptId: string; text?: string; scaleValue?: number; pickedPlayerId?: string },
     ) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player) {
         throw new ForbiddenError("Join the game first");
       }
@@ -1020,7 +1046,14 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
         if (!text) {
           throw new ValidationError("Enter an answer");
         }
-        if (!(await deps.ai.safeForPlayers(text))) {
+        if (looksLikeSelfHarm(text)) {
+          throw new ValidationError("Please rewrite that answer");
+        }
+        let safety = await deps.ai.safeForPlayers(text);
+        if (safety === "unavailable") {
+          safety = await deps.ai.safeForPlayers(text);
+        }
+        if (safety === "unsafe") {
           throw new ValidationError("Please rewrite that answer");
         }
         if (prompt.kind === "who-wrote") {
@@ -1049,10 +1082,11 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       answer.locked = true;
       bump(snapshot);
       tick(snapshot, deps.now());
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       if ((snapshot.game.phase as string) === "prepare") {
+        const prepareExpected = snapshot.game.version;
         await prepareDecoys(snapshot, hash, deps, store);
-        await persist(hash, snapshot);
+        await persist(hash, snapshot, prepareExpected);
       }
       return presentKnowMeState(snapshot, normalized, player);
     },
@@ -1062,7 +1096,7 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       token: string | null,
       input: { promptId: string; choiceText?: string; pickedPlayerId?: string; targetPlayerId?: string },
     ) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player) {
         throw new ForbiddenError("Join the game first");
       }
@@ -1108,12 +1142,12 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       guess.locked = true;
       bump(snapshot);
       tick(snapshot, deps.now());
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentKnowMeState(snapshot, normalized, player);
     },
 
     async advance(code: string, token: string | null) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
         throw new ForbiddenError("Only the host can continue");
       }
@@ -1123,19 +1157,19 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       if (snapshot.game.round >= KNOW_ME_ROUNDS) {
         finishGame(snapshot);
         bump(snapshot);
-        await persist(hash, snapshot);
+        await persist(hash, snapshot, expectedVersion);
         await recordScores(hash, snapshot);
         record("games.knowme.finish", "success", Date.now());
         return presentKnowMeState(snapshot, normalized, player);
       }
       startAnswerRound(snapshot, snapshot.game.round + 1, deps.now(), deps.random);
       bump(snapshot);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentKnowMeState(snapshot, normalized, player);
     },
 
     async rematch(code: string, token: string | null, actor: Actor | null) {
-      const { snapshot, player } = await sync(code, token);
+      const { snapshot, player, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
         throw new ForbiddenError("Only the host can start another game");
       }
@@ -1145,9 +1179,37 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       const created = await this.createKnowMe(actor);
       snapshot.game.rematchCode = created.code;
       bump(snapshot);
-      await persist(hashGameCode(normalizeGameCode(code)), snapshot);
+      await persist(hashGameCode(normalizeGameCode(code)), snapshot, expectedVersion);
       return created;
     },
+  };
+
+  return {
+    createKnowMe: (actor: Actor) => withRetry(() => api.createKnowMe(actor)),
+    scores: (actor: Actor) => withRetry(() => api.scores(actor)),
+    publicState: (code: string, token: string | null) => withRetry(() => api.publicState(code, token)),
+    join: (
+      code: string,
+      input: { displayName?: string; token?: string | null; actor?: Actor | null; ip?: string },
+    ) => withRetry(() => api.join(code, input)),
+    updateSettings: (
+      code: string,
+      token: string | null,
+      input: { answerSeconds?: number; guessSeconds?: number; round2Format?: string },
+    ) => withRetry(() => api.updateSettings(code, token, input)),
+    start: (code: string, token: string | null) => withRetry(() => api.start(code, token)),
+    submitAnswer: (
+      code: string,
+      token: string | null,
+      input: { promptId: string; text?: string; scaleValue?: number; pickedPlayerId?: string },
+    ) => withRetry(() => api.submitAnswer(code, token, input)),
+    submitGuess: (
+      code: string,
+      token: string | null,
+      input: { promptId: string; choiceText?: string; pickedPlayerId?: string; targetPlayerId?: string },
+    ) => withRetry(() => api.submitGuess(code, token, input)),
+    advance: (code: string, token: string | null) => withRetry(() => api.advance(code, token)),
+    rematch: (code: string, token: string | null, actor: Actor | null) => withRetry(() => api.rematch(code, token, actor)),
   };
 }
 
