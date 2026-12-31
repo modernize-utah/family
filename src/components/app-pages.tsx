@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Award, ChefHat, ClipboardList, Heart, LayoutDashboard, Sparkles, Users, Utensils } from "lucide-react";
+import { Award, ChefHat, ClipboardList, Heart, LayoutDashboard, NotebookPen, Sparkles, Users, Utensils } from "lucide-react";
 import {
   HiOutlineAcademicCap,
   HiOutlineArrowPath,
@@ -37,6 +37,7 @@ const PAGES: Record<AppPageId, Entry> = {
   lists: { label: "Lists", icon: HiOutlineClipboardDocumentList, href: "/lists", sidebar: true, aliases: ["/tasks"] },
   meals: { label: "Meals", icon: Utensils, href: "/meals", sidebar: true },
   recipes: { label: "Recipes", icon: ChefHat, href: "/recipes", sidebar: true },
+  notes: { label: "Notes", icon: NotebookPen, href: "/notes", sidebar: true },
   responsibilities: { label: "Responsibilities", icon: HiOutlineCheckCircle, href: "/responsibilities", sidebar: true },
   "family-members": { label: "Family members", icon: Users, href: (base) => `${base}/members` },
   "extended-family": { label: "Extended family", icon: HiOutlineHome, href: (base) => `${base}/extensions` },

@@ -53,10 +53,16 @@ npx tsx scripts/create-api-key.ts <tenantId> [name]
 
 | Method | Path | Auth | Result |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/notes` | JWT or API key | `{ notes }` |
-| `POST` | `/api/v1/notes` | JWT or API key | `{ note }` |
-| MCP | `notes_list` | API key | `{ notes }` |
-| MCP | `notes_create` | API key | `{ note }` |
+| `GET` | `/api/v1/notes` | user-bound JWT or API key | `{ notes }` |
+| `POST` | `/api/v1/notes` | user-bound JWT or API key | `{ note }` |
+| `GET` | `/api/v1/notes/:id` | user-bound JWT or API key | `{ note }` |
+| `PUT` | `/api/v1/notes/:id` | user-bound JWT or API key | `{ note }` |
+| `DELETE` | `/api/v1/notes/:id` | user-bound JWT or API key | empty |
+| MCP | `notes_list` | user-bound API key | `{ notes }` |
+| MCP | `notes_get` | user-bound API key | `{ note }` |
+| MCP | `notes_create` | user-bound API key | `{ note }` |
+| MCP | `notes_update` | user-bound API key | `{ note }` |
+| MCP | `notes_delete` | user-bound API key | deleted |
 | MCP | `profile_get` | user-bound API key | tokenized custom fields; secrets never returned |
 | MCP | `profile_interpolate` | user-bound API key | non-secret token values only |
 | MCP | `favorites_people` | user-bound API key | caller and linked family members with `personId` |

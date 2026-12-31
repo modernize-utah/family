@@ -19,6 +19,7 @@ export type ScopedClient = {
   $executeRaw: (query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
   tenant: Delegate;
   note: Delegate;
+  noteImage: Delegate;
   apiKey: Delegate;
   membership: Delegate;
   profile: Delegate;

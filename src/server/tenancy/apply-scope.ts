@@ -33,7 +33,7 @@ export type ScopeArgs = {
   select?: Record<string, boolean>;
 };
 
-const CHILD_MODELS = new Set(["Note", "Membership", "ApiKey"]);
+const CHILD_MODELS = new Set(["Membership", "ApiKey"]);
 const USER_MODELS = new Set([
   "AiModel",
   "AiUsage",
@@ -50,6 +50,8 @@ const USER_MODELS = new Set([
   "CustomField",
   "FavoriteThing",
   "FavoriteThingItem",
+  "Note",
+  "NoteImage",
   "Interest",
   "Milestone",
   "MilestoneAttachment",

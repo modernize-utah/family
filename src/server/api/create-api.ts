@@ -12,6 +12,7 @@ import { registerFavoritesRoutes } from "@/server/api/favorites-routes";
 import { registerMemberInfoRoutes } from "@/server/api/member-info-routes";
 import type { MemberInfoService } from "@/server/member-info/member-info-service";
 import { registerInterestsRoutes } from "@/server/api/interests-routes";
+import { registerNotesRoutes } from "@/server/api/notes-routes";
 import { registerMilestonesRoutes } from "@/server/api/milestones-routes";
 import { registerContactsRoutes } from "@/server/api/contacts-routes";
 import { registerExtendedFamilyRoutes } from "@/server/api/extended-family-routes";
@@ -43,18 +44,12 @@ import type { TasksService } from "@/server/tasks/tasks-service";
 import type { CanvasService } from "@/server/canvas/canvas-service";
 import type { MealsService } from "@/server/meals/meals-service";
 import { unlockCookie } from "@/server/privacy/unlock";
-import { ValidationError } from "@/server/tenancy/errors";
 
 type ApiEnv = {
   Variables: {
     actor: Actor;
   };
 };
-
-const noteInput = z.object({
-  title: z.string(),
-  body: z.string().default(""),
-});
 
 const profileInput = z.object({
   givenName: z.string().optional(),
@@ -349,26 +344,7 @@ export function createApi(deps: {
     await next();
   });
 
-  app.get("/notes", async (c) => {
-    const notes = await deps.notes.list(c.get("actor"));
-    return c.json({ notes });
-  });
-
-  app.post("/notes", async (c) => {
-    const parsed = noteInput.safeParse(await readJson(c));
-    if (!parsed.success) {
-      return c.json({ error: "invalid request" }, 400);
-    }
-    try {
-      const note = await deps.notes.create(c.get("actor"), parsed.data);
-      return c.json({ note }, 201);
-    } catch (error) {
-      if (error instanceof ValidationError) {
-        return c.json({ error: error.message }, 400);
-      }
-      throw error;
-    }
-  });
+  registerNotesRoutes(app, deps.notes);
 
   app.get("/me", async (c) => {
     if (!deps.profiles) {

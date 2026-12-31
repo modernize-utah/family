@@ -1,4 +1,4 @@
-export const TENANT_TABLES = ["tenants", "memberships", "api_keys", "notes"] as const;
+export const TENANT_TABLES = ["tenants", "memberships", "api_keys"] as const;
 
 export const FAMILY_TABLES = [
   "profiles",
@@ -18,6 +18,8 @@ export const FAMILY_TABLES = [
   "custom_fields",
   "favorite_things",
   "favorite_thing_items",
+  "notes",
+  "note_images",
   "interests",
   "milestones",
   "milestone_attachments",

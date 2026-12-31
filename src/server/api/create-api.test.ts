@@ -2,29 +2,108 @@ import { createApi } from "@/server/api/create-api";
 import type { Actor } from "@/server/auth/actor";
 import { createNotesService, type NotesRepository, type Note } from "@/server/notes/notes-service";
 
-function appFor(store: Map<string, Note[]>) {
-  const repository: NotesRepository = {
-    async list(tenantId) {
-      return store.get(tenantId) ?? [];
+const notesPeople = {
+  findPersonId: async (userId: string) => (userId === "user_1" ? "person_1" : userId === "user_2" ? "person_2" : null),
+};
+
+function unusedNotesRepository(): NotesRepository {
+  return {
+    async list() {
+      return [];
     },
-    async create(tenantId, input) {
+    async get() {
+      return null;
+    },
+    async create() {
+      throw new Error("unused");
+    },
+    async update() {
+      return null;
+    },
+    async remove() {
+      return false;
+    },
+    async imageUsage() {
+      return { count: 0, bytes: 0 };
+    },
+    async addImage() {
+      throw new Error("unused");
+    },
+    async getImage() {
+      return null;
+    },
+    async removeImage() {
+      return false;
+    },
+  };
+}
+
+function unusedNotes() {
+  return createNotesService(unusedNotesRepository(), notesPeople);
+}
+
+function memoryNotesRepository(): NotesRepository & { rows: Note[] } {
+  const rows: Note[] = [];
+  return {
+    rows,
+    async list(personId) {
+      return rows.filter((note) => note.personId === personId);
+    },
+    async get(personId, noteId) {
+      return rows.find((note) => note.personId === personId && note.id === noteId) ?? null;
+    },
+    async create(personId, input) {
       const note: Note = {
-        id: `note_${(store.get(tenantId) ?? []).length + 1}`,
-        tenantId,
+        id: `note_${rows.length + 1}`,
+        personId,
         title: input.title,
         body: input.body,
         createdAt: "2026-11-24T00:00:00.000Z",
+        updatedAt: "2026-11-24T00:00:00.000Z",
       };
-      store.set(tenantId, [...(store.get(tenantId) ?? []), note]);
+      rows.push(note);
       return note;
     },
+    async update(personId, noteId, input) {
+      const note = rows.find((row) => row.personId === personId && row.id === noteId);
+      if (!note) {
+        return null;
+      }
+      note.title = input.title;
+      note.body = input.body;
+      return note;
+    },
+    async remove(personId, noteId) {
+      const index = rows.findIndex((row) => row.personId === personId && row.id === noteId);
+      if (index < 0) {
+        return false;
+      }
+      rows.splice(index, 1);
+      return true;
+    },
+    async imageUsage() {
+      return { count: 0, bytes: 0 };
+    },
+    async addImage() {
+      throw new Error("unused");
+    },
+    async getImage() {
+      return null;
+    },
+    async removeImage() {
+      return false;
+    },
   };
+}
+
+function appFor(repository: NotesRepository) {
   const actors = new Map<string, Actor>([
-    ["wak_acme", { tenantId: "tenant_acme", userId: null, method: "api-key" }],
+    ["wak_acme", { tenantId: "tenant_acme", userId: "user_1", method: "api-key" }],
+    ["wak_unbound", { tenantId: "tenant_acme", userId: null, method: "api-key" }],
     ["aaa.bbb.ccc", { tenantId: "tenant_beta", userId: "user_2", method: "jwt" }],
   ]);
   return createApi({
-    notes: createNotesService(repository),
+    notes: createNotesService(repository, notesPeople),
     authenticate: async (request) => {
       const key = request.headers.get("x-api-key");
       const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
@@ -35,44 +114,61 @@ function appFor(store: Map<string, Note[]>) {
 
 describe("external notes API", () => {
   it("rejects a request without a credential", async () => {
-    const response = await appFor(new Map()).request("http://localhost/api/v1/notes");
+    const response = await appFor(memoryNotesRepository()).request("http://localhost/api/v1/notes");
     expect(response.status).toBe(401);
   });
 
-  it("keeps notes inside the credential tenant", async () => {
-    const store = new Map<string, Note[]>();
-    const app = appFor(store);
+  it("requires a signed-in user", async () => {
+    const response = await appFor(memoryNotesRepository()).request("http://localhost/api/v1/notes", {
+      headers: { "x-api-key": "wak_unbound" },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("keeps notes with the credential person", async () => {
+    const app = appFor(memoryNotesRepository());
     const created = await app.request("http://localhost/api/v1/notes", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": "wak_acme" },
       body: JSON.stringify({ title: "Acme note", body: "private" }),
     });
     expect(created.status).toBe(201);
+    const createdBody = (await created.json()) as { note: Note };
 
     const other = await app.request("http://localhost/api/v1/notes", {
       headers: { authorization: "Bearer aaa.bbb.ccc" },
     });
     await expect(other.json()).resolves.toEqual({ notes: [] });
 
+    const hidden = await app.request(`http://localhost/api/v1/notes/${createdBody.note.id}`, {
+      headers: { authorization: "Bearer aaa.bbb.ccc" },
+    });
+    expect(hidden.status).toBe(404);
+
     const own = await app.request("http://localhost/api/v1/notes", {
       headers: { "x-api-key": "wak_acme" },
     });
     const body = (await own.json()) as { notes: Note[] };
     expect(body.notes).toHaveLength(1);
-    expect(body.notes[0]?.tenantId).toBe("tenant_acme");
+    expect(body.notes[0]?.personId).toBe("person_1");
+
+    const updated = await app.request(`http://localhost/api/v1/notes/${createdBody.note.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-api-key": "wak_acme" },
+      body: JSON.stringify({ title: "Updated", body: "still private" }),
+    });
+    expect(updated.status).toBe(200);
+
+    const removed = await app.request(`http://localhost/api/v1/notes/${createdBody.note.id}`, {
+      method: "DELETE",
+      headers: { "x-api-key": "wak_acme" },
+    });
+    expect(removed.status).toBe(204);
   });
 
   it("lets a session actor read the same notes route", async () => {
-    const store = new Map<string, Note[]>();
     const app = createApi({
-      notes: createNotesService({
-        async list(tenantId) {
-          return store.get(tenantId) ?? [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_acme", userId: "user_1", method: "session" }),
     });
     const response = await app.request("http://localhost/api/v1/notes");
@@ -94,14 +190,7 @@ describe("family API", () => {
 
   function familyApp(method: Actor["method"]) {
     return createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async (request) => {
         if (method === "session" && request.headers.get("cookie")?.includes("authjs.session-token")) {
           return { tenantId: "tenant_1", userId: "user_1", method: "session" };
@@ -165,14 +254,7 @@ describe("family API", () => {
 
   it("starts an adult child's own family", async () => {
     const app = createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       families: {
         async startOwnFamily(_actor: Actor, input: { name: string }) {
@@ -191,14 +273,7 @@ describe("family API", () => {
 
   it("invites a family connection", async () => {
     const app = createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       families: {
         async inviteConnection() {
@@ -228,14 +303,7 @@ describe("family API", () => {
 describe("responsibility reminder API", () => {
   it("lists due responsibility reminders for a signed-in member", async () => {
     const app = createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       turns: {
         async listReminders() {
@@ -252,14 +320,7 @@ describe("responsibility reminder API", () => {
 
   it("lists ready-for-check alerts for parents", async () => {
     const app = createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       turns: {
         async listReadyAlerts() {
@@ -278,14 +339,7 @@ describe("responsibility reminder API", () => {
 describe("turn API", () => {
   function turnApp() {
     return createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       turns: {
         async list(_actor: unknown, _familyId: string, kind?: string) {
@@ -320,14 +374,7 @@ describe("turn API", () => {
   it("goes to a selected person on a simple turn", async () => {
     const goto = jest.fn(async () => ({ id: "turn_1", slug: "family-prayer" }));
     const app = createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       turns: {
         goto,
@@ -360,14 +407,7 @@ describe("turn API", () => {
 describe("custom field API", () => {
   function fieldsApp() {
     return createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       fields: {
         async createOwnField() {
@@ -421,14 +461,7 @@ describe("proxy API", () => {
 
   function proxyApp(method: "session" | "jwt") {
     return createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({
         tenantId: "tenant_1",
         userId: "user_1",
@@ -493,14 +526,7 @@ describe("proxy API", () => {
 describe("calendar API", () => {
   function calendarApp(method: Actor["method"]) {
     return createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_acme", userId: "user_1", method }),
       calendar: {
         configured: () => true,
@@ -622,14 +648,7 @@ describe("calendar API", () => {
 describe("tasks API", () => {
   function tasksApp(method: Actor["method"]) {
     return createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_acme", userId: "user_1", method }),
       tasks: {
         configured: () => true,
@@ -728,14 +747,7 @@ describe("tasks API", () => {
 describe("canvas API", () => {
   function canvasApp(method: Actor["method"]) {
     return createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_acme", userId: "user_1", method }),
       canvas: {
         status: async () => ({
@@ -841,14 +853,7 @@ describe("profile avatar API", () => {
 
   function avatarApp() {
     return createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_ada", userId: "user_ada", method: "session" }),
       profiles: {
         uploadAvatar: async (_actor: unknown, file: File) => {
@@ -887,14 +892,7 @@ describe("profile avatar API", () => {
 describe("meals API", () => {
   it("returns the meals overview for a family member", async () => {
     const app = createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       meals: {
         async overview() {
@@ -919,14 +917,7 @@ describe("meals API", () => {
   it("forbids a child from accepting a meal", async () => {
     const { ForbiddenError } = await import("@/server/tenancy/errors");
     const app = createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       meals: {
         async acceptMeal() {
@@ -952,14 +943,7 @@ describe("meals API", () => {
       cancelRequest: jest.fn(async () => undefined),
     };
     const app = createApi({
-      notes: createNotesService({
-        async list() {
-          return [];
-        },
-        async create() {
-          throw new Error("unused");
-        },
-      }),
+      notes: unusedNotes(),
       authenticate: async () => ({ tenantId: "tenant_1", userId: "user_1", method: "session" }),
       meals: meals as never,
     });

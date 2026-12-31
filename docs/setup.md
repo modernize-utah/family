@@ -139,6 +139,10 @@ Run the database tests against a migrated local database with:
 MEMBER_INFO_TEST_DATABASE_URL="postgresql://USER:PASSWORD@127.0.0.1:5432/family" npm run test:db
 ```
 
+## Notes
+
+Apply the `20261231140000_personal_notes` migration. Each person keeps private markdown notes on Notes. The editor can insert images, which are re-encoded and stored privately in the database. Family members cannot see another person's notes unless they switch into that person. Existing workspace notes move onto the tenant owner's person. Notes tools need a signed-in user. Image upload and download stay in the app.
+
 ## Milestones
 
 Apply the `20261231130000_milestones` migration. Members keep dated milestones on Profile → Milestones. Each one has a name, type, description, location, and date, and can include supporting documents and images. Parents can manage any of their children's milestones, including children who have claimed an account. Files stay private in the database and are opened only by people who can see the milestone.

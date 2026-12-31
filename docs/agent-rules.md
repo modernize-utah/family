@@ -12,7 +12,7 @@ These rules apply to every AI agent that uses the Family tools, both inside the 
 6. Tools described as replacing a record need every field to keep. Read the current record first.
 7. After a change, say briefly what happened. If a tool fails, explain why in plain words. Do not repeat a write that may have succeeded without checking first.
 
-Some things happen only in the app: passwords, pincodes, sign-in accounts, API keys, member switching, connecting integrations, uploading photos, milestone documents, and sending or opening files attached to messages. Point the person to the right page for those.
+Some things happen only in the app: passwords, pincodes, sign-in accounts, API keys, member switching, connecting integrations, uploading photos, milestone documents, note images, and sending or opening files attached to messages. Point the person to the right page for those.
 
 ## Meals
 

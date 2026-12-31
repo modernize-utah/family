@@ -5,20 +5,31 @@ const tenant = { type: "tenant", tenantId: "tenant_acme" } as const;
 
 describe("applyScope", () => {
   it("forces the active tenant onto reads and writes", () => {
-    expect(applyScope(tenant, "Note", "findMany", { where: { title: "Hello" } }).where).toEqual({
-      AND: [{ title: "Hello" }, { tenantId: "tenant_acme" }],
+    expect(applyScope(tenant, "Membership", "findMany", { where: { role: "owner" } }).where).toEqual({
+      AND: [{ role: "owner" }, { tenantId: "tenant_acme" }],
     });
 
-    expect(applyScope(tenant, "Note", "create", { data: { title: "Hello" } }).data).toEqual({
-      title: "Hello",
+    expect(applyScope(tenant, "Membership", "create", { data: { role: "owner" } }).data).toEqual({
+      role: "owner",
       tenantId: "tenant_acme",
     });
   });
 
   it("rejects a query that names a different tenant", () => {
     expect(() =>
-      applyScope(tenant, "Note", "findMany", { where: { tenantId: "tenant_other" } }),
+      applyScope(tenant, "Membership", "findMany", { where: { tenantId: "tenant_other" } }),
     ).toThrow(TenantScopeError);
+  });
+
+  it("lets a signed-in user read notes", () => {
+    expect(
+      applyScope({ type: "user", userId: "user_12345678" }, "Note", "findMany", { where: { personId: "person_1" } })
+        .where,
+    ).toEqual({ personId: "person_1" });
+    expect(
+      applyScope({ type: "user", userId: "user_12345678" }, "NoteImage", "findMany", { where: { noteId: "note_1" } })
+        .where,
+    ).toEqual({ noteId: "note_1" });
   });
 
   it("lets a signed-in user read another person's profile biography", () => {
@@ -113,7 +124,7 @@ describe("applyScope", () => {
 
   it("lets the calendar job read selected sources", () => {
     expect(applyScope({ type: "calendar-job" }, "GoogleCalendarSource", "findMany", {}).where).toBeUndefined();
-    expect(() => applyScope({ type: "calendar-job" }, "Note", "findMany", {})).toThrow(TenantScopeError);
+    expect(() => applyScope({ type: "calendar-job" }, "Membership", "findMany", {})).toThrow(TenantScopeError);
   });
 
   it("scopes task list reads to the active family", () => {
@@ -127,7 +138,7 @@ describe("applyScope", () => {
 
   it("lets the tasks job read connections", () => {
     expect(applyScope({ type: "tasks-job" }, "GoogleTasksConnection", "findMany", {}).where).toBeUndefined();
-    expect(() => applyScope({ type: "tasks-job" }, "Note", "findMany", {})).toThrow(TenantScopeError);
+    expect(() => applyScope({ type: "tasks-job" }, "Membership", "findMany", {})).toThrow(TenantScopeError);
   });
 
   it("lets the assignment job read due assignments", () => {

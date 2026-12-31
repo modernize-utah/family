@@ -41,7 +41,7 @@ export async function handleMcp(request: Request): Promise<Response> {
     return Response.json({ error: "AI access is turned off for this account" }, { status: 403, headers: OAUTH_CORS });
   }
   const child = access?.child ?? false;
-  // Without a person record, age is unknown, so only notes are offered.
+  // Without a person record, age is unknown, so family tools are withheld.
   const registry = toolRegistryFor(access ? actor : { ...actor, userId: null }, child);
   const handler = createMcpHandler(() => createRegistryServer(registry, agentRules(), child));
   const response = await handler.fetch(request, {

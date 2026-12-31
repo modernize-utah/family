@@ -328,7 +328,13 @@ const CONTACT_TOOLS: ToolDefinition[] = [
 
 export const ROUTE_TOOLS: ToolDefinition[] = [
   notes("notes_list", "read", "GET /notes", "List the caller's notes."),
-  notes("notes_create", "write", "POST /notes", "Create a personal note.", { title: str(), body: opt() }),
+  notes("notes_get", "read", "GET /notes/:id", "Read one of the caller's notes."),
+  notes("notes_create", "write", "POST /notes", "Create a personal note.", { title: opt(), body: opt() }),
+  notes("notes_update", "write", "PUT /notes/:id", "Replace a personal note's title and markdown body.", {
+    title: opt(),
+    body: opt(),
+  }),
+  notes("notes_delete", "destroy", "DELETE /notes/:id", "Delete a personal note."),
 
   profile("me_get", "read", "GET /me", "Return the caller's account, profile, and person ID.", {}, {
     output: (me) => Object.fromEntries(Object.entries(me).filter(([key]) => key !== "proxy" && key !== "isAppAdmin")),
@@ -834,6 +840,9 @@ export const EXCLUDED_ROUTES: Record<string, string> = {
   "POST /profile/milestones/:id/attachments": "File upload",
   "GET /profile/milestones/:id/attachments/:attachmentId": "File download",
   "DELETE /profile/milestones/:id/attachments/:attachmentId": "File upload",
+  "POST /notes/:id/images": "Image upload",
+  "GET /notes/:id/images/:imageId": "Image download",
+  "DELETE /notes/:id/images/:imageId": "Image upload",
   "POST /messages/attachments": "File upload",
   "GET /messages/attachments/:attachmentId": "File download",
   "DELETE /messages/attachments/:attachmentId": "File upload",

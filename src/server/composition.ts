@@ -32,11 +32,9 @@ import { hasDatabase } from "@/server/db/client";
 import {
   confirmMembership,
   findTenantIdForUser,
-  createTenantNote,
   findActiveApiKey,
   issueApiKey,
   listApiKeys,
-  listTenantNotes,
 } from "@/server/db/records";
 
 function tokenIssuer() {
@@ -103,10 +101,7 @@ export async function issueAgentToken(actor: Actor): Promise<string | null> {
 }
 
 export function getNotesService() {
-  return createNotesService({
-    list: listTenantNotes,
-    create: createTenantNote,
-  });
+  return createNotesService();
 }
 
 export function getProfileService() {

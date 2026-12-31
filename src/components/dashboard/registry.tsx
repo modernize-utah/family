@@ -29,6 +29,7 @@ const ENTRIES: { [T in WidgetType]: Entry<T> } = {
   list: feature("lists", () => import("./widgets/list")),
   meals: feature("meals", () => import("./widgets/meals")),
   recipes: feature("recipes", () => import("./widgets/recipes")),
+  notes: feature("notes", () => import("./widgets/notes")),
   weather: { icon: CloudSun, load: () => import("./widgets/weather") },
   clock: { icon: Clock, load: () => import("./widgets/clock") },
   calculator: { icon: Calculator, load: () => import("./widgets/calculator") },

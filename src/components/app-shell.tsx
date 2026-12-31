@@ -82,8 +82,16 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const calendarLayout = pathname === "/calendar" || pathname.startsWith("/calendar/");
   const mealsLayout = pathname === "/meals";
   const dashboardLayout = pathname === "/dashboard";
+  const notesLayout = pathname === "/notes" || pathname.startsWith("/notes/");
   const splitLayout =
-    messagesLayout || profileLayout || settingsLayout || familyLayout || calendarLayout || mealsLayout || dashboardLayout;
+    messagesLayout ||
+    profileLayout ||
+    settingsLayout ||
+    familyLayout ||
+    calendarLayout ||
+    mealsLayout ||
+    dashboardLayout ||
+    notesLayout;
 
   function sidebar(compact: boolean) {
     return (

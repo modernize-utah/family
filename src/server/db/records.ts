@@ -1,4 +1,3 @@
-import type { Note } from "@/server/notes/notes-service";
 import { createId, withScope } from "@/server/db/scoped";
 import { generateApiKey } from "@/server/auth/credentials";
 import { personalTenantSlug } from "@/server/tenancy/tenant-id";
@@ -79,42 +78,6 @@ export async function ensurePersonalTenant(user: { id: string; name?: string | n
   });
   await addMembership(tenantId, user.id, "owner");
   return tenantId;
-}
-
-export async function listTenantNotes(tenantId: string): Promise<Note[]> {
-  return withScope({ type: "tenant", tenantId }, async (db) => {
-    const notes = await db.note.findMany({ orderBy: { createdAt: "desc" } });
-    return notes.map((note) => ({
-      id: String(note.id),
-      tenantId: String(note.tenantId),
-      title: String(note.title),
-      body: String(note.body ?? ""),
-      createdAt: note.createdAt instanceof Date ? note.createdAt.toISOString() : String(note.createdAt),
-    }));
-  });
-}
-
-export async function createTenantNote(
-  tenantId: string,
-  input: { title: string; body: string },
-): Promise<Note> {
-  return withScope({ type: "tenant", tenantId }, async (db) => {
-    const note = await db.note.create({
-      data: {
-        id: createId("note"),
-        tenantId,
-        title: input.title,
-        body: input.body,
-      },
-    });
-    return {
-      id: String(note.id),
-      tenantId: String(note.tenantId),
-      title: String(note.title),
-      body: String(note.body ?? ""),
-      createdAt: note.createdAt instanceof Date ? note.createdAt.toISOString() : String(note.createdAt),
-    };
-  });
 }
 
 export async function findActiveApiKey(

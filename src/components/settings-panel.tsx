@@ -4,7 +4,6 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AiChildControls } from "@/components/ai-child-controls";
 import { CredentialsPanel } from "@/components/credentials-panel";
-import { NotesPanel } from "@/components/notes-panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -58,11 +57,10 @@ export function SettingsWorkspacePanel() {
       <div>
         <h2 className="text-xl font-semibold">Workspace</h2>
         <p className="text-sm text-muted-foreground">
-          Notes stay inside this tenant. Issue a JWT or an API key for <code>/api/v1</code>.
+          Issue a JWT or an API key for <code>/api/v1</code>.
         </p>
       </div>
       <CredentialsPanel />
-      <NotesPanel />
     </div>
   );
 }

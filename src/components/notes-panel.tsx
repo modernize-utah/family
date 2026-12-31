@@ -1,70 +1,177 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import { HiOutlinePlus } from "react-icons/hi2";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { NotesEditor } from "@/components/notes-editor";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { useCreateNote, useNotes } from "@/hooks/use-notes";
+import { useCreateNote, useDeleteNote, useNote, useNotes, useSaveNote, useUploadNoteImage } from "@/hooks/use-notes";
+import { notePath, notePreviewText, noteTitle, type Note } from "@/lib/notes";
+import { cn } from "@/lib/utils";
 
-export function NotesPanel() {
+function formatUpdated(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+}
+
+export function NotesPanel({ noteId }: { noteId?: string }) {
+  const router = useRouter();
   const notes = useNotes();
+  const current = useNote(noteId ?? null);
   const createNote = useCreateNote();
+  const saveNote = useSaveNote();
+  const deleteNote = useDeleteNote();
+  const uploadImage = useUploadNoteImage();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [status, setStatus] = useState("");
+  const saveNoteRef = useRef(saveNote.mutateAsync);
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await createNote.mutateAsync({ title, body });
-    setTitle("");
-    setBody("");
+  useEffect(() => {
+    saveNoteRef.current = saveNote.mutateAsync;
+  }, [saveNote.mutateAsync]);
+
+  const selected = current.data;
+  const list = notes.data ?? [];
+  const selectedId = selected?.id ?? null;
+  const [draftId, setDraftId] = useState<string | null>(null);
+
+  if (selectedId !== draftId) {
+    setDraftId(selectedId);
+    setTitle(selected?.title ?? "");
+    setBody(selected?.body ?? "");
+    setStatus("");
   }
 
+  useEffect(() => {
+    if (!selected) {
+      return;
+    }
+    if (title === selected.title && body === selected.body) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setStatus("Saving…");
+      void saveNoteRef
+        .current({ id: selected.id, title, body })
+        .then(() => setStatus("Saved"))
+        .catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Could not save"));
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [body, selected, title]);
+
+  const empty = !notes.isLoading && list.length === 0;
+
+  async function onCreate() {
+    const created = await createNote.mutateAsync({ title: "", body: "" });
+    router.push(notePath(created.note.id));
+  }
+
+  async function onDelete() {
+    if (!selected) {
+      return;
+    }
+    await deleteNote.mutateAsync(selected.id);
+    const next = list.find((note) => note.id !== selected.id);
+    router.push(next ? notePath(next.id) : "/notes");
+  }
+
+  async function onImage(file: File) {
+    if (!selected) {
+      return null;
+    }
+    try {
+      const image = await uploadImage.mutateAsync({ noteId: selected.id, file });
+      return image.src;
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not add that image");
+      return null;
+    }
+  }
+
+  const showEditor = Boolean(noteId);
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_1fr]">
-      <Card>
-        <CardHeader>
-          <CardTitle>New note</CardTitle>
-          <CardDescription>Saved to the signed-in tenant.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form className="flex flex-col gap-3" onSubmit={onSubmit}>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="title">Title</Label>
-              <Input id="title" value={title} onChange={(event) => setTitle(event.target.value)} required />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="body">Body</Label>
-              <Textarea id="body" value={body} onChange={(event) => setBody(event.target.value)} />
-            </div>
-            <Button type="submit" disabled={createNote.isPending}>
-              <HiOutlinePlus aria-hidden />
-              Add note
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Notes</CardTitle>
-          <CardDescription>The API and MCP tools read this same list.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {notes.isLoading ? <p className="text-sm text-muted-foreground">Loading notes…</p> : null}
-          {notes.isError ? <p className="text-sm text-destructive">Notes could not be loaded.</p> : null}
-          {notes.data?.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No notes yet.</p>
-          ) : null}
-          {notes.data?.map((note) => (
-            <article key={note.id} className="rounded-lg border border-border p-3">
-              <h2 className="font-medium">{note.title}</h2>
-              {note.body ? <p className="mt-1 text-sm text-muted-foreground">{note.body}</p> : null}
-            </article>
+    <div className="flex h-full min-h-0 flex-col md:flex-row">
+      <aside
+        className={cn(
+          "flex min-h-0 w-full flex-col border-border md:w-72 md:border-r",
+          showEditor ? "hidden md:flex" : "flex",
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+          <h1 className="text-lg font-semibold">Notes</h1>
+          <Button type="button" size="sm" onClick={() => void onCreate()} disabled={createNote.isPending}>
+            <Plus aria-hidden />
+            New
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {notes.isLoading ? <p className="px-2 py-3 text-sm text-muted-foreground">Loading notes…</p> : null}
+          {notes.isError ? <p className="px-2 py-3 text-sm text-destructive">Notes could not be loaded.</p> : null}
+          {empty ? <p className="px-2 py-3 text-sm text-muted-foreground">No notes yet.</p> : null}
+          {list.map((note) => (
+            <NoteRow key={note.id} note={note} active={note.id === noteId} />
           ))}
-        </CardContent>
-      </Card>
+        </div>
+      </aside>
+      <section className={cn("flex min-h-0 min-w-0 flex-1 flex-col", showEditor ? "flex" : "hidden md:flex")}>
+        {noteId && current.isLoading ? (
+          <p className="p-6 text-sm text-muted-foreground">Loading note…</p>
+        ) : null}
+        {noteId && current.isError ? (
+          <p className="p-6 text-sm text-destructive">That note could not be loaded.</p>
+        ) : null}
+        {!noteId ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <p className="text-sm text-muted-foreground">Pick a note, or start a new one.</p>
+            <Button type="button" onClick={() => void onCreate()} disabled={createNote.isPending}>
+              <Plus aria-hidden />
+              New note
+            </Button>
+          </div>
+        ) : null}
+        {selected && draftId === selected.id ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+            <div className="flex items-center gap-2 md:hidden">
+              <Button type="button" variant="ghost" size="sm" asChild>
+                <Link href="/notes">All notes</Link>
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                aria-label="Title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Untitled"
+                className="min-w-0 flex-1"
+              />
+              <Button type="button" variant="destructive" size="sm" onClick={() => void onDelete()} disabled={deleteNote.isPending}>
+                <Trash2 aria-hidden />
+                Delete
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{status || formatUpdated(selected.updatedAt)}</p>
+            <NotesEditor key={selected.id} id="note-body" value={body} onChange={setBody} onImage={onImage} />
+          </div>
+        ) : null}
+      </section>
     </div>
+  );
+}
+
+function NoteRow({ note, active }: { note: Note; active: boolean }) {
+  const preview = useMemo(() => notePreviewText(note.body), [note.body]);
+  return (
+    <Link
+      href={notePath(note.id)}
+      aria-current={active ? "page" : undefined}
+      className={cn("mb-1 block rounded-lg px-3 py-2 hover:bg-muted", active ? "bg-muted" : "")}
+    >
+      <span className="block truncate font-medium">{noteTitle(note)}</span>
+      <span className="mt-0.5 block truncate text-xs text-muted-foreground">{preview || "Empty note"}</span>
+    </Link>
   );
 }

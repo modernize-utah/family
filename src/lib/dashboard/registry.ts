@@ -9,6 +9,7 @@ import { schoolWidget } from "@/lib/dashboard/widgets/school";
 import { listWidget } from "@/lib/dashboard/widgets/list";
 import { mealsWidget } from "@/lib/dashboard/widgets/meals";
 import { recipesWidget } from "@/lib/dashboard/widgets/recipes";
+import { notesWidget } from "@/lib/dashboard/widgets/notes";
 import { weatherWidget } from "@/lib/dashboard/widgets/weather";
 import { clockWidget } from "@/lib/dashboard/widgets/clock";
 import { calculatorWidget } from "@/lib/dashboard/widgets/calculator";
@@ -25,6 +26,7 @@ export const WIDGETS = [
   listWidget,
   mealsWidget,
   recipesWidget,
+  notesWidget,
   weatherWidget,
   clockWidget,
   calculatorWidget,

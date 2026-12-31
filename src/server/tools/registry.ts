@@ -69,7 +69,10 @@ export const CHILD_TOOLS = new Set([
   "recipes_get",
   "recipes_create",
   "notes_list",
+  "notes_get",
   "notes_create",
+  "notes_update",
+  "notes_delete",
 ]);
 
 /** Inputs children may not set on otherwise allowed tools. */
