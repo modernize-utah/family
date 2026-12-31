@@ -262,6 +262,8 @@ model Person {
   hostedGames     Game[]              @relation("GameHost")
   gamePlayers     GamePlayer[]
   mindreaderScores MindreaderMemberScore[]
+  knowMeScores    KnowMeMemberScore[]
+  fitwordScores   FitwordMemberScore[]
 
   @@map("persons")
 }
@@ -329,6 +331,8 @@ model Family {
   memberInfoShares MemberInfoShare[]
   games           Game[]
   mindreaderScores MindreaderMemberScore[]
+  knowMeScores    KnowMeMemberScore[]
+  fitwordScores   FitwordMemberScore[]
 
   @@map("families")
 }
@@ -2000,6 +2004,8 @@ model Game {
   status           String    @default("lobby")
   clueSeconds      Int       @default(300) @map("clue_seconds")
   guessSeconds     Int       @default(30) @map("guess_seconds")
+  round2Format     String    @default("a") @map("round2_format")
+  round3Variant    String    @default("judge") @map("round3_variant")
   round            Int       @default(0)
   phase            String    @default("lobby")
   phaseEndsAt      DateTime? @map("phase_ends_at")
@@ -2014,6 +2020,13 @@ model Game {
   players          GamePlayer[]
   prompts          MindreaderPrompt[]
   guesses          MindreaderGuess[]
+  knowMePrompts    KnowMePrompt[]
+  knowMeAnswers    KnowMeAnswer[]
+  knowMeGuesses    KnowMeGuess[]
+  fitwordPrompts   FitwordPrompt[]
+  fitwordAnswers   FitwordAnswer[]
+  fitwordVotes     FitwordVote[]
+  fitwordAuthorGuesses FitwordAuthorGuess[]
 
   @@index([familyId, createdAt])
   @@index([expiresAt])
@@ -2035,6 +2048,14 @@ model GamePlayer {
   person      Person?  @relation(fields: [personId], references: [id], onDelete: SetNull)
   prompts     MindreaderPrompt[]
   guesses     MindreaderGuess[]
+  knowMePrompts KnowMePrompt[]
+  knowMeAnswers KnowMeAnswer[]
+  knowMeGuesses KnowMeGuess[]
+  fitwordPrompts FitwordPrompt[] @relation("FitwordPromptAuthor")
+  fitwordTargets FitwordPrompt[] @relation("FitwordPromptTarget")
+  fitwordAnswers FitwordAnswer[]
+  fitwordVotes FitwordVote[]
+  fitwordAuthorGuesses FitwordAuthorGuess[]
 
   @@unique([gameId, tokenHash])
   @@index([gameId, joinOrder])
@@ -2103,6 +2124,201 @@ model MindreaderMemberScore {
   @@index([familyId, playedAt])
   @@index([personId, playedAt])
   @@map("mindreader_member_scores")
+}
+
+model KnowMePrompt {
+  id         String   @id
+  gameId     String   @map("game_id")
+  familyId   String   @map("family_id")
+  authorId   String?  @map("author_id")
+  round      Int
+  slot       Int
+  kind       String
+  promptKey  String   @default("") @map("prompt_key")
+  text       String
+  scaleLow   String   @default("") @map("scale_low")
+  scaleHigh  String   @default("") @map("scale_high")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  game       Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  author     GamePlayer? @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  answers    KnowMeAnswer[]
+  guesses    KnowMeGuess[]
+
+  @@index([gameId, round])
+  @@map("know_me_prompts")
+}
+
+model KnowMeAnswer {
+  id             String   @id
+  gameId         String   @map("game_id")
+  familyId       String   @map("family_id")
+  promptId       String   @map("prompt_id")
+  playerId       String   @map("player_id")
+  text           String   @default("")
+  scaleValue     Int?     @map("scale_value")
+  pickedPlayerId String?  @map("picked_player_id")
+  decoysJson     String   @default("[]") @map("decoys_json")
+  choicesJson    String   @default("[]") @map("choices_json")
+  locked         Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  game           Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  prompt         KnowMePrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  player         GamePlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([promptId, playerId])
+  @@index([gameId, playerId])
+  @@map("know_me_answers")
+}
+
+model KnowMeGuess {
+  id             String    @id
+  gameId         String    @map("game_id")
+  familyId       String    @map("family_id")
+  promptId       String    @map("prompt_id")
+  guesserId      String    @map("guesser_id")
+  targetPlayerId String    @default("") @map("target_player_id")
+  choiceText     String    @default("") @map("choice_text")
+  pickedPlayerId String    @default("") @map("picked_player_id")
+  points         Int       @default(0)
+  locked         Boolean   @default(false)
+  lockedAt       DateTime? @map("locked_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  game           Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  prompt         KnowMePrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  guesser        GamePlayer @relation(fields: [guesserId], references: [id], onDelete: Cascade)
+
+  @@unique([promptId, guesserId, targetPlayerId])
+  @@index([gameId, guesserId])
+  @@map("know_me_guesses")
+}
+
+model KnowMeMemberScore {
+  id          String   @id
+  gameId      String   @map("game_id")
+  familyId    String   @map("family_id")
+  personId    String   @map("person_id")
+  displayName String   @map("display_name")
+  score       Int
+  placement   Int
+  won         Boolean  @default(false)
+  playerCount Int      @map("player_count")
+  playedAt    DateTime @default(now()) @map("played_at")
+  family      Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person      Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, personId])
+  @@index([familyId, playedAt])
+  @@index([personId, playedAt])
+  @@map("know_me_member_scores")
+}
+
+model FitwordPrompt {
+  id             String   @id
+  gameId         String   @map("game_id")
+  familyId       String   @map("family_id")
+  authorId       String   @map("author_id")
+  targetPlayerId String?  @map("target_player_id")
+  round          Int
+  slot           Int
+  adjective1     String   @default("") @map("adjective1")
+  adjective2     String   @default("") @map("adjective2")
+  adjective3     String   @default("") @map("adjective3")
+  constraintText String   @default("") @map("constraint_text")
+  seedWord       String   @default("") @map("seed_word")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  game           Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  author         GamePlayer @relation("FitwordPromptAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  targetPlayer   GamePlayer? @relation("FitwordPromptTarget", fields: [targetPlayerId], references: [id], onDelete: SetNull)
+  answers        FitwordAnswer[]
+  votes          FitwordVote[]
+  authorGuesses  FitwordAuthorGuess[]
+
+  @@unique([gameId, authorId, round, slot])
+  @@index([gameId, round])
+  @@map("fitword_prompts")
+}
+
+model FitwordAnswer {
+  id        String   @id
+  gameId    String   @map("game_id")
+  familyId  String   @map("family_id")
+  promptId  String   @map("prompt_id")
+  playerId  String   @map("player_id")
+  word      String   @default("")
+  locked    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  prompt    FitwordPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  player    GamePlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([promptId, playerId])
+  @@index([gameId, playerId])
+  @@map("fitword_answers")
+}
+
+model FitwordVote {
+  id        String   @id
+  gameId    String   @map("game_id")
+  familyId  String   @map("family_id")
+  promptId  String   @map("prompt_id")
+  voterId   String   @map("voter_id")
+  answerId  String   @default("") @map("answer_id")
+  locked    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  prompt    FitwordPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  voter     GamePlayer @relation(fields: [voterId], references: [id], onDelete: Cascade)
+
+  @@unique([promptId, voterId])
+  @@index([gameId, voterId])
+  @@map("fitword_votes")
+}
+
+model FitwordAuthorGuess {
+  id             String   @id
+  gameId         String   @map("game_id")
+  familyId       String   @map("family_id")
+  promptId       String   @map("prompt_id")
+  answerId       String   @map("answer_id")
+  guesserId      String   @map("guesser_id")
+  pickedPlayerId String   @default("") @map("picked_player_id")
+  points         Int      @default(0)
+  locked         Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  game           Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  prompt         FitwordPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  guesser        GamePlayer @relation(fields: [guesserId], references: [id], onDelete: Cascade)
+
+  @@unique([promptId, guesserId, answerId])
+  @@index([gameId, guesserId])
+  @@map("fitword_author_guesses")
+}
+
+model FitwordMemberScore {
+  id          String   @id
+  gameId      String   @map("game_id")
+  familyId    String   @map("family_id")
+  personId    String   @map("person_id")
+  displayName String   @map("display_name")
+  score       Int
+  placement   Int
+  won         Boolean  @default(false)
+  playerCount Int      @map("player_count")
+  playedAt    DateTime @default(now()) @map("played_at")
+  family      Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person      Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, personId])
+  @@index([familyId, playedAt])
+  @@index([personId, playedAt])
+  @@map("fitword_member_scores")
 }
 
 model GameJoinAttempt {

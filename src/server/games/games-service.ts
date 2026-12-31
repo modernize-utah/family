@@ -434,7 +434,7 @@ export function createGamesService(store: GamesRepository = records, deps: Games
     }
     const hash = hashGameCode(normalized);
     const snapshot = await store.findByCodeHash(hash);
-    if (!snapshot || expired(snapshot, deps.now())) {
+    if (!snapshot || snapshot.game.gameType !== "mindreader" || expired(snapshot, deps.now())) {
       throw new NotFoundError("Game not found");
     }
     return { code: normalized, hash, snapshot };

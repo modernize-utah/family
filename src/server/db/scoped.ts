@@ -25,6 +25,15 @@ export type ScopedClient = {
   mindreaderPrompt: Delegate;
   mindreaderGuess: Delegate;
   mindreaderMemberScore: Delegate;
+  knowMePrompt: Delegate;
+  knowMeAnswer: Delegate;
+  knowMeGuess: Delegate;
+  knowMeMemberScore: Delegate;
+  fitwordPrompt: Delegate;
+  fitwordAnswer: Delegate;
+  fitwordVote: Delegate;
+  fitwordAuthorGuess: Delegate;
+  fitwordMemberScore: Delegate;
   gameJoinAttempt: Delegate;
   apiKey: Delegate;
   membership: Delegate;

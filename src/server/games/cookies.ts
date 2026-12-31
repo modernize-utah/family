@@ -1,11 +1,11 @@
 import { normalizeGameCode } from "@/lib/mindreader";
 
-export function playerCookieName(code: string): string {
-  return `mr_${normalizeGameCode(code)}`;
+export function playerCookieName(code: string, prefix = "mr"): string {
+  return `${prefix}_${normalizeGameCode(code)}`;
 }
 
-export function readPlayerToken(request: Request, code: string): string | null {
-  const name = playerCookieName(code);
+export function readPlayerToken(request: Request, code: string, prefix = "mr"): string | null {
+  const name = playerCookieName(code, prefix);
   const cookie = request.headers.get("cookie") ?? "";
   for (const part of cookie.split(";")) {
     const [key, ...rest] = part.trim().split("=");
@@ -16,9 +16,9 @@ export function readPlayerToken(request: Request, code: string): string | null {
   return null;
 }
 
-export function playerCookie(code: string, token: string): string {
+export function playerCookie(code: string, token: string, prefix = "mr"): string {
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return `${playerCookieName(code)}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${secure}`;
+  return `${playerCookieName(code, prefix)}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${secure}`;
 }
 
 export function requestIp(request: Request): string {

@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNow } from "@/hooks/use-now";
-import { MINDREADER_PAIRS, mindreaderPath, normalizeGameCode } from "@/lib/mindreader";
+import { MINDREADER_PAIRS, MINDREADER_PROMPTS_PER_ROUND, mindreaderPath, normalizeGameCode } from "@/lib/mindreader";
 import type { MindreaderState } from "@/server/games/types";
 
 async function playRequest(code: string, init?: RequestInit): Promise<MindreaderState> {
@@ -48,6 +48,9 @@ export function MindreaderPlay({ code }: { code: string }) {
   const [drafts, setDrafts] = useState<Record<string, { clue: string; left: string; right: string; target: number }>>({});
   const [guessCenter, setGuessCenter] = useState(50);
   const [guessPromptId, setGuessPromptId] = useState<string | null>(null);
+  const [clueIndex, setClueIndex] = useState(0);
+  const [revealIndex, setRevealIndex] = useState(0);
+  const [playKey, setPlayKey] = useState("");
   const joinUrl = useMemo(() => {
     if (typeof window === "undefined") {
       return mindreaderPath(normalized);
@@ -79,6 +82,13 @@ export function MindreaderPlay({ code }: { code: string }) {
     setGuessCenter(state.guessDraft ?? 50);
   }
 
+  const nextPlayKey = state ? `${state.phase}-${state.round}` : "";
+  if (nextPlayKey && nextPlayKey !== playKey) {
+    setPlayKey(nextPlayKey);
+    setClueIndex(0);
+    setRevealIndex(0);
+  }
+
   useEffect(() => {
     if (state?.rematchCode && state.rematchCode !== normalized) {
       router.push(mindreaderPath(state.rematchCode));
@@ -96,6 +106,19 @@ export function MindreaderPlay({ code }: { code: string }) {
       </main>
     );
   }
+
+  const cluePrompt = state.cluePrompts[Math.min(clueIndex, Math.max(state.cluePrompts.length - 1, 0))] ?? null;
+  const clueDraft = cluePrompt
+    ? (drafts[cluePrompt.id] ?? {
+        clue: cluePrompt.clue,
+        left: cluePrompt.leftLabel,
+        right: cluePrompt.rightLabel,
+        target: cluePrompt.targetCenter ?? 50,
+      })
+    : null;
+  const cluesDone = state.cluePrompts.length > 0 && state.cluePrompts.every((prompt) => prompt.clue);
+  const revealItem = state.reveal[Math.min(revealIndex, Math.max(state.reveal.length - 1, 0))] ?? null;
+  const guessTotal = MINDREADER_PROMPTS_PER_ROUND * Math.max(state.playerCount - 1, 1);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
@@ -184,84 +207,133 @@ export function MindreaderPlay({ code }: { code: string }) {
       {state.joined && state.phase === "clue" ? (
         <Card>
           <CardHeader>
-            <CardTitle>
-              Round {state.round}: write your clues
-            </CardTitle>
-            <CardDescription>Time left {remainingLabel(state.phaseEndsAt, now)}</CardDescription>
+            <CardTitle>Round {state.round}: write your clue</CardTitle>
+            <CardDescription>
+              Time left {remainingLabel(state.phaseEndsAt, now)}
+              {state.cluePrompts.length
+                ? ` · Clue ${Math.min(clueIndex, state.cluePrompts.length - 1) + 1} of ${state.cluePrompts.length}`
+                : ""}
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
-            {state.cluePrompts.map((prompt) => {
-              const draft = drafts[prompt.id] ?? {
-                clue: prompt.clue,
-                left: prompt.leftLabel,
-                right: prompt.rightLabel,
-                target: prompt.targetCenter ?? 50,
-              };
-              return (
-                <div key={prompt.id} className="space-y-3 rounded-xl border p-4">
-                  <p className="text-sm font-medium">Clue {prompt.slot}</p>
-                  {state.round >= 2 ? (
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <Input
-                        placeholder="Left view"
-                        value={draft.left}
-                        onChange={(event) => setDrafts((current) => ({ ...current, [prompt.id]: { ...draft, left: event.target.value } }))}
-                      />
-                      <Input
-                        placeholder="Right view"
-                        value={draft.right}
-                        onChange={(event) => setDrafts((current) => ({ ...current, [prompt.id]: { ...draft, right: event.target.value } }))}
-                      />
-                      <select
-                        className="h-8 rounded-lg border bg-background px-2 text-sm sm:col-span-2"
-                        defaultValue=""
-                        onChange={(event) => {
-                          const pair = MINDREADER_PAIRS[Number(event.target.value)];
-                          if (!pair) {
-                            return;
-                          }
-                          setDrafts((current) => ({ ...current, [prompt.id]: { ...draft, left: pair[0], right: pair[1] } }));
-                        }}
-                      >
-                        <option value="">Pick a pair, or type your own</option>
-                        {MINDREADER_PAIRS.map((pair, index) => (
-                          <option key={pair.join("-")} value={index}>
-                            {pair[0]} / {pair[1]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : null}
-                  <MindreaderSpectrum
-                    leftLabel={draft.left || prompt.leftLabel}
-                    rightLabel={draft.right || prompt.rightLabel}
-                    center={state.round === 3 ? draft.target : (prompt.targetCenter ?? 50)}
-                    showTarget
-                    interactive={state.round === 3}
-                    onChange={(target) => setDrafts((current) => ({ ...current, [prompt.id]: { ...draft, target } }))}
-                  />
-                  <Input
-                    placeholder="Your clue"
-                    value={draft.clue}
-                    onChange={(event) => setDrafts((current) => ({ ...current, [prompt.id]: { ...draft, clue: event.target.value } }))}
-                  />
+          <CardContent className="space-y-4">
+            {cluesDone && clueIndex >= state.cluePrompts.length ? (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">Your clues are in. Waiting for the other players.</p>
+                <Button variant="outline" onClick={() => setClueIndex(0)}>
+                  Review clues
+                </Button>
+              </div>
+            ) : !cluePrompt || !clueDraft ? (
+              <p className="text-sm text-muted-foreground">Waiting for the round to start.</p>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex gap-2">
+                  {state.cluePrompts.map((item, index) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`h-2.5 flex-1 rounded-full ${index === clueIndex ? "bg-primary" : item.clue ? "bg-primary/40" : "bg-muted"}`}
+                      onClick={() => setClueIndex(index)}
+                      aria-label={`Clue ${item.slot}`}
+                    />
+                  ))}
+                </div>
+                {state.round >= 2 ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Input
+                      placeholder="Left view"
+                      value={clueDraft.left}
+                      onChange={(event) =>
+                        setDrafts((current) => ({
+                          ...current,
+                          [cluePrompt.id]: { ...clueDraft, left: event.target.value },
+                        }))
+                      }
+                    />
+                    <Input
+                      placeholder="Right view"
+                      value={clueDraft.right}
+                      onChange={(event) =>
+                        setDrafts((current) => ({
+                          ...current,
+                          [cluePrompt.id]: { ...clueDraft, right: event.target.value },
+                        }))
+                      }
+                    />
+                    <select
+                      className="h-8 rounded-lg border bg-background px-2 text-sm sm:col-span-2"
+                      value=""
+                      onChange={(event) => {
+                        const pair = MINDREADER_PAIRS[Number(event.target.value)];
+                        if (!pair) {
+                          return;
+                        }
+                        setDrafts((current) => ({
+                          ...current,
+                          [cluePrompt.id]: { ...clueDraft, left: pair[0], right: pair[1] },
+                        }));
+                      }}
+                    >
+                      <option value="">Pick a pair, or type your own</option>
+                      {MINDREADER_PAIRS.map((pair, index) => (
+                        <option key={pair.join("-")} value={index}>
+                          {pair[0]} / {pair[1]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+                <MindreaderSpectrum
+                  leftLabel={clueDraft.left || cluePrompt.leftLabel}
+                  rightLabel={clueDraft.right || cluePrompt.rightLabel}
+                  center={state.round === 3 ? clueDraft.target : (cluePrompt.targetCenter ?? 50)}
+                  targetCenter={state.round === 3 ? clueDraft.target : (cluePrompt.targetCenter ?? 50)}
+                  showTarget
+                  interactive={state.round === 3}
+                  onChange={(target) =>
+                    setDrafts((current) => ({ ...current, [cluePrompt.id]: { ...clueDraft, target } }))
+                  }
+                />
+                <Input
+                  placeholder="Your clue"
+                  value={clueDraft.clue}
+                  onChange={(event) =>
+                    setDrafts((current) => ({
+                      ...current,
+                      [cluePrompt.id]: { ...clueDraft, clue: event.target.value },
+                    }))
+                  }
+                />
+                <div className="flex flex-wrap gap-2">
                   <Button
-                    onClick={() =>
-                      void act({
-                        action: "clue",
-                        promptId: prompt.id,
-                        clue: draft.clue,
-                        leftLabel: draft.left,
-                        rightLabel: draft.right,
-                        targetCenter: draft.target,
-                      })
-                    }
+                    variant="outline"
+                    disabled={clueIndex === 0}
+                    onClick={() => setClueIndex((current) => Math.max(0, current - 1))}
                   >
-                    {prompt.clue ? "Update clue" : "Save clue"}
+                    Previous
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      void action
+                        .mutateAsync({
+                          action: "clue",
+                          promptId: cluePrompt.id,
+                          clue: clueDraft.clue,
+                          leftLabel: clueDraft.left,
+                          rightLabel: clueDraft.right,
+                          targetCenter: clueDraft.target,
+                        })
+                        .then(() => {
+                          setClueIndex((current) => current + 1);
+                        })
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {clueIndex >= state.cluePrompts.length - 1 ? "Save clue" : "Save and next"}
                   </Button>
                 </div>
-              );
-            })}
+              </div>
+            )}
           </CardContent>
         </Card>
       ) : null}
@@ -272,14 +344,14 @@ export function MindreaderPlay({ code }: { code: string }) {
             <CardTitle>Round {state.round}: guess</CardTitle>
             <CardDescription>
               Time left {remainingLabel(state.phaseEndsAt, now)}
-              {state.remainingGuesses ? ` · ${state.remainingGuesses} guesses left` : ""}
+              {state.remainingGuesses ? ` · Guess ${guessTotal - state.remainingGuesses + 1} of ${guessTotal}` : ""}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {state.guessPrompt ? (
               <>
                 <p className="text-sm text-muted-foreground">{state.guessPrompt.authorName}&apos;s clue</p>
-                <p className="text-xl font-semibold">{state.guessPrompt.clue || "(no clue)"}</p>
+                <p className="text-2xl font-semibold">{state.guessPrompt.clue || "(no clue)"}</p>
                 <MindreaderSpectrum
                   leftLabel={state.guessPrompt.leftLabel}
                   rightLabel={state.guessPrompt.rightLabel}
@@ -328,28 +400,47 @@ export function MindreaderPlay({ code }: { code: string }) {
                   </li>
                 ))}
             </ul>
-            {state.reveal.map((item) => (
-              <div key={item.prompt.id} className="space-y-2 rounded-xl border p-4">
+            {revealItem ? (
+              <div className="space-y-3 rounded-xl border p-4">
                 <p className="text-sm text-muted-foreground">
-                  {item.prompt.authorName}: {item.prompt.clue || "(no clue)"}
+                  Result {Math.min(revealIndex, state.reveal.length - 1) + 1} of {state.reveal.length}
+                </p>
+                <p className="text-lg font-semibold">
+                  {revealItem.prompt.authorName}: {revealItem.prompt.clue || "(no clue)"}
                 </p>
                 <MindreaderSpectrum
-                  leftLabel={item.prompt.leftLabel}
-                  rightLabel={item.prompt.rightLabel}
-                  center={item.prompt.targetCenter ?? 50}
+                  leftLabel={revealItem.prompt.leftLabel}
+                  rightLabel={revealItem.prompt.rightLabel}
+                  center={revealItem.prompt.targetCenter ?? 50}
+                  targetCenter={revealItem.prompt.targetCenter ?? 50}
                   showTarget
                   interactive={false}
-                  caption="This was the hidden target."
+                  guesses={revealItem.guesses.map((guess) => ({
+                    id: guess.guesserId,
+                    name: guess.guesserName,
+                    center: guess.guessedCenter,
+                    points: guess.points,
+                  }))}
+                  caption="The pie is the hidden target. Each line is a guess."
                 />
-                <ul className="text-sm">
-                  {item.guesses.map((guess) => (
-                    <li key={`${guess.promptId}-${guess.guesserId}`}>
-                      {guess.guesserName}: {guess.points} pts
-                    </li>
-                  ))}
-                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={revealIndex === 0}
+                    onClick={() => setRevealIndex((current) => Math.max(0, current - 1))}
+                  >
+                    Previous result
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={revealIndex >= state.reveal.length - 1}
+                    onClick={() => setRevealIndex((current) => Math.min(state.reveal.length - 1, current + 1))}
+                  >
+                    Next result
+                  </Button>
+                </div>
               </div>
-            ))}
+            ) : null}
             {state.you?.isHost && state.phase === "reveal" ? (
               <Button onClick={() => void act({ action: "advance" })}>
                 {state.round >= 3 ? "Finish game" : "Next round"}

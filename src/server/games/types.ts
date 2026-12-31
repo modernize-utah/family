@@ -9,6 +9,7 @@ export type GameRow = {
   status: MindreaderStatus;
   clueSeconds: number;
   guessSeconds: number;
+  round2Format: string;
   round: number;
   phase: MindreaderPhase;
   phaseEndsAt: string | null;

@@ -24,6 +24,7 @@ function mapGame(row: Row): GameRow {
     status: asString(row.status, "lobby") as MindreaderStatus,
     clueSeconds: asNumber(row.clueSeconds, 300),
     guessSeconds: asNumber(row.guessSeconds, 30),
+    round2Format: asString(row.round2Format, "a"),
     round: asNumber(row.round),
     phase: asString(row.phase, "lobby") as MindreaderPhase,
     phaseEndsAt: asIso(row.phaseEndsAt),

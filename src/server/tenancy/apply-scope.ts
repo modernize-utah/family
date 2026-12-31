@@ -58,6 +58,15 @@ const USER_MODELS = new Set([
   "MindreaderPrompt",
   "MindreaderGuess",
   "MindreaderMemberScore",
+  "KnowMePrompt",
+  "KnowMeAnswer",
+  "KnowMeGuess",
+  "KnowMeMemberScore",
+  "FitwordPrompt",
+  "FitwordAnswer",
+  "FitwordVote",
+  "FitwordAuthorGuess",
+  "FitwordMemberScore",
   "Interest",
   "Milestone",
   "MilestoneAttachment",
@@ -551,7 +560,7 @@ export function applyScope(
     if (!/^[a-f0-9]{64}$/.test(mode.hash)) {
       throw new TenantScopeError("Invalid game code");
     }
-    const allowed = ["Game", "GamePlayer", "MindreaderPrompt", "MindreaderGuess", "MindreaderMemberScore", "GameJoinAttempt"];
+    const allowed = ["Game", "GamePlayer", "MindreaderPrompt", "MindreaderGuess", "MindreaderMemberScore", "KnowMePrompt", "KnowMeAnswer", "KnowMeGuess", "KnowMeMemberScore", "FitwordPrompt", "FitwordAnswer", "FitwordVote", "FitwordAuthorGuess", "FitwordMemberScore", "GameJoinAttempt"];
     if (!allowed.includes(model)) {
       throw new TenantScopeError("Game codes can only access that game");
     }

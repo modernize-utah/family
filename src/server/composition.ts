@@ -10,6 +10,8 @@ import { createFamilyService } from "@/server/family/family-service";
 import { applyAgentProxy, createProxyService } from "@/server/family/proxy-service";
 import { createNotesService } from "@/server/notes/notes-service";
 import { createGamesService } from "@/server/games/games-service";
+import { createKnowMeService } from "@/server/games/know-me-service";
+import { createFitwordService } from "@/server/games/fitword-service";
 import { createProfileService } from "@/server/profile/profile-service";
 import { createFieldsService } from "@/server/privacy/fields-service";
 import { createDashboardService } from "@/server/dashboard/dashboard-service";
@@ -107,6 +109,14 @@ export function getNotesService() {
 
 export function getGamesService() {
   return createGamesService();
+}
+
+export function getKnowMeService() {
+  return createKnowMeService();
+}
+
+export function getFitwordService() {
+  return createFitwordService();
 }
 
 export function getProfileService() {

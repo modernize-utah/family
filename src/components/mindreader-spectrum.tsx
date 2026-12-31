@@ -1,23 +1,98 @@
 "use client";
 
-import { MINDREADER_TARGET_MAX, MINDREADER_TARGET_MIN, MINDREADER_WINDOW } from "@/lib/mindreader";
+import {
+  MINDREADER_TARGET_MAX,
+  MINDREADER_TARGET_MIN,
+  MINDREADER_WINDOW,
+  clampCenter,
+} from "@/lib/mindreader";
 import { cn } from "@/lib/utils";
 
+const CX = 160;
+const CY = 158;
+const OUTER = 132;
+const INNER = 36;
+const NEEDLE = 124;
 const BANDS = [
-  { width: 1, label: "1", className: "bg-amber-200" },
-  { width: 1, label: "2", className: "bg-amber-300" },
-  { width: 1, label: "3", className: "bg-orange-400" },
-  { width: 1, label: "4", className: "bg-red-500" },
-  { width: 1, label: "3", className: "bg-orange-400" },
-  { width: 1, label: "2", className: "bg-amber-300" },
-  { width: 1, label: "1", className: "bg-amber-200" },
-];
+  { label: "1", fill: "#f6e2a8" },
+  { label: "2", fill: "#f0b429" },
+  { label: "3", fill: "#e07a2f" },
+  { label: "4", fill: "#d64545" },
+  { label: "3", fill: "#e07a2f" },
+  { label: "2", fill: "#f0b429" },
+  { label: "1", fill: "#f6e2a8" },
+] as const;
+const GUESS_COLORS = ["#7dd3fc", "#c4b5fd", "#86efac", "#fda4af", "#fcd34d", "#67e8f9", "#f9a8d4", "#fdba74", "#a5b4fc"];
+
+export type MindreaderGuessMark = {
+  id: string;
+  name: string;
+  center: number;
+  points?: number;
+};
+
+function angleFor(value: number) {
+  return Math.PI * (1 - value / 100);
+}
+
+function point(value: number, radius: number) {
+  const angle = angleFor(value);
+  return {
+    x: CX + radius * Math.cos(angle),
+    y: CY - radius * Math.sin(angle),
+  };
+}
+
+function wedgePath(start: number, end: number) {
+  const outerStart = point(start, OUTER);
+  const outerEnd = point(end, OUTER);
+  const innerEnd = point(end, INNER);
+  const innerStart = point(start, INNER);
+  return [
+    `M ${outerStart.x} ${outerStart.y}`,
+    `A ${OUTER} ${OUTER} 0 0 1 ${outerEnd.x} ${outerEnd.y}`,
+    `L ${innerEnd.x} ${innerEnd.y}`,
+    `A ${INNER} ${INNER} 0 0 0 ${innerStart.x} ${innerStart.y}`,
+    "Z",
+  ].join(" ");
+}
+
+function valueFromPointer(svg: SVGSVGElement, clientX: number, clientY: number) {
+  const rect = svg.getBoundingClientRect();
+  const x = ((clientX - rect.left) / rect.width) * 320;
+  const y = ((clientY - rect.top) / rect.height) * 188;
+  const dx = x - CX;
+  const dy = CY - y;
+  let angle = Math.atan2(dy, dx);
+  if (angle < 0) {
+    angle = dx >= 0 ? 0 : Math.PI;
+  }
+  return clampCenter((1 - angle / Math.PI) * 100);
+}
+
+function Needle({ value, color, wide }: { value: number; color: string; wide?: boolean }) {
+  const tip = point(value, NEEDLE);
+  const left = point(value - 1.6, INNER + 8);
+  const right = point(value + 1.6, INNER + 8);
+  if (wide) {
+    return (
+      <g>
+        <polygon points={`${left.x},${left.y} ${tip.x},${tip.y} ${right.x},${right.y}`} fill={color} />
+        <circle cx={tip.x} cy={tip.y} r="5" fill={color} />
+      </g>
+    );
+  }
+  const end = point(value, OUTER + 6);
+  return <line x1={CX} y1={CY} x2={end.x} y2={end.y} stroke={color} strokeWidth="3.5" strokeLinecap="round" />;
+}
 
 export function MindreaderSpectrum({
   leftLabel,
   rightLabel,
   center,
   showTarget,
+  targetCenter,
+  guesses = [],
   interactive,
   caption,
   onChange,
@@ -26,70 +101,139 @@ export function MindreaderSpectrum({
   rightLabel: string;
   center: number;
   showTarget: boolean;
+  targetCenter?: number;
+  guesses?: MindreaderGuessMark[];
   interactive: boolean;
   caption?: string;
   onChange?: (center: number) => void;
 }) {
-  const clamped = Math.min(MINDREADER_TARGET_MAX, Math.max(MINDREADER_TARGET_MIN, center));
-  const left = clamped - MINDREADER_WINDOW / 2;
+  const pieCenter = clampCenter(targetCenter ?? center);
+  const needleValue = clampCenter(center);
+  const windowStart = pieCenter - MINDREADER_WINDOW / 2;
+  const bandSize = MINDREADER_WINDOW / BANDS.length;
 
-  function setFromClientX(target: HTMLDivElement, clientX: number) {
-    const rect = target.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    onChange?.(MINDREADER_TARGET_MIN + ratio * (MINDREADER_TARGET_MAX - MINDREADER_TARGET_MIN));
+  function move(svg: SVGSVGElement, clientX: number, clientY: number) {
+    onChange?.(valueFromPointer(svg, clientX, clientY));
   }
 
   return (
     <div className="space-y-3">
-      <div className="flex items-end justify-between gap-3 text-sm font-medium">
-        <span>{leftLabel || "Left"}</span>
-        <span className="text-right">{rightLabel || "Right"}</span>
+      <div className="flex items-end justify-between gap-4 px-1 text-sm font-semibold tracking-wide">
+        <span className="max-w-[45%] text-left">{leftLabel || "Left"}</span>
+        <span className="max-w-[45%] text-right">{rightLabel || "Right"}</span>
       </div>
-      <div
+      <svg
+        viewBox="0 0 320 188"
+        role={interactive ? "slider" : "img"}
+        aria-label={`${leftLabel || "Left"} to ${rightLabel || "Right"}`}
+        aria-valuemin={interactive ? MINDREADER_TARGET_MIN : undefined}
+        aria-valuemax={interactive ? MINDREADER_TARGET_MAX : undefined}
+        aria-valuenow={interactive ? Math.round(needleValue) : undefined}
+        tabIndex={interactive ? 0 : undefined}
         className={cn(
-          "relative h-28 overflow-hidden rounded-[999px] border bg-muted",
-          interactive ? "cursor-pointer" : "",
+          "mx-auto block w-full max-w-xl touch-none select-none rounded-[2rem] bg-[radial-gradient(circle_at_50%_100%,#243044_0%,#121826_72%)] shadow-inner",
+          interactive ? "cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-ring/50" : "",
         )}
         onPointerDown={(event) => {
           if (!interactive) {
             return;
           }
           event.currentTarget.setPointerCapture(event.pointerId);
-          setFromClientX(event.currentTarget, event.clientX);
+          move(event.currentTarget, event.clientX, event.clientY);
         }}
         onPointerMove={(event) => {
           if (!interactive || !event.currentTarget.hasPointerCapture(event.pointerId)) {
             return;
           }
-          setFromClientX(event.currentTarget, event.clientX);
+          move(event.currentTarget, event.clientX, event.clientY);
+        }}
+        onKeyDown={(event) => {
+          if (!interactive) {
+            return;
+          }
+          if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+            event.preventDefault();
+            onChange?.(clampCenter(needleValue - 2));
+          }
+          if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+            event.preventDefault();
+            onChange?.(clampCenter(needleValue + 2));
+          }
         }}
       >
-        <div className="absolute inset-x-4 top-1/2 h-3 -translate-y-1/2 rounded-full bg-background/80" />
-        {showTarget ? (
-          <div
-            className="absolute top-4 bottom-4 flex overflow-hidden rounded-md shadow-sm"
-            style={{ left: `${left}%`, width: `${MINDREADER_WINDOW}%` }}
-          >
-            {BANDS.map((band, index) => (
-              <div key={index} className={cn("flex flex-1 items-center justify-center text-[10px] font-semibold text-black", band.className)}>
-                {band.label}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div
-            className="absolute top-3 bottom-3 rounded-md border-2 border-primary bg-primary/20"
-            style={{ left: `${left}%`, width: `${MINDREADER_WINDOW}%` }}
+        <g>
+          <path
+            d={`M ${CX - OUTER} ${CY} A ${OUTER} ${OUTER} 0 0 1 ${CX + OUTER} ${CY} L ${CX - OUTER} ${CY} Z`}
+            fill="#1b2433"
+            stroke="#3b4a63"
+            strokeWidth="3"
           />
-        )}
-      </div>
+          <path
+            d={`M ${CX - (OUTER - 10)} ${CY} A ${OUTER - 10} ${OUTER - 10} 0 0 1 ${CX + (OUTER - 10)} ${CY}`}
+            fill="none"
+            stroke="#314057"
+            strokeWidth="10"
+          />
+          {showTarget
+            ? BANDS.map((band, index) => {
+                const start = windowStart + index * bandSize;
+                const end = start + bandSize;
+                const midValue = (start + end) / 2;
+                const mid = point(midValue, OUTER + 14);
+                const rotate = midValue * 1.8 - 90;
+                return (
+                  <g key={`${band.label}-${index}`}>
+                    <path d={wedgePath(start, end)} fill={band.fill} stroke="#1b2433" strokeWidth="0.8" />
+                    <text
+                      x={mid.x}
+                      y={mid.y}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fill="#f8f4ea"
+                      fontSize="10"
+                      fontWeight="700"
+                      transform={`rotate(${rotate} ${mid.x} ${mid.y})`}
+                    >
+                      {band.label}
+                    </text>
+                  </g>
+                );
+              })
+            : null}
+          {guesses.map((guess, index) => (
+            <Needle key={guess.id} value={clampCenter(guess.center)} color={GUESS_COLORS[index % GUESS_COLORS.length]} />
+          ))}
+          {interactive || !showTarget ? <Needle value={needleValue} color="#f8f4ea" wide /> : null}
+          <circle cx={CX} cy={CY} r="14" fill="#0f1622" stroke="#f8f4ea" strokeWidth="3" />
+          <circle cx={CX} cy={CY} r="5" fill="#e35f47" />
+        </g>
+        <line x1={CX - OUTER - 4} y1={CY} x2={CX + OUTER + 4} y2={CY} stroke="#3b4a63" strokeWidth="3" />
+      </svg>
+      {guesses.length > 0 ? (
+        <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs">
+          {guesses.map((guess, index) => (
+            <li key={guess.id} className="flex items-center gap-1.5">
+              <span
+                className="inline-block h-0.5 w-4 rounded-full"
+                style={{ background: GUESS_COLORS[index % GUESS_COLORS.length] }}
+              />
+              <span>
+                {guess.name}
+                {guess.points != null ? ` · ${guess.points} pts` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p className="text-center text-xs text-muted-foreground">
         {caption ??
           (interactive
-            ? "Drag the 20% window to the spot that fits."
+            ? showTarget
+              ? "Drag the pie to the spot you want, then write a clue."
+              : "Move the needle to your guess, then lock it in."
             : showTarget
-              ? "Write a clue that points to this window."
-              : "The scoring window stays hidden until the reveal.")}
+              ? "Write a clue that points to this pie."
+              : "The scoring pie stays hidden until the reveal.")}
       </p>
     </div>
   );

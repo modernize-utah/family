@@ -1,4 +1,4 @@
-import { clampCenter, isGameCode, normalizeGameCode, scoreGuess } from "@/lib/mindreader";
+import { MINDREADER_PAIRS, clampCenter, isGameCode, normalizeGameCode, scoreGuess } from "@/lib/mindreader";
 
 describe("mindreader rules", () => {
   it("normalizes join codes", () => {
@@ -19,5 +19,11 @@ describe("mindreader rules", () => {
   it("keeps targets on the half circle", () => {
     expect(clampCenter(0)).toBe(10);
     expect(clampCenter(100)).toBe(90);
+  });
+
+  it("offers distinct opposite pairs", () => {
+    expect(MINDREADER_PAIRS.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(MINDREADER_PAIRS.map((pair) => pair.join("/"))).size).toBe(MINDREADER_PAIRS.length);
+    expect(MINDREADER_PAIRS.every(([left, right]) => left !== right && left.length > 2 && right.length > 2)).toBe(true);
   });
 });

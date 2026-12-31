@@ -28,6 +28,7 @@ function memoryStore(): GamesRepository & { scores: MemberScoreRow[]; snapshot: 
           status: "lobby",
           clueSeconds: 300,
           guessSeconds: 30,
+          round2Format: "a",
           round: 0,
           phase: "lobby",
           phaseEndsAt: null,
@@ -188,5 +189,22 @@ describe("Mindreader service", () => {
     expect(timedOut.phase).toBe("guess");
     const hostPrompts = store.snapshot?.prompts.filter((prompt) => prompt.authorId === "player_host") ?? [];
     expect(hostPrompts.every((prompt) => prompt.clue === "")).toBe(true);
+  });
+
+  it("does not play a Know Me? code as Mindreader", async () => {
+    const store = memoryStore();
+    const games = createGamesService(store, {
+      findPersonId: async () => "person_1",
+      findPersonName: async () => "Ada",
+      listFamilyIds: async () => ["family_1"],
+      defaultFamilyId: async () => "family_1",
+      now: () => new Date("2026-12-31T12:00:00Z"),
+      random: () => 0,
+    });
+    const created = await games.createMindreader(actor);
+    if (store.snapshot) {
+      store.snapshot.game.gameType = "know-me";
+    }
+    await expect(games.publicState(created.code, created.token)).rejects.toThrow("Game not found");
   });
 });
