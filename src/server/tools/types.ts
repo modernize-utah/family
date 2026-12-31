@@ -10,6 +10,7 @@ export const TOOL_GROUPS = {
   fields: "Custom profile fields, inherited fields, and visibility",
   favorites: "Favorite things, likes, and dislikes",
   interests: "Interested In and Not Interested In profile lists",
+  milestones: "Dated life events and supporting documents on a member profile",
   info: "Important information about members (school, work, sports, health, insurance) and designing custom information types",
   turns: "Turns and responsibilities (chores and rotations)",
   calendar: "Calendar events",

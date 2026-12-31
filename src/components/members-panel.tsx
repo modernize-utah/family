@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
 import { SuffixMaidenNameFields } from "@/components/suffix-maiden-name-fields";
 import { InfoPanel } from "@/components/member-info/info-panel";
+import { MilestonesPanel } from "@/components/milestones-panel";
 import { AddressesPanel } from "@/components/addresses-panel";
 import {
   ACCESS_ROLES,
@@ -794,6 +795,7 @@ export function MembersPanel({
           ) : null}
         </CardContent>
       </Card>
+      {selected ? <MilestonesPanel key={`milestones-${selected.personId}`} personId={selected.personId} /> : null}
       {selected ? <InfoPanel key={selected.personId} personId={selected.personId} /> : null}
       </div>
     </div>

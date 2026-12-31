@@ -139,6 +139,10 @@ Run the database tests against a migrated local database with:
 MEMBER_INFO_TEST_DATABASE_URL="postgresql://USER:PASSWORD@127.0.0.1:5432/family" npm run test:db
 ```
 
+## Milestones
+
+Apply the `20261231130000_milestones` migration. Members keep dated milestones on Profile → Milestones. Each one has a name, type, description, location, and date, and can include supporting documents and images. Parents can manage any of their children's milestones, including children who have claimed an account. Files stay private in the database and are opened only by people who can see the milestone.
+
 ## Interests
 
 Apply the `20261230070000_interests` migration. Members can add Interested In and Not Interested In entries on Profile → Interested In, through the API, and with the `interests_create` MCP tool. Each entry has a name, a description, a level from 1 to 5, and the same visibility choices as favorites.

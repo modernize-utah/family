@@ -19,6 +19,8 @@ export const FAMILY_TABLES = [
   "favorite_things",
   "favorite_thing_items",
   "interests",
+  "milestones",
+  "milestone_attachments",
   "addresses",
   "person_addresses",
   "extended_family_contacts",

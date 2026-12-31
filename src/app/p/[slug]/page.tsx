@@ -6,6 +6,7 @@ import { FavoritesList } from "@/components/favorites-list";
 import { InfoSheet } from "@/components/member-info/info-display";
 import { listPublicInfo } from "@/server/member-info/member-info-service";
 import { InterestsList } from "@/components/interests-list";
+import { MilestonesList } from "@/components/milestones-list";
 import { getFieldsService } from "@/server/composition";
 import { hasDatabase } from "@/server/db/client";
 
@@ -70,6 +71,12 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-medium">Interested In</h2>
           <InterestsList interests={profile.interests} />
+        </section>
+      ) : null}
+      {profile.milestones.length > 0 ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-medium">Milestones</h2>
+          <MilestonesList milestones={profile.milestones} slug={slug} />
         </section>
       ) : null}
       {info.length > 0 ? (

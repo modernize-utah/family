@@ -7,6 +7,7 @@ import { CustomFieldValueDisplay } from "@/components/custom-field-value";
 import { FavoritesList } from "@/components/favorites-list";
 import { InfoPanel } from "@/components/member-info/info-panel";
 import { InterestsList } from "@/components/interests-list";
+import { MilestonesList } from "@/components/milestones-list";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
 import { usePerson } from "@/hooks/use-families";
@@ -41,7 +42,7 @@ export function PersonCard({ personId }: { personId: string }) {
     return <p className="text-sm text-destructive">Person could not be loaded.</p>;
   }
 
-  const { person: record, profile, families, relationships, customFields, favorites, interests } = person.data;
+  const { person: record, profile, families, relationships, customFields, favorites, interests, milestones } = person.data;
   const name = visiblePersonName(record);
   const fullName = fullNameWithSuffix(record);
   const showFullName = Boolean(record.householdName && fullName && fullName !== name);
@@ -125,6 +126,16 @@ export function PersonCard({ personId }: { personId: string }) {
           </CardHeader>
           <CardContent>
             <InterestsList interests={interests} />
+          </CardContent>
+        </Card>
+      ) : null}
+      {milestones && milestones.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Milestones</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <MilestonesList milestones={milestones} />
           </CardContent>
         </Card>
       ) : null}

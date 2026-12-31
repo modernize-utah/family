@@ -40,6 +40,8 @@ export type ScopedClient = {
   favoriteThing: Delegate;
   favoriteThingItem: Delegate;
   interest: Delegate;
+  milestone: Delegate;
+  milestoneAttachment: Delegate;
   memberInfoType: Delegate;
   memberInfoTypeVersion: Delegate;
   memberInfoImage: Delegate;

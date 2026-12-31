@@ -51,6 +51,8 @@ const USER_MODELS = new Set([
   "FavoriteThing",
   "FavoriteThingItem",
   "Interest",
+  "Milestone",
+  "MilestoneAttachment",
   "MemberInfoType",
   "MemberInfoTypeVersion",
   "MemberInfoImage",
@@ -457,6 +459,8 @@ export function applyScope(
         model !== "FavoriteThing" &&
         model !== "FavoriteThingItem" &&
         model !== "Interest" &&
+        model !== "Milestone" &&
+        model !== "MilestoneAttachment" &&
         model !== "MemberInfoEntry" &&
         model !== "MemberInfoImage" &&
         model !== "MemberInfoTypeVersion" &&

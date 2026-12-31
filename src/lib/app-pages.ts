@@ -14,6 +14,7 @@ export const APP_PAGE_IDS = [
   "profile",
   "favorite-things",
   "interests",
+  "milestones",
   "important-info",
   "settings",
 ] as const;

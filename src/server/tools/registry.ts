@@ -4,8 +4,10 @@ import { runWithActingContext } from "@/server/auth/acting-context";
 import type { Actor } from "@/server/auth/actor";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
 import type { InterestsService } from "@/server/interests/interests-service";
+import type { MilestonesService } from "@/server/milestones/milestones-service";
 import { favoritesTools } from "@/server/mcp/favorites-tools";
 import { interestsTools } from "@/server/mcp/interests-tools";
+import { milestonesTools } from "@/server/mcp/milestones-tools";
 import { memberInfoTools } from "@/server/mcp/member-info-tools";
 import type { MemberInfoService } from "@/server/member-info/member-info-service";
 import { recipesTools } from "@/server/mcp/recipes-tools";
@@ -41,6 +43,10 @@ export const CHILD_TOOLS = new Set([
   "interests_list",
   "interests_get",
   "interests_create",
+  "milestones_list",
+  "milestones_get",
+  "milestones_create",
+  "milestones_update",
   "interests_update",
   "turns_list",
   "turn_get",
@@ -70,6 +76,7 @@ export const CHILD_TOOLS = new Set([
 const CHILD_BLOCKED_INPUTS: Record<string, string[]> = {
   favorites_create: ["visibility"],
   interests_create: ["visibility"],
+  milestones_create: ["visibility"],
   recipes_create: ["visibility"],
   turn_complete: ["verified", "checkedByPersonId"],
   turn_task_check: ["verified"],
@@ -90,6 +97,14 @@ const INTEREST_ROUTES: Record<string, string[]> = {
   interests_create: ["POST /profile/interests"],
   interests_update: ["PUT /profile/interests/:id"],
   interests_delete: ["DELETE /profile/interests/:id"],
+};
+
+const MILESTONE_ROUTES: Record<string, string[]> = {
+  milestones_list: ["GET /profile/milestones"],
+  milestones_get: ["GET /profile/milestones/:id"],
+  milestones_create: ["POST /profile/milestones"],
+  milestones_update: ["PUT /profile/milestones/:id"],
+  milestones_delete: ["DELETE /profile/milestones/:id"],
 };
 
 function plainText(html: string) {
@@ -135,7 +150,7 @@ const CUSTOM_TOOLS: ToolDefinition[] = [
     risk: "read",
     routes: ["GET /people/:personId"],
     description:
-      "Return a family member's profile, biography, relationships, favorites, and interests. Custom field values are always tokenized. Secret values are never included.",
+      "Return a family member's profile, biography, relationships, favorites, interests, and milestones. Custom field values are always tokenized. Secret values are never included.",
     input: z.object({ personId: idParam("personId") }),
     run: async (input, { actor, fields }) => {
       const profile = await fields.visiblePerson(actor, String(input.personId), null, { tokenize: true });
@@ -152,6 +167,7 @@ const CUSTOM_TOOLS: ToolDefinition[] = [
         })),
         favorites: (profile.favorites ?? []).filter((favorite) => !favorite.retiredAt),
         interests: profile.interests ?? [],
+        milestones: profile.milestones ?? [],
         customFields: presentFields(profile),
       };
     },
@@ -202,6 +218,24 @@ function favoriteDefinitions(actor: Actor, favorites: FavoritesService, fields: 
           ? "confirm"
           : "write",
     routes: FAVORITE_ROUTES[tool.name] ?? [],
+    input: tool.input,
+    confirmWhen: ["visibility"],
+    run: (input) => tool.run(input),
+  }));
+}
+
+function milestoneDefinitions(actor: Actor, milestones: MilestonesService): ToolDefinition[] {
+  return milestonesTools(actor, milestones).map((tool) => ({
+    name: tool.name,
+    title: tool.title,
+    group: "milestones",
+    description: tool.description,
+    risk: tool.annotations.readOnlyHint
+      ? "read"
+      : "destructiveHint" in tool.annotations && tool.annotations.destructiveHint
+        ? "destroy"
+        : "write",
+    routes: MILESTONE_ROUTES[tool.name] ?? [],
     input: tool.input,
     confirmWhen: ["visibility"],
     run: (input) => tool.run(input),
@@ -267,13 +301,14 @@ export function createToolRegistry(deps: {
   favorites?: FavoritesService;
   recipes?: RecipesService;
   interests?: InterestsService;
+  milestones?: MilestonesService;
   memberInfo?: MemberInfoService;
 }): ToolRegistry {
   // Tools never run with browser-session privileges.
   const actor: Actor = deps.actor.method === "session" ? { ...deps.actor, method: "jwt" } : deps.actor;
   const context: ToolContext = { actor, child: deps.child, api: deps.api, fields: deps.fields };
   const all = actor.userId
-    ? [...CUSTOM_TOOLS, ...ROUTE_TOOLS, ...(deps.favorites ? favoriteDefinitions(actor, deps.favorites, deps.fields) : []), ...(deps.interests ? interestDefinitions(actor, deps.interests) : []), ...(deps.memberInfo ? memberInfoTools(actor, deps.memberInfo) : []), ...(deps.recipes ? recipesTools(actor, deps.recipes, deps.child) : [])]
+    ? [...CUSTOM_TOOLS, ...ROUTE_TOOLS, ...(deps.favorites ? favoriteDefinitions(actor, deps.favorites, deps.fields) : []), ...(deps.interests ? interestDefinitions(actor, deps.interests) : []), ...(deps.milestones ? milestoneDefinitions(actor, deps.milestones) : []), ...(deps.memberInfo ? memberInfoTools(actor, deps.memberInfo) : []), ...(deps.recipes ? recipesTools(actor, deps.recipes, deps.child) : [])]
     : ROUTE_TOOLS.filter((tool) => tool.group === "notes");
   const tools = deps.child ? all.filter((tool) => CHILD_TOOLS.has(tool.name)) : all;
   const byName = new Map(tools.map((tool) => [tool.name, tool]));

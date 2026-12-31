@@ -64,7 +64,8 @@ export default function PrivacyPolicyPage() {
           </li>
           <li>Family membership, roles, invitations, relationships, and connections to extended families.</li>
           <li>Addresses, extended family directory people, and emergency contacts.</li>
-          <li>Favorites, interests, and custom profile fields, including fields marked secret.</li>
+          <li>Favorites, interests, milestones, and custom profile fields, including fields marked secret.</li>
+          <li>Milestone documents and images, such as certificates and diplomas, stored privately in the database.</li>
           <li>
             Important information you choose to record, such as work, school, activities, insurance, health conditions,
             medications, healthcare providers, and financial institutions, with related contacts and images.
@@ -455,6 +456,7 @@ export default function PrivacyPolicyPage() {
         <p>
           Messages are visible to the people in the conversation. Your color palette is private to you. Profile photos
           and favorite item images are stored in Vercel Blob, and anyone who has the direct address of one can open it.
+          Milestone files are stored privately and are available only to people who can see that milestone.
         </p>
       </Section>
 

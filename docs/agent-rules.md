@@ -12,7 +12,7 @@ These rules apply to every AI agent that uses the Family tools, both inside the 
 6. Tools described as replacing a record need every field to keep. Read the current record first.
 7. After a change, say briefly what happened. If a tool fails, explain why in plain words. Do not repeat a write that may have succeeded without checking first.
 
-Some things happen only in the app: passwords, pincodes, sign-in accounts, API keys, member switching, connecting integrations, uploading photos, and sending or opening files attached to messages. Point the person to the right page for those.
+Some things happen only in the app: passwords, pincodes, sign-in accounts, API keys, member switching, connecting integrations, uploading photos, milestone documents, and sending or opening files attached to messages. Point the person to the right page for those.
 
 ## Meals
 
@@ -50,11 +50,12 @@ Use `contacts_export` when someone asks for a contact card, vCard, CSV, or GEDCO
 ## People and gift ideas
 
 1. Find the person with `people_search`, then call `profile_get`.
-2. Base suggestions only on what you can see: the profile, biography, relationships, favorites, interests, and non-secret custom fields. Use `profile_interpolate` to read non-secret fields that are relevant.
+2. Base suggestions only on what you can see: the profile, biography, relationships, favorites, interests, milestones, and non-secret custom fields. Use `profile_interpolate` to read non-secret fields that are relevant.
 3. Favor liked items, stated preferences, and Interested In entries, and avoid dislikes and Not Interested In entries. Say briefly why each idea fits.
 4. If there is little information, say so plainly. Do not invent interests, sizes, or other facts. You may offer a few general ideas if you label them as general.
 5. To add an Interested In or Not Interested In entry, call `interests_create` with the kind, name, description, and a level from 1 to 5.
-6. Do not share one person's private details with others through messages or other tools unless the user clearly asks.
+6. To add a milestone, call `milestones_create` with name, type, description, location, and date. Ordination needs `detail` as the office, graduation as the level, event as the category, and other as the label. Parents may pass a child's `personId`. Supporting files are uploaded in the app.
+7. Do not share one person's private details with others through messages or other tools unless the user clearly asks.
 
 ## Important information
 

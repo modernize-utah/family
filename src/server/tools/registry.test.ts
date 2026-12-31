@@ -3,6 +3,7 @@ import { createApi } from "@/server/api/create-api";
 import type { Actor } from "@/server/auth/actor";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
 import type { InterestsService } from "@/server/interests/interests-service";
+import type { MilestonesService } from "@/server/milestones/milestones-service";
 import type { NotesService } from "@/server/notes/notes-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import type { RecipesService } from "@/server/recipes/recipes-service";
@@ -22,6 +23,7 @@ const fields = {
     relationships: [],
     favorites: [{ id: "fav", title: "Chess", retiredAt: null }],
     interests: [{ id: "int", name: "Reading", kind: "interested", level: 4 }],
+    milestones: [{ id: "ms", name: "Baptism", type: "baptism" }],
     customFields: [plainField, secretField],
   })),
   visiblePeople: jest.fn(async () => []),
@@ -36,6 +38,7 @@ function registry(options: { child?: boolean; actor?: Actor; api?: jest.Mock } =
     favorites: {} as FavoritesService,
     recipes: {} as RecipesService,
     interests: {} as InterestsService,
+    milestones: {} as MilestonesService,
     memberInfo: {} as MemberInfoService,
   });
 }

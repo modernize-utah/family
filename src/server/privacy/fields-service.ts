@@ -2,6 +2,9 @@ import type { ResolvedField } from "@/lib/ai";
 import { householdName, visiblePersonName } from "@/lib/person-name";
 import type { Favorite } from "@/lib/favorites";
 import type { Interest } from "@/lib/interests";
+import type { Milestone } from "@/lib/milestones";
+import { listPublicMilestones } from "@/server/db/milestone-records";
+import { listVisibleMilestones } from "@/server/milestones/access";
 import { listPublicFavorites } from "@/server/db/favorite-records";
 import { listPublicInterests } from "@/server/db/interest-records";
 import { listVisibleFavorites } from "@/server/favorites/access";
@@ -92,6 +95,7 @@ export type VisiblePersonPayload = {
   customFields: PublicCustomField[];
   favorites: Favorite[];
   interests: Interest[];
+  milestones: Milestone[];
   visibilities?: Record<BuiltinFieldKey, Visibility>;
   unlocked: boolean;
 };
@@ -300,6 +304,7 @@ export function createFieldsService() {
         customFields: fields,
         favorites: await listVisibleFavorites(userId, person.id, index),
         interests: await listVisibleInterests(userId, person.id, index),
+        milestones: await listVisibleMilestones(userId, person.id, index),
         visibilities: own ? visibilities : undefined,
         unlocked,
       };
@@ -445,6 +450,7 @@ export function createFieldsService() {
         customFields: fields,
         favorites: await listPublicFavorites(slug, person.id),
         interests: await listPublicInterests(slug, person.id),
+        milestones: await listPublicMilestones(slug, person.id),
       };
     },
 

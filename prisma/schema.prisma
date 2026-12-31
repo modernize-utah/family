@@ -182,6 +182,8 @@ model Person {
   customFields    CustomField[]
   favoriteThings  FavoriteThing[]
   interests       Interest[]
+  milestones      Milestone[]
+  milestoneAttachments MilestoneAttachment[]
   addresses       PersonAddress[]
   extendedFamilyContacts ExtendedFamilyContact[]
   extendedFamilyContactLinks ExtendedFamilyContactRelationship[]
@@ -572,6 +574,45 @@ model Interest {
   @@index([personId])
   @@index([personId, kind])
   @@map("interests")
+}
+
+model Milestone {
+  id          String                 @id
+  personId    String                 @map("person_id")
+  name        String
+  type        String
+  detail      String                 @default("")
+  description String
+  location    String
+  date        DateTime               @map("occurred_on") @db.Date
+  visibility  String                 @default("immediate")
+  createdAt   DateTime               @default(now()) @map("created_at")
+  updatedAt   DateTime               @updatedAt @map("updated_at")
+  person      Person                 @relation(fields: [personId], references: [id], onDelete: Cascade)
+  attachments MilestoneAttachment[]
+
+  @@index([personId])
+  @@index([personId, date])
+  @@map("milestones")
+}
+
+model MilestoneAttachment {
+  id          String    @id
+  milestoneId String    @map("milestone_id")
+  personId    String    @map("person_id")
+  filename    String
+  mediaType   String    @map("media_type")
+  size        Int
+  width       Int?
+  height      Int?
+  data        Bytes
+  createdAt   DateTime  @default(now()) @map("created_at")
+  milestone   Milestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  person      Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([milestoneId])
+  @@index([personId])
+  @@map("milestone_attachments")
 }
 
 model Address {

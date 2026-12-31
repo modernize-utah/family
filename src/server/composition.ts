@@ -17,6 +17,7 @@ import { createWeatherService } from "@/server/dashboard/weather-service";
 import { createFavoritesService } from "@/server/favorites/favorites-service";
 import { createMemberInfoService } from "@/server/member-info/member-info-service";
 import { createInterestsService } from "@/server/interests/interests-service";
+import { createMilestonesService } from "@/server/milestones/milestones-service";
 import { createContactsService } from "@/server/contacts/contacts-service";
 import { createExtendedFamilyService } from "@/server/extended-family/extended-family-service";
 import { createPedigreeService } from "@/server/pedigree/pedigree-service";
@@ -138,6 +139,10 @@ export function getMemberInfoService() {
 
 export function getInterestsService() {
   return createInterestsService();
+}
+
+export function getMilestonesService() {
+  return createMilestonesService();
 }
 
 export function getContactsService() {

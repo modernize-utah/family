@@ -12,6 +12,7 @@ import { registerFavoritesRoutes } from "@/server/api/favorites-routes";
 import { registerMemberInfoRoutes } from "@/server/api/member-info-routes";
 import type { MemberInfoService } from "@/server/member-info/member-info-service";
 import { registerInterestsRoutes } from "@/server/api/interests-routes";
+import { registerMilestonesRoutes } from "@/server/api/milestones-routes";
 import { registerContactsRoutes } from "@/server/api/contacts-routes";
 import { registerExtendedFamilyRoutes } from "@/server/api/extended-family-routes";
 import { registerPedigreeRoutes } from "@/server/api/pedigree-routes";
@@ -21,6 +22,7 @@ import type { ContactTransferService } from "@/server/contacts-transfer/service"
 import type { ExtendedFamilyService } from "@/server/extended-family/extended-family-service";
 import type { FavoritesService } from "@/server/favorites/favorites-service";
 import type { InterestsService } from "@/server/interests/interests-service";
+import type { MilestonesService } from "@/server/milestones/milestones-service";
 import type { ContactsService } from "@/server/contacts/contacts-service";
 import { registerRecipesRoutes } from "@/server/api/recipes-routes";
 import type { RecipesService } from "@/server/recipes/recipes-service";
@@ -314,6 +316,7 @@ export function createApi(deps: {
   fields?: FieldsService;
   favorites?: FavoritesService;
   interests?: InterestsService;
+  milestones?: MilestonesService;
   memberInfo?: MemberInfoService;
   contacts?: ContactsService;
   extendedFamily?: ExtendedFamilyService;
@@ -1014,6 +1017,7 @@ export function createApi(deps: {
   registerMessageAttachmentRoutes(app, deps.chat);
   registerFavoritesRoutes(app, deps.favorites);
   registerInterestsRoutes(app, deps.interests);
+  registerMilestonesRoutes(app, deps.milestones);
   registerMemberInfoRoutes(app, deps.memberInfo);
   registerContactsRoutes(app, deps.contacts);
   registerExtendedFamilyRoutes(app, deps.extendedFamily);
