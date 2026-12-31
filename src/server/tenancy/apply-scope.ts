@@ -21,6 +21,9 @@ export type ScopeMode =
   | { type: "ai-job" }
   | { type: "mcp-oauth" }
   | { type: "push" }
+  | { type: "member-info-share"; hash: string }
+  | { type: "contact-entry"; hash: string }
+  | { type: "contacts-job" }
   | { type: "app-admin"; userId: string }
   | { type: "provision"; tenantId: string };
 
@@ -48,10 +51,22 @@ const USER_MODELS = new Set([
   "FavoriteThing",
   "FavoriteThingItem",
   "Interest",
+  "MemberInfoType",
+  "MemberInfoTypeVersion",
+  "MemberInfoImage",
+  "MemberInfoEntry",
+  "MemberInfoShare",
+  "MemberInfoShareItem",
+  "MemberInfoAccessEvent",
   "Address",
   "PersonAddress",
-  "EmergencyContact",
-  "EmergencyContactRelationship",
+  "ExtendedFamilyContact",
+  "ExtendedFamilyContactRelationship",
+  "ContactImportDraft",
+  "ContactImportEvent",
+  "FamilyTreeLink",
+  "ContactEntryLink",
+  "ContactEntrySubmission",
   "ColorPalette",
   "Recipe",
   "RecipeIngredient",
@@ -107,8 +122,13 @@ const FAMILY_MODELS = new Set([
   "Person",
   "Address",
   "PersonAddress",
-  "EmergencyContact",
-  "EmergencyContactRelationship",
+  "ExtendedFamilyContact",
+  "ExtendedFamilyContactRelationship",
+  "ContactImportDraft",
+  "ContactImportEvent",
+  "FamilyTreeLink",
+  "ContactEntryLink",
+  "ContactEntrySubmission",
   "Relationship",
   "Conversation",
   "ConversationMember",
@@ -437,6 +457,9 @@ export function applyScope(
         model !== "FavoriteThing" &&
         model !== "FavoriteThingItem" &&
         model !== "Interest" &&
+        model !== "MemberInfoEntry" &&
+        model !== "MemberInfoImage" &&
+        model !== "MemberInfoTypeVersion" &&
         model !== "Profile") ||
       (operation !== "findFirst" && operation !== "findMany")
     ) {
@@ -510,6 +533,25 @@ export function applyScope(
       throw new TenantScopeError("AI job can only read or update AI models");
     }
     return args;
+  }
+
+  if (mode.type === "member-info-share") {
+    if (!/^[a-f0-9]{64}$/.test(mode.hash)) {
+      throw new TenantScopeError("Invalid share link");
+    }
+    const reads = operation === "findFirst" || operation === "findMany";
+    const allowed =
+      (reads && ["MemberInfoEntry", "MemberInfoImage", "MemberInfoTypeVersion", "MemberInfoShare", "MemberInfoShareItem"].includes(model)) ||
+      (model === "MemberInfoShare" && operation === "updateMany") ||
+      (model === "MemberInfoAccessEvent" && operation === "create");
+    if (!allowed) {
+      throw new TenantScopeError("Share links can only read shared information");
+    }
+    return args;
+  }
+
+  if (mode.type === "contact-entry" || mode.type === "contacts-job") {
+    throw new TenantScopeError("This scope can only call its contact functions");
   }
 
   if (mode.type === "push") {

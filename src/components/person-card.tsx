@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CustomFieldValueDisplay } from "@/components/custom-field-value";
 import { FavoritesList } from "@/components/favorites-list";
+import { InfoPanel } from "@/components/member-info/info-panel";
 import { InterestsList } from "@/components/interests-list";
 import { SecretFieldValue } from "@/components/secret-reveal";
 import { useOpenDm } from "@/hooks/use-chat";
@@ -88,6 +89,7 @@ export function PersonCard({ personId }: { personId: string }) {
           ) : null}
         </CardContent>
       </Card>
+      <InfoPanel personId={record.id} />
       {profile?.bio ? (
         <Card>
           <CardHeader>

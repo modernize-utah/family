@@ -1,4 +1,4 @@
-export const SETTINGS_SECTIONS = ["family", "emergency-contacts", "meals", "notifications", "theme", "sign-in", "pincode", "integrations", "workspace", "app"] as const;
+export const SETTINGS_SECTIONS = ["family", "meals", "notifications", "theme", "sign-in", "pincode", "integrations", "workspace", "app"] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
@@ -10,10 +10,9 @@ export const SETTINGS_SECTION_TABS: Array<{
   id: SettingsSection;
   label: string;
   href: string;
-  icon: "users" | "phone" | "clipboard-list" | "bell" | "palette" | "user-round" | "hash" | "key-round" | "plug" | "settings";
+  icon: "users" | "clipboard-list" | "bell" | "palette" | "user-round" | "hash" | "key-round" | "plug" | "settings";
 }> = [
   { id: "family", label: "Family", href: "/settings/family", icon: "users" },
-  { id: "emergency-contacts", label: "Emergency Contacts", href: "/settings/emergency-contacts", icon: "phone" },
   { id: "meals", label: "Meals", href: "/settings/meals", icon: "clipboard-list" },
   { id: "notifications", label: "Notifications", href: "/settings/notifications", icon: "bell" },
   { id: "theme", label: "Theme", href: "/settings/theme", icon: "palette" },

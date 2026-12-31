@@ -68,6 +68,15 @@ describe("applyScope", () => {
     ).toEqual({ id: "addr_1", label: "Home" });
   });
 
+  it("scopes extended family directory reads to the active family", () => {
+    expect(
+      applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "ExtendedFamilyContact", "findMany", {})
+        .where,
+    ).toEqual({
+      AND: [{}, { familyId: "family_1" }],
+    });
+  });
+
   it("scopes family reads to the active family", () => {
     expect(
       applyScope({ type: "family", familyId: "family_1", userId: "user_12345678" }, "FamilyMembership", "findMany", {})

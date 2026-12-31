@@ -10,6 +10,7 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   "tree",
   "identity",
   "inherited-fields",
+  "important-info",
   "extensions",
   "settings",
   "calendar",

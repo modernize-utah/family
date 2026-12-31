@@ -16,6 +16,10 @@ const resolve = (tokens: string[]) =>
 /** Kept in memory for the life of the page so revealed secrets are not sent back. */
 const seen = new Set<string>();
 
+export function rememberRevealed(value: string) {
+  seen.add(value);
+}
+
 /** Resolves field tokens in the browser. Values live only in this component state. */
 export function useAgentFields(tokens: string[]) {
   const [fields, setFields] = useState<Record<string, ResolvedField | null>>({});

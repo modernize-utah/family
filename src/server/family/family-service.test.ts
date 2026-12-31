@@ -343,6 +343,33 @@ describe("family service", () => {
     });
   });
 
+  it("holds the invite email for imported members", async () => {
+    jest.mocked(findPersonByEmail).mockResolvedValue(null);
+    jest.mocked(findUserByEmail).mockResolvedValue(null);
+    const created = person({ id: "person_new", userId: null, email: "new@example.com", givenName: "Annabella" });
+    jest.mocked(createPersonRecord).mockResolvedValue(created);
+    jest.mocked(getMembership)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(member({ personId: "person_new", kinship: "spouse", accessRole: "editor", pendingInvite: true, person: created }));
+    await createFamilyService().addMember(
+      actor,
+      "family_1",
+      { givenName: "Annabella", familyName: "Milbanke", preferredName: "Anna", email: "new@example.com", kinship: "spouse" },
+      { holdInviteEmail: true, newPersonOnly: true },
+    );
+    expect(createPersonRecord).toHaveBeenCalledWith("user_1", "family_1", expect.objectContaining({ preferredName: "Anna" }));
+    expect(createInviteRecord).toHaveBeenCalled();
+    expect(sendFamilyInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses to attach an existing person through import", async () => {
+    jest.mocked(findPersonByEmail).mockResolvedValue(person({ id: "person_existing", userId: "user_2", email: "claimed@example.com" }));
+    await expect(
+      createFamilyService().addMember(actor, "family_1", { givenName: "W", familyName: "King", email: "claimed@example.com", kinship: "spouse" }, { newPersonOnly: true }),
+    ).rejects.toThrow("Add member");
+    expect(addMembershipRecord).not.toHaveBeenCalled();
+  });
+
   it("rejects adding a parent as an immediate family member", async () => {
     const families = createFamilyService();
     await expect(

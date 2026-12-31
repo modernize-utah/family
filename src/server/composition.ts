@@ -15,8 +15,11 @@ import { createDashboardService } from "@/server/dashboard/dashboard-service";
 import { createPaletteService } from "@/server/palette/palette-service";
 import { createWeatherService } from "@/server/dashboard/weather-service";
 import { createFavoritesService } from "@/server/favorites/favorites-service";
+import { createMemberInfoService } from "@/server/member-info/member-info-service";
 import { createInterestsService } from "@/server/interests/interests-service";
 import { createContactsService } from "@/server/contacts/contacts-service";
+import { createExtendedFamilyService } from "@/server/extended-family/extended-family-service";
+import { contactTransferService } from "@/server/contacts-transfer";
 import { createRecipesService } from "@/server/recipes/recipes-service";
 import { createTurnService } from "@/server/turns/turn-service";
 import { createCalendarService } from "@/server/calendar/calendar-service";
@@ -128,12 +131,24 @@ export function getFavoritesService() {
   return createFavoritesService();
 }
 
+export function getMemberInfoService() {
+  return createMemberInfoService();
+}
+
 export function getInterestsService() {
   return createInterestsService();
 }
 
 export function getContactsService() {
   return createContactsService();
+}
+
+export function getExtendedFamilyService() {
+  return createExtendedFamilyService(getFamilyService());
+}
+
+export function getContactTransferService() {
+  return contactTransferService(getFamilyService());
 }
 
 export function getRecipesService() {

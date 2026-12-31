@@ -40,10 +40,22 @@ export type ScopedClient = {
   favoriteThing: Delegate;
   favoriteThingItem: Delegate;
   interest: Delegate;
+  memberInfoType: Delegate;
+  memberInfoTypeVersion: Delegate;
+  memberInfoImage: Delegate;
+  memberInfoEntry: Delegate;
+  memberInfoShare: Delegate;
+  memberInfoShareItem: Delegate;
+  memberInfoAccessEvent: Delegate;
   address: Delegate;
   personAddress: Delegate;
-  emergencyContact: Delegate;
-  emergencyContactRelationship: Delegate;
+  extendedFamilyContact: Delegate;
+  extendedFamilyContactRelationship: Delegate;
+  contactImportDraft: Delegate;
+  contactImportEvent: Delegate;
+  familyTreeLink: Delegate;
+  contactEntryLink: Delegate;
+  contactEntrySubmission: Delegate;
   personSecretPin: Delegate;
   secretAccessEvent: Delegate;
   assignment: Delegate;
@@ -158,6 +170,18 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "ai-job") {
     await tx.$executeRaw`SELECT set_config('app.ai_job', '1', true)`;
+    return;
+  }
+  if (mode.type === "member-info-share") {
+    await tx.$executeRaw`SELECT set_config('app.info_share_hash', ${mode.hash}, true)`;
+    return;
+  }
+  if (mode.type === "contact-entry") {
+    await tx.$executeRaw`SELECT set_config('app.contact_entry_hash', ${mode.hash}, true)`;
+    return;
+  }
+  if (mode.type === "contacts-job") {
+    await tx.$executeRaw`SELECT set_config('app.contacts_job', '1', true)`;
     return;
   }
   if (mode.type === "push") {

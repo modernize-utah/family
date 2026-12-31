@@ -6,6 +6,7 @@ import type { InterestsService } from "@/server/interests/interests-service";
 import type { NotesService } from "@/server/notes/notes-service";
 import type { FieldsService } from "@/server/privacy/fields-service";
 import type { RecipesService } from "@/server/recipes/recipes-service";
+import type { MemberInfoService } from "@/server/member-info/member-info-service";
 import { EXCLUDED_ROUTES } from "@/server/tools/definitions";
 import { apiCaller, CHILD_TOOLS, createToolRegistry } from "@/server/tools/registry";
 import { needsApproval } from "@/server/tools/types";
@@ -35,6 +36,7 @@ function registry(options: { child?: boolean; actor?: Actor; api?: jest.Mock } =
     favorites: {} as FavoritesService,
     recipes: {} as RecipesService,
     interests: {} as InterestsService,
+    memberInfo: {} as MemberInfoService,
   });
 }
 

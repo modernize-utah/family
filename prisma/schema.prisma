@@ -181,8 +181,12 @@ model Person {
   favoriteThings  FavoriteThing[]
   interests       Interest[]
   addresses       PersonAddress[]
-  emergencyContacts EmergencyContact[]
-  emergencyContactLinks EmergencyContactRelationship[]
+  extendedFamilyContacts ExtendedFamilyContact[]
+  extendedFamilyContactLinks ExtendedFamilyContactRelationship[]
+  contactImportDrafts ContactImportDraft[]
+  contactEntryLinks ContactEntryLink[]
+  familyTreeLinksFrom FamilyTreeLink[] @relation("FamilyTreeLinkFrom")
+  familyTreeLinksTo FamilyTreeLink[] @relation("FamilyTreeLinkTo")
   aiUsage         AiUsage[]
   aiChildSetting  AiChildSetting?
   aiSafetyEvents  AiSafetyEvent[]
@@ -224,6 +228,11 @@ model Person {
   recipesCreated Recipe[]
   dashboards Dashboard[]
   colorPalette ColorPalette?
+  memberInfoEntries MemberInfoEntry[]
+  memberInfoImages MemberInfoImage[]
+  memberInfoShares MemberInfoShare[]
+  memberInfoShareItems MemberInfoShareItem[]
+  memberInfoAccessEvents MemberInfoAccessEvent[]
   pushSubscriptions PushSubscription[]
 
   @@map("persons")
@@ -245,8 +254,13 @@ model Family {
   relationships   Relationship[]
   conversations   Conversation[]
   fieldTemplates  CustomFieldTemplate[]
-  emergencyContacts EmergencyContact[]
-  emergencyContactRelationships EmergencyContactRelationship[]
+  extendedFamilyContacts ExtendedFamilyContact[]
+  extendedFamilyContactRelationships ExtendedFamilyContactRelationship[]
+  contactImportDrafts ContactImportDraft[]
+  contactImportEvents ContactImportEvent[]
+  familyTreeLinks FamilyTreeLink[]
+  contactEntryLinks ContactEntryLink[]
+  contactEntrySubmissions ContactEntrySubmission[]
   assignments     Assignment[]
   assignmentComments AssignmentComment[]
   assignmentStatusEvents AssignmentStatusEvent[]
@@ -282,6 +296,9 @@ model Family {
   recipes Recipe[]
   recipeImportEvents RecipeImportEvent[]
   dashboards      Dashboard[]
+  memberInfoTypes MemberInfoType[]
+  memberInfoEntries MemberInfoEntry[]
+  memberInfoShares MemberInfoShare[]
 
   @@map("families")
 }
@@ -587,40 +604,43 @@ model PersonAddress {
   @@map("person_addresses")
 }
 
-model EmergencyContact {
-  id        String   @id
-  familyId  String   @map("family_id")
-  personId  String   @map("person_id")
-  priority  String
-  notes     String   @default("")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
-  relationships EmergencyContactRelationship[]
+model ExtendedFamilyContact {
+  id                 String   @id
+  familyId           String   @map("family_id")
+  personId           String   @map("person_id")
+  relationship       String   @default("other")
+  emergencyPriority  String   @default("none") @map("emergency_priority")
+  notes              String   @default("")
+  contactEmail       String   @default("") @map("contact_email")
+  deceased           Boolean  @default(false)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+  family             Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person             Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  relationships      ExtendedFamilyContactRelationship[]
 
   @@unique([familyId, personId])
   @@index([familyId])
   @@index([personId])
-  @@map("emergency_contacts")
+  @@map("extended_family_contacts")
 }
 
-model EmergencyContactRelationship {
-  id                 String           @id
-  familyId           String           @map("family_id")
-  emergencyContactId String           @map("emergency_contact_id")
-  memberPersonId     String           @map("member_person_id")
-  relationship       String
-  createdAt          DateTime         @default(now()) @map("created_at")
-  updatedAt          DateTime         @updatedAt @map("updated_at")
-  family             Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  emergencyContact   EmergencyContact @relation(fields: [emergencyContactId], references: [id], onDelete: Cascade)
-  member             Person           @relation(fields: [memberPersonId], references: [id], onDelete: Cascade)
+model ExtendedFamilyContactRelationship {
+  id                       String                 @id
+  familyId                 String                 @map("family_id")
+  extendedFamilyContactId  String                 @map("extended_family_contact_id")
+  memberPersonId           String                 @map("member_person_id")
+  relationship             String
+  createdAt                DateTime               @default(now()) @map("created_at")
+  updatedAt                DateTime               @updatedAt @map("updated_at")
+  family                   Family                 @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  extendedFamilyContact    ExtendedFamilyContact  @relation(fields: [extendedFamilyContactId], references: [id], onDelete: Cascade)
+  member                   Person                 @relation(fields: [memberPersonId], references: [id], onDelete: Cascade)
 
-  @@unique([emergencyContactId, memberPersonId])
+  @@unique([extendedFamilyContactId, memberPersonId])
   @@index([familyId])
   @@index([memberPersonId])
-  @@map("emergency_contact_relationships")
+  @@map("extended_family_contact_relationships")
 }
 
 model PersonSecretPin {
@@ -1684,4 +1704,218 @@ model ColorPalette {
   person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@map("color_palettes")
+}
+
+model MemberInfoType {
+  id                String                  @id
+  familyId          String?                 @map("family_id")
+  key               String
+  createdByPersonId String                  @map("created_by_person_id")
+  archivedAt        DateTime?               @map("archived_at")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+  family            Family?                 @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  versions          MemberInfoTypeVersion[]
+
+  @@unique([familyId, key])
+  @@map("member_info_types")
+}
+
+model MemberInfoTypeVersion {
+  id                String            @id
+  typeId            String            @map("type_id")
+  version           Int
+  definition        Json
+  createdByPersonId String            @map("created_by_person_id")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  type              MemberInfoType    @relation(fields: [typeId], references: [id], onDelete: Cascade)
+  entries           MemberInfoEntry[]
+
+  @@unique([typeId, version])
+  @@map("member_info_type_versions")
+}
+
+model MemberInfoImage {
+  id        String            @id
+  personId  String            @map("person_id")
+  lineageId String            @map("lineage_id")
+  data      Bytes
+  createdAt DateTime          @default(now()) @map("created_at")
+  person    Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
+  entries   MemberInfoEntry[]
+
+  @@index([personId])
+  @@index([lineageId])
+  @@map("member_info_images")
+}
+
+model MemberInfoEntry {
+  id                String                 @id
+  lineageId         String                 @map("lineage_id")
+  personId          String                 @map("person_id")
+  familyId          String?                @map("family_id")
+  typeKey           String                 @map("type_key")
+  typeVersionId     String?                @map("type_version_id")
+  schemaVersion     Int                    @map("schema_version")
+  name              String
+  description       String                 @default("")
+  website           String                 @default("")
+  contactName       String                 @default("") @map("contact_name")
+  contactPhone      String                 @default("") @map("contact_phone")
+  contactEmail      String                 @default("") @map("contact_email")
+  imageId           String?                @map("image_id")
+  imageSecure       Boolean                @default(false) @map("image_secure")
+  values            Json
+  secureValues      Json                   @map("secure_values")
+  secureFields      String[]               @default([]) @map("secure_fields")
+  hasSecrets        Boolean                @default(false) @map("has_secrets")
+  visibility        String                 @default("immediate")
+  managedByFamily   Boolean                @default(false) @map("managed_by_family")
+  memberCanEdit     Boolean                @default(true) @map("member_can_edit")
+  createdByPersonId String                 @map("created_by_person_id")
+  deprecatedAt      DateTime?              @map("deprecated_at")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  person            Person                 @relation(fields: [personId], references: [id], onDelete: Cascade)
+  family            Family?                @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  typeVersion       MemberInfoTypeVersion? @relation(fields: [typeVersionId], references: [id], onDelete: NoAction)
+  image             MemberInfoImage?       @relation(fields: [imageId], references: [id], onDelete: SetNull)
+
+  @@index([personId])
+  @@index([lineageId])
+  @@index([familyId])
+  @@index([typeVersionId])
+  @@index([imageId])
+  @@map("member_info_entries")
+}
+
+model MemberInfoShare {
+  id                String                @id
+  createdByPersonId String                @map("created_by_person_id")
+  familyId          String?               @map("family_id")
+  label             String
+  tokenHash         String                @unique @map("token_hash")
+  includeSecure     Boolean               @default(false) @map("include_secure")
+  codeHash          String                @default("") @map("code_hash")
+  failedAttempts    Int                   @default(0) @map("failed_attempts")
+  lockedUntil       DateTime?             @map("locked_until")
+  expiresAt         DateTime              @map("expires_at")
+  revokedAt         DateTime?             @map("revoked_at")
+  lastViewedAt      DateTime?             @map("last_viewed_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  creator           Person                @relation(fields: [createdByPersonId], references: [id], onDelete: Cascade)
+  family            Family?               @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  items             MemberInfoShareItem[]
+
+  @@index([createdByPersonId])
+  @@index([familyId])
+  @@map("member_info_shares")
+}
+
+model MemberInfoShareItem {
+  id        String          @id
+  shareId   String          @map("share_id")
+  lineageId String          @map("lineage_id")
+  personId  String          @map("person_id")
+  share     MemberInfoShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  person    Person          @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([shareId, lineageId])
+  @@index([personId])
+  @@map("member_info_share_items")
+}
+
+model MemberInfoAccessEvent {
+  id             String   @id
+  kind           String
+  ownerPersonId  String   @map("owner_person_id")
+  viewerPersonId String?  @map("viewer_person_id")
+  lineageId      String?  @map("lineage_id")
+  shareId        String?  @map("share_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  owner          Person   @relation(fields: [ownerPersonId], references: [id], onDelete: Cascade)
+
+  @@index([ownerPersonId, createdAt])
+  @@map("member_info_access_events")
+}
+
+model ContactImportDraft {
+  id            String    @id
+  familyId      String    @map("family_id")
+  personId      String    @map("person_id")
+  source        String
+  payloadCipher String    @map("payload_cipher") @db.Text
+  results       String    @default("{}") @db.Text
+  lockedUntil   DateTime? @map("locked_until")
+  expiresAt     DateTime  @map("expires_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  family        Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person        Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([familyId, personId])
+  @@index([personId])
+  @@index([expiresAt])
+  @@map("contact_import_drafts")
+}
+
+model ContactImportEvent {
+  id        String   @id
+  familyId  String   @map("family_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([familyId, createdAt])
+  @@map("contact_import_events")
+}
+
+model FamilyTreeLink {
+  id           String   @id
+  familyId     String   @map("family_id")
+  fromPersonId String   @map("from_person_id")
+  toPersonId   String   @map("to_person_id")
+  type         String
+  createdAt    DateTime @default(now()) @map("created_at")
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  fromPerson   Person   @relation("FamilyTreeLinkFrom", fields: [fromPersonId], references: [id], onDelete: Cascade)
+  toPerson     Person   @relation("FamilyTreeLinkTo", fields: [toPersonId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, fromPersonId, toPersonId, type], map: "family_tree_links_unique")
+  @@index([fromPersonId])
+  @@index([toPersonId])
+  @@map("family_tree_links")
+}
+
+model ContactEntryLink {
+  id                String                   @id
+  familyId          String                   @map("family_id")
+  createdByPersonId String?                  @map("created_by_person_id")
+  label             String
+  tokenHash         String                   @unique @map("token_hash")
+  maxSubmissions    Int                      @default(50) @map("max_submissions")
+  submissionCount   Int                      @default(0) @map("submission_count")
+  expiresAt         DateTime                 @map("expires_at")
+  revokedAt         DateTime?                @map("revoked_at")
+  createdAt         DateTime                 @default(now()) @map("created_at")
+  family            Family                   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  creator           Person?                  @relation(fields: [createdByPersonId], references: [id], onDelete: SetNull)
+  submissions       ContactEntrySubmission[]
+
+  @@index([familyId])
+  @@index([createdByPersonId])
+  @@map("contact_entry_links")
+}
+
+model ContactEntrySubmission {
+  id            String           @id
+  familyId      String           @map("family_id")
+  linkId        String           @map("link_id")
+  payloadCipher String           @map("payload_cipher") @db.Text
+  createdAt     DateTime         @default(now()) @map("created_at")
+  family        Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  link          ContactEntryLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([familyId, createdAt])
+  @@index([linkId])
+  @@map("contact_entry_submissions")
 }

@@ -1,10 +1,11 @@
-import { isEmergencyPriority, relationshipLabel } from "./emergency-contacts";
+import { isDirectoryEmergencyPriority, isEmergencyPriority, relationshipLabel } from "./emergency-contacts";
 
 describe("emergency contacts", () => {
   it("accepts primary, secondary, and alternate", () => {
     expect(isEmergencyPriority("primary")).toBe(true);
     expect(isEmergencyPriority("alternate")).toBe(true);
     expect(isEmergencyPriority("backup")).toBe(false);
+    expect(isDirectoryEmergencyPriority("none")).toBe(true);
   });
 
   it("labels a contact from the member's side", () => {

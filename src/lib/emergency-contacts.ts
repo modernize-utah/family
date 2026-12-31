@@ -1,16 +1,27 @@
 export const EMERGENCY_PRIORITIES = ["primary", "secondary", "alternate"] as const;
 export type EmergencyPriority = (typeof EMERGENCY_PRIORITIES)[number];
 
+export const DIRECTORY_EMERGENCY_PRIORITIES = ["none", "primary", "secondary", "alternate"] as const;
+export type DirectoryEmergencyPriority = (typeof DIRECTORY_EMERGENCY_PRIORITIES)[number];
+
 export const EMERGENCY_PRIORITY_LABELS: Record<EmergencyPriority, string> = {
   primary: "Primary",
   secondary: "Secondary",
   alternate: "Alternate",
 };
 
-export const EMERGENCY_PRIORITY_ORDER: Record<EmergencyPriority, number> = {
+export const DIRECTORY_EMERGENCY_PRIORITY_LABELS: Record<DirectoryEmergencyPriority, string> = {
+  none: "None",
+  primary: "Primary",
+  secondary: "Secondary",
+  alternate: "Alternate",
+};
+
+export const EMERGENCY_PRIORITY_ORDER: Record<DirectoryEmergencyPriority, number> = {
   primary: 0,
   secondary: 1,
   alternate: 2,
+  none: 3,
 };
 
 export function isExclusiveEmergencyPriority(value: EmergencyPriority): boolean {
@@ -46,6 +57,10 @@ export const CONTACT_NOTES_MAX = 500;
 
 export function isEmergencyPriority(value: string): value is EmergencyPriority {
   return (EMERGENCY_PRIORITIES as readonly string[]).includes(value);
+}
+
+export function isDirectoryEmergencyPriority(value: string): value is DirectoryEmergencyPriority {
+  return (DIRECTORY_EMERGENCY_PRIORITIES as readonly string[]).includes(value);
 }
 
 export function relationshipLabel(memberName: string, relationship: string): string {

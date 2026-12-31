@@ -1,0 +1,119 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "health_condition",
+    "version": 1,
+    "label": "Allergy or condition",
+    "description": "Allergies, medical conditions, and care needs.",
+    "category": "health",
+    "icon": "heart-pulse",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Allergy or condition"
+      },
+      "website": {
+        "hidden": true
+      },
+      "contact": {
+        "label": "Treating provider"
+      }
+    },
+    "fields": [
+      {
+        "key": "condition_type",
+        "label": "Kind",
+        "type": "select",
+        "options": [
+          {
+            "value": "allergy",
+            "label": "Allergy"
+          },
+          {
+            "value": "chronic_condition",
+            "label": "Chronic condition"
+          },
+          {
+            "value": "dietary_need",
+            "label": "Dietary need"
+          },
+          {
+            "value": "disability",
+            "label": "Disability"
+          },
+          {
+            "value": "mental_health",
+            "label": "Mental health"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ],
+        "summary": true,
+        "required": true
+      },
+      {
+        "key": "severity",
+        "label": "Severity",
+        "type": "select",
+        "options": [
+          {
+            "value": "mild",
+            "label": "Mild"
+          },
+          {
+            "value": "moderate",
+            "label": "Moderate"
+          },
+          {
+            "value": "severe",
+            "label": "Severe"
+          },
+          {
+            "value": "life_threatening",
+            "label": "Life threatening"
+          }
+        ],
+        "summary": true
+      },
+      {
+        "key": "triggers",
+        "label": "Triggers",
+        "type": "list"
+      },
+      {
+        "key": "symptoms",
+        "label": "Symptoms",
+        "type": "long_text"
+      },
+      {
+        "key": "treatment",
+        "label": "What to do",
+        "type": "long_text",
+        "help": "Steps a caregiver should take."
+      },
+      {
+        "key": "emergency_medication",
+        "label": "Emergency medication",
+        "type": "entry",
+        "entryTypes": [
+          "medication"
+        ]
+      },
+      {
+        "key": "provider",
+        "label": "Treating provider",
+        "type": "entry",
+        "entryTypes": [
+          "healthcare_provider"
+        ]
+      },
+      {
+        "key": "diagnosed_date",
+        "label": "Diagnosed",
+        "type": "date"
+      }
+    ]
+  }
+]

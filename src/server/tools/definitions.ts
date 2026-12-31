@@ -1,9 +1,23 @@
 import { z } from "zod";
+import { cleanAddress, contactName, missingAddressFields } from "@/lib/contacts/normalize";
+import {
+  EXPORT_FORMATS,
+  HOUSEHOLD_DESTINATIONS,
+  IMPORT_BATCH_SIZE,
+  IMPORT_MAX_PEOPLE,
+  type ContactDestination,
+  type ContactDetails,
+  type DraftView,
+  type ImportAction,
+  type ImportResult,
+  type ImportRow,
+} from "@/lib/contacts/types";
 import { MEAL_PREP_KINDS, MEAL_SLOTS } from "@/lib/meal-rules";
 import { MAX_COLOR_NAME, MAX_PALETTE_COLORS, MAX_PALETTE_NOTES } from "@/lib/palette";
 import { ACCESS_ROLES, CONNECTION_RELATIONSHIPS, KINSHIPS } from "@/server/family/constants";
 import { BUILTIN_FIELD_KEYS, VALUE_KINDS, VISIBILITIES } from "@/server/privacy/constants";
-import { group, type ToolDefinition, type ToolInput, type ToolOutput } from "@/server/tools/types";
+import { ValidationError } from "@/server/tenancy/errors";
+import { group, idParam, type ToolDefinition, type ToolInput, type ToolOutput } from "@/server/tools/types";
 import { RESPONSIBILITY_PRIORITIES, TURN_INTERVALS, TURN_KINDS } from "@/server/turns/constants";
 
 const str = (description?: string) => (description ? z.string().describe(description) : z.string());
@@ -141,6 +155,154 @@ function filterEvents(result: ToolOutput, input: ToolInput): ToolOutput {
   };
 }
 
+const C = `${F}/contacts` as const;
+const contactsPath = (input: ToolInput, path: string) => `/families/${encodeURIComponent(String(input.familyId))}/contacts/${path}`;
+const contactAddress = z.object({ label: opt(), line1: opt("Street address."), line2: opt(), city: opt(), region: opt("State or province."), postalCode: opt(), country: opt() });
+const contactShape = {
+  givenName: opt(),
+  middleName: opt(),
+  familyName: opt(),
+  preferredName: opt(),
+  birthDate: date("Birth date").optional(),
+  sex: z.enum(["Male", "Female"]).optional(),
+  deceased: flag(),
+  notes: opt(),
+  relationship: opt('How this person is related to the caller, such as "Aunt".'),
+  addresses: z.array(contactAddress).max(5).optional(),
+};
+
+function presentDraft(draft: DraftView, query = ""): ToolOutput {
+  const q = query.trim().toLowerCase();
+  const found = draft.contacts.filter((c) => !q || `${contactName(c)} ${c.email} ${c.phone}`.toLowerCase().includes(q));
+  const shown = found.slice(0, IMPORT_MAX_PEOPLE);
+  const keys = new Set(shown.map((c) => c.key));
+  return {
+    importId: draft.id,
+    source: draft.source,
+    expiresAt: draft.expiresAt,
+    reviewPath: draft.reviewPath,
+    total: draft.contacts.length,
+    warnings: found.length > shown.length ? [...draft.warnings, `Showing ${shown.length} of ${found.length} people. Call again with importId and query to find others.`] : draft.warnings,
+    people: shown.map(({ groups, dropped, match, result, ...c }) => ({
+      ...Object.fromEntries(Object.entries(c).filter(([k, v]) => k !== "submissionId" && v !== "" && v !== false && !(Array.isArray(v) && !v.length))),
+      ...(groups.length ? { groups } : {}),
+      ...(dropped.length ? { dropped } : {}),
+      ...(match ? { duplicateOf: match } : {}),
+      ...(result ? { result } : {}),
+    })),
+    ...(draft.links.length ? { links: draft.links.filter((l) => keys.has(l.from) && keys.has(l.to)) } : {}),
+  };
+}
+
+type ConfirmRow = { key: string; action?: ImportAction; destination?: ContactDestination; sendInvite?: boolean; details?: Partial<ContactDetails> };
+
+const CONTACT_TOOLS: ToolDefinition[] = [
+  {
+    name: "contacts_import_preview",
+    title: "Preview a contact import",
+    group: "extended",
+    risk: "write",
+    routes: [`POST ${C}/imports/preview`, `GET ${C}/imports/:id`],
+    description:
+      "Start importing people. Send structured people, or the text of a vCard, CSV, or GEDCOM file. Nothing is added yet: this returns an importId, the people found with their keys, possible duplicates, and details that were dropped. Show the result to the user, then call contacts_import_confirm. Send only importId to reopen an earlier preview.",
+    input: z.object({
+      familyId: idParam("familyId"),
+      people: z
+        .array(z.object({ fullName: opt("Full name, when first and last are not separate."), ...contactShape, emails: list().optional(), phones: list().optional() }))
+        .max(IMPORT_MAX_PEOPLE)
+        .optional(),
+      content: opt("Text of a vCard, CSV, or GEDCOM file."),
+      format: z.enum(EXPORT_FORMATS).optional().describe("Format of content. Detected when omitted."),
+      importId: idParam("importId").optional().describe("Reopen an earlier preview."),
+      query: opt("Only return people whose name, email, or phone contains this."),
+    }),
+    async run(input, { api }) {
+      const result = input.importId
+        ? await api("GET", contactsPath(input, `imports/${encodeURIComponent(String(input.importId))}`))
+        : await api("POST", contactsPath(input, "imports/preview"), { people: input.people, content: input.content, format: input.format });
+      return presentDraft(result.draft as DraftView, String(input.query ?? ""));
+    },
+  },
+  {
+    name: "contacts_import_confirm",
+    title: "Import contacts",
+    group: "extended",
+    risk: "confirm",
+    routes: [`POST ${C}/imports/:id/commit`],
+    description:
+      "Save chosen people from a contacts_import_preview. People go to the extended family directory by default. Possible duplicates are skipped unless you choose fill or add. Safe to retry: people already saved are not added again.",
+    input: z.object({
+      familyId: idParam("familyId"),
+      importId: idParam("importId").describe("From contacts_import_preview."),
+      people: z
+        .array(
+          z.object({
+            key: str("The person's key from the preview."),
+            name: opt("The person's name, shown to the user when approving."),
+            action: z.enum(["add", "fill", "skip"]).optional().describe('"fill" completes empty fields of the matched duplicate.'),
+            destination: z.enum(["directory", ...HOUSEHOLD_DESTINATIONS]).optional().describe("Defaults to directory. Other values add a household member."),
+            sendInvite: flag("Email an invitation now for a new household member. Off by default."),
+            details: z.object({ ...contactShape, email: opt(), altEmail: opt(), phone: opt() }).optional().describe("Corrections to the previewed details."),
+          }),
+        )
+        .min(1)
+        .max(IMPORT_MAX_PEOPLE),
+      defaultCountry: opt("Country for addresses that have none."),
+      skipIncompleteAddresses: flag("Leave out addresses that are missing required parts."),
+      rootKey: opt("For family trees: key of the person in the file who is already in the household."),
+      rootPersonId: opt("Household member matching rootKey. Defaults to the caller."),
+    }),
+    async run(input, { api }) {
+      const path = contactsPath(input, `imports/${encodeURIComponent(String(input.importId))}`);
+      const draft = (await api("GET", path)).draft as DraftView;
+      const byKey = new Map(draft.contacts.map((c) => [c.key, c]));
+      const rows: ImportRow[] = (input.people as ConfirmRow[]).map((row) => {
+        const c = byKey.get(row.key);
+        if (!c) throw new ValidationError(`${row.key} is not in this import`);
+        const action = row.action ?? (c.match ? "skip" : "add");
+        const addresses = (row.details?.addresses ?? c.addresses)
+          .map((a) => cleanAddress({ ...a, country: a.country || String(input.defaultCountry ?? "") }))
+          .filter((a) => !input.skipIncompleteAddresses || !missingAddressFields(a).length);
+        return { key: row.key, action, destination: row.destination ?? "directory", matchPersonId: c.match?.personId, sendInvite: row.sendInvite, details: { ...row.details, addresses } };
+      });
+      let root = {};
+      if (input.rootKey) {
+        const rootPersonId = input.rootPersonId ?? (await api("GET", contactsPath(input, "status"))).personId;
+        root = { rootKey: input.rootKey, rootPersonId };
+      }
+      const results: ImportResult[] = [];
+      for (let i = 0; i < rows.length; i += IMPORT_BATCH_SIZE) {
+        const saved = await api("POST", `${path}/commit`, { rows: rows.slice(i, i + IMPORT_BATCH_SIZE), ...root });
+        results.push(...(saved.results as ImportResult[]));
+      }
+      return { results: results.map((r) => ({ ...r, name: contactName(byKey.get(r.key)!) })) };
+    },
+  },
+  {
+    name: "contacts_export",
+    title: "Export contacts",
+    group: "extended",
+    risk: "read",
+    routes: [`GET ${C}/export`],
+    description:
+      "Export people as a vCard (.vcf), CSV, or GEDCOM file. Returns a filename and the file contents. Family owners and editors can export anyone; other members can export only themselves by passing their own person ID.",
+    input: z.object({
+      familyId: idParam("familyId"),
+      format: z.enum(EXPORT_FORMATS).optional().describe("Defaults to vcard."),
+      scope: z.enum(["all", "members", "directory"]).optional().describe("Household members, the extended family directory, or everyone. Defaults to all."),
+      personIds: list("Export only these people.").optional(),
+      includeNotes: flag("Include directory notes. Off by default."),
+    }),
+    async run(input, { api }) {
+      const search = new URLSearchParams({ format: String(input.format ?? "vcard"), scope: String(input.scope ?? "all") });
+      const ids = (input.personIds ?? []) as string[];
+      if (ids.length) search.set("people", ids.join(","));
+      if (input.includeNotes) search.set("notes", "1");
+      return api("GET", contactsPath(input, `export?${search}`));
+    },
+  },
+];
+
 export const ROUTE_TOOLS: ToolDefinition[] = [
   notes("notes_list", "read", "GET /notes", "List the caller's notes."),
   notes("notes_create", "write", "POST /notes", "Create a personal note.", { title: str(), body: opt() }),
@@ -206,15 +368,19 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
   families("invites_list", "read", `GET ${F}/invites`, "List pending family invitations."),
   families("invite_resend", "confirm", `POST ${F}/members/:personId/invite`, "Resend a member's invitation email."),
   families("invite_revoke", "destroy", `DELETE ${F}/invites/:inviteId`, "Revoke a pending invitation."),
-  families("emergency_contacts_list", "read", `GET ${F}/emergency-contacts`, "List the family's primary, secondary, and alternate emergency contacts."),
-  families(
-    "emergency_contact_create",
+  extended(
+    "extended_family_list",
+    "read",
+    `GET ${F}/extended-family`,
+    "List people in the extended family directory, including emergency-contact designations.",
+  ),
+  extended(
+    "extended_family_create",
     "confirm",
-    `POST ${F}/emergency-contacts`,
-    "Add a primary, secondary, or alternate emergency contact. The contact can be an existing member or a new person. A family can have many alternates.",
+    `POST ${F}/extended-family`,
+    "Add a person to the extended family directory. Details and addresses are optional. Emergency contact can be none, primary, secondary, or alternate.",
     {
-      priority: z.enum(["primary", "secondary", "alternate"]),
-      personId: opt("Existing family member to use as the contact."),
+      personId: opt("Existing household member to list in the directory."),
       givenName: opt(),
       middleName: opt(),
       familyName: opt(),
@@ -224,21 +390,22 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       phone: opt().nullable(),
       birthDate: date("Birth date").nullable().optional(),
       sex,
+      relationship: z.enum(CONNECTION_RELATIONSHIPS).optional().describe("How this person or their household relates to this family."),
+      emergencyPriority: z.enum(["none", "primary", "secondary", "alternate"]).optional(),
       notes: opt(),
       relationships: z
-        .array(z.object({ memberPersonId: str(), relationship: str("How the contact is related, such as Dad or Sister.") }))
+        .array(z.object({ memberPersonId: str(), relationship: str("How the person is related, such as Dad or Sister.") }))
         .optional()
-        .describe("Relationships from family members to this contact, such as Mom's Dad."),
+        .describe("Relationships from family members to this person, such as Mom's Dad."),
     },
   ),
-  families("emergency_contact_get", "read", `GET ${F}/emergency-contacts/:contactId`, "Return one emergency contact."),
-  families(
-    "emergency_contact_update",
+  extended("extended_family_get", "read", `GET ${F}/extended-family/:contactId`, "Return one extended family directory person."),
+  extended(
+    "extended_family_update",
     "confirm",
-    `PATCH ${F}/emergency-contacts/:contactId`,
-    "Update an emergency contact, their details, or their relationships to family members.",
+    `PATCH ${F}/extended-family/:contactId`,
+    "Update an extended family directory person, their details, relationships, or emergency-contact designation.",
     {
-      priority: z.enum(["primary", "secondary", "alternate"]).optional(),
       givenName: opt(),
       middleName: opt(),
       familyName: opt(),
@@ -248,19 +415,25 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       phone: opt().nullable(),
       birthDate: date("Birth date").nullable().optional(),
       sex,
+      relationship: z.enum(CONNECTION_RELATIONSHIPS).optional(),
+      emergencyPriority: z.enum(["none", "primary", "secondary", "alternate"]).optional(),
       notes: opt(),
-      relationships: z
-        .array(z.object({ memberPersonId: str(), relationship: str() }))
-        .optional(),
+      relationships: z.array(z.object({ memberPersonId: str(), relationship: str() })).optional(),
     },
   ),
-  families("emergency_contact_delete", "destroy", `DELETE ${F}/emergency-contacts/:contactId`, "Remove an emergency contact."),
-  families(
-    "emergency_contact_invite",
-    "confirm",
-    `POST ${F}/emergency-contacts/:contactId/invite`,
-    "Invite an emergency contact to become a family member.",
+  extended(
+    "extended_family_delete",
+    "destroy",
+    `DELETE ${F}/extended-family/:contactId`,
+    "Remove a person from the extended family directory.",
   ),
+  extended(
+    "extended_family_invite",
+    "confirm",
+    `POST ${F}/extended-family/:contactId/invite`,
+    "Invite an extended family directory person to connect their household. This does not add them as a member of this family.",
+  ),
+  ...CONTACT_TOOLS,
   profile("addresses_list", "read", "GET /profile/addresses", "List the caller's addresses."),
   profile(
     "address_create",
@@ -277,7 +450,7 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       country: opt(),
       isPrimary: flag("Make this the primary address."),
       addressId: opt("Connect the caller to an existing family address instead of creating a new one."),
-      personIds: list("Other family members or emergency contacts who also use this address.").optional(),
+      personIds: list("Other family members or extended family people who also use this address.").optional(),
     },
   ),
   profile(
@@ -294,7 +467,7 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       postalCode: opt(),
       country: opt(),
       isPrimary: flag(),
-      personIds: list("Other family members or emergency contacts who also use this address.").optional(),
+      personIds: list("Other family members or extended family people who also use this address.").optional(),
     },
   ),
   profile("address_delete", "destroy", "DELETE /profile/addresses/:addressId", "Remove one of the caller's addresses. The street record stays if someone else still uses it."),
@@ -302,19 +475,19 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
     "family_addresses_list",
     "read",
     `GET ${F}/addresses`,
-    "List addresses used by family members or emergency contacts, including who shares each one.",
+    "List addresses used by family members or extended family people, including who shares each one.",
   ),
   families(
     "member_addresses_list",
     "read",
     `GET ${F}/members/:personId/addresses`,
-    "List a family member's or emergency contact's addresses.",
+    "List a family member's or extended family person's addresses.",
   ),
   families(
     "member_address_create",
     "confirm",
     `POST ${F}/members/:personId/addresses`,
-    "Add an address to an unclaimed member or emergency contact, or connect them to an existing family address.",
+    "Add an address to an unclaimed member or extended family person, or connect them to an existing family address.",
     {
       label: opt(),
       line1: opt(),
@@ -325,14 +498,14 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       country: opt(),
       isPrimary: flag(),
       addressId: opt("Connect this person to an existing family address instead of creating a new one."),
-      personIds: list("Other family members or emergency contacts who also use this address.").optional(),
+      personIds: list("Other family members or extended family people who also use this address.").optional(),
     },
   ),
   families(
     "member_address_update",
     "confirm",
     `PATCH ${F}/members/:personId/addresses/:addressId`,
-    "Update an address for an unclaimed member or emergency contact.",
+    "Update an address for an unclaimed member or extended family person.",
     {
       label: opt(),
       line1: opt(),
@@ -342,14 +515,14 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       postalCode: opt(),
       country: opt(),
       isPrimary: flag(),
-      personIds: list("Other family members or emergency contacts who also use this address.").optional(),
+      personIds: list("Other family members or extended family people who also use this address.").optional(),
     },
   ),
   families(
     "member_address_delete",
     "destroy",
     `DELETE ${F}/members/:personId/addresses/:addressId`,
-    "Remove an address from an unclaimed member or emergency contact. The street record stays if someone else still uses it.",
+    "Remove an address from an unclaimed member or extended family person. The street record stays if someone else still uses it.",
   ),
 
   extended("connections_list", "read", `GET ${F}/connections`, "List connections to extended families and pending invites."),
@@ -555,6 +728,27 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
 
 /** Routes intentionally kept out of agent tools. */
 export const EXCLUDED_ROUTES: Record<string, string> = {
+  [`GET ${C}/status`]: "Import screen setup",
+  [`POST ${C}/imports/upload`]: "File upload",
+  [`POST ${C}/imports/extract`]: "In-app AI extraction",
+  [`DELETE ${C}/imports/:id`]: "Import drafts expire on their own",
+  [`POST ${C}/imports/:id/mapping`]: "Spreadsheet mapping in the app",
+  [`GET ${C}/connect/:id`]: "Integration setup",
+  [`GET ${C}/entry`]: "Self-entry links",
+  [`POST ${C}/entry/links`]: "Self-entry links",
+  [`DELETE ${C}/entry/links/:id`]: "Self-entry links",
+  [`DELETE ${C}/entry/submissions/:id`]: "Self-entry links",
+  [`POST ${C}/entry/review`]: "Self-entry links",
+  "PATCH /families/:familyId/info-types/:key": "Archiving information types",
+  "GET /info/entries/:id/history": "Entry history",
+  "POST /info/entries/:id/reveal": "Secure values",
+  "GET /info/entries/:id/image": "Image download",
+  "POST /info/entries/:id/image": "Image upload",
+  "DELETE /info/entries/:id/image": "Image upload",
+  "GET /info/shared": "Emergency contact access",
+  "GET /info/shares": "Share links",
+  "POST /info/shares": "Share links",
+  "DELETE /info/shares/:id": "Share links",
   "GET /proxy": "Member switching",
   "POST /proxy": "Member switching",
   "DELETE /proxy": "Member switching",

@@ -334,6 +334,7 @@ export function createFamilyService() {
         givenName: string;
         middleName?: string;
         familyName: string;
+        preferredName?: string;
         email?: string | null;
         altEmail?: string | null;
         phone?: string | null;
@@ -346,6 +347,8 @@ export function createFamilyService() {
         password?: string | null;
         allowOauth?: boolean;
       },
+      /** Internal import options. They are never read from a request body. */
+      options: { holdInviteEmail?: boolean; newPersonOnly?: boolean } = {},
     ): Promise<FamilyMember> {
       const userId = requireUser(actor);
       const family = await resolveFamily(userId, familyId);
@@ -380,12 +383,16 @@ export function createFamilyService() {
           }
         }
       }
+      if (person && options.newPersonOnly) {
+        throw new ConflictError("This email can't be added through import. Use Add member on the Members page.");
+      }
       if (!person) {
         try {
           person = await createPersonRecord(userId, familyId, {
             givenName,
             middleName,
             familyName,
+            preferredName: details.preferredName,
             slug: input.slug ? normalizeMemberSlug(input.slug, personFullName({ givenName, middleName, familyName })) : undefined,
             email,
             altEmail: details.altEmail,
@@ -475,7 +482,9 @@ export function createFamilyService() {
         });
       } else if (email && !person.userId) {
         await createInviteRecord(userId, familyId, { personId: person.id, email });
-        await deliverFamilyInvite(userId, family, person, email);
+        if (!options.holdInviteEmail) {
+          await deliverFamilyInvite(userId, family, person, email);
+        }
       }
 
       await addClaimedMemberToFamilyConversation(userId, familyId, person.id);

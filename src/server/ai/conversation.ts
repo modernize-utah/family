@@ -150,6 +150,7 @@ const PAGE_GROUPS: Array<[RegExp, ToolGroup]> = [
   [/\/messages/, "messages"],
   [/\/favorites/, "favorites"],
   [/\/interests/, "interests"],
+  [/\/important-info/, "info"],
   [/\/(people|extensions|tree)/, "extended"],
   [/\/profile/, "profile"],
 ];

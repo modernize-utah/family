@@ -1,0 +1,140 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "sport",
+    "version": 1,
+    "label": "Sport",
+    "description": "A sport or team a member plays on.",
+    "category": "activities",
+    "icon": "trophy",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Team or club"
+      },
+      "contact": {
+        "label": "Coach"
+      }
+    },
+    "sections": [
+      {
+        "key": "details",
+        "label": "Details"
+      },
+      {
+        "key": "schedule",
+        "label": "Schedule"
+      }
+    ],
+    "fields": [
+      {
+        "key": "sport",
+        "label": "Sport",
+        "type": "text",
+        "section": "details",
+        "summary": true,
+        "placeholder": "Soccer"
+      },
+      {
+        "key": "league",
+        "label": "League",
+        "type": "text",
+        "section": "details"
+      },
+      {
+        "key": "position",
+        "label": "Position",
+        "type": "text",
+        "section": "details",
+        "summary": true
+      },
+      {
+        "key": "jersey_number",
+        "label": "Jersey number",
+        "type": "text",
+        "section": "details"
+      },
+      {
+        "key": "season",
+        "label": "Season",
+        "type": "text",
+        "section": "details",
+        "placeholder": "Fall 2026"
+      },
+      {
+        "key": "location",
+        "label": "Practice location",
+        "type": "address",
+        "section": "details"
+      },
+      {
+        "key": "equipment",
+        "label": "Equipment to bring",
+        "type": "list",
+        "section": "details"
+      },
+      {
+        "key": "fee",
+        "label": "Fee",
+        "type": "currency",
+        "section": "details",
+        "unit": "USD"
+      },
+      {
+        "key": "days",
+        "label": "Days",
+        "type": "multi_select",
+        "options": [
+          {
+            "value": "monday",
+            "label": "Monday"
+          },
+          {
+            "value": "tuesday",
+            "label": "Tuesday"
+          },
+          {
+            "value": "wednesday",
+            "label": "Wednesday"
+          },
+          {
+            "value": "thursday",
+            "label": "Thursday"
+          },
+          {
+            "value": "friday",
+            "label": "Friday"
+          },
+          {
+            "value": "saturday",
+            "label": "Saturday"
+          },
+          {
+            "value": "sunday",
+            "label": "Sunday"
+          }
+        ],
+        "section": "schedule"
+      },
+      {
+        "key": "start_time",
+        "label": "Start time",
+        "type": "time",
+        "section": "schedule"
+      },
+      {
+        "key": "end_time",
+        "label": "End time",
+        "type": "time",
+        "section": "schedule"
+      },
+      {
+        "key": "responsible_adult",
+        "label": "Responsible adult",
+        "type": "member",
+        "section": "schedule",
+        "help": "Who usually handles drop-off and pickup."
+      }
+    ]
+  }
+]

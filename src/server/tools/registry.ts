@@ -6,6 +6,8 @@ import type { FavoritesService } from "@/server/favorites/favorites-service";
 import type { InterestsService } from "@/server/interests/interests-service";
 import { favoritesTools } from "@/server/mcp/favorites-tools";
 import { interestsTools } from "@/server/mcp/interests-tools";
+import { memberInfoTools } from "@/server/mcp/member-info-tools";
+import type { MemberInfoService } from "@/server/member-info/member-info-service";
 import { recipesTools } from "@/server/mcp/recipes-tools";
 import type { RecipesService } from "@/server/recipes/recipes-service";
 import type { FieldsService, VisiblePersonPayload } from "@/server/privacy/fields-service";
@@ -238,6 +240,11 @@ export function apiCaller(dispatch: (request: Request) => Promise<Response> | Re
       const filename = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "calendar.ics";
       return { filename, ics: await response.text() };
     }
+    const type = response.headers.get("content-type")?.split(";")[0];
+    if (response.ok && (type === "text/vcard" || type === "text/csv" || type === "text/vnd.familysearch.gedcom")) {
+      const filename = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "contacts";
+      return { filename, content: await response.text() };
+    }
     const payload: unknown = response.status === 204 ? { ok: true } : await response.json().catch(() => null);
     const data = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as ToolOutput) : null;
     if (!response.ok) {
@@ -260,12 +267,13 @@ export function createToolRegistry(deps: {
   favorites?: FavoritesService;
   recipes?: RecipesService;
   interests?: InterestsService;
+  memberInfo?: MemberInfoService;
 }): ToolRegistry {
   // Tools never run with browser-session privileges.
   const actor: Actor = deps.actor.method === "session" ? { ...deps.actor, method: "jwt" } : deps.actor;
   const context: ToolContext = { actor, child: deps.child, api: deps.api, fields: deps.fields };
   const all = actor.userId
-    ? [...CUSTOM_TOOLS, ...ROUTE_TOOLS, ...(deps.favorites ? favoriteDefinitions(actor, deps.favorites, deps.fields) : []), ...(deps.interests ? interestDefinitions(actor, deps.interests) : []), ...(deps.recipes ? recipesTools(actor, deps.recipes, deps.child) : [])]
+    ? [...CUSTOM_TOOLS, ...ROUTE_TOOLS, ...(deps.favorites ? favoriteDefinitions(actor, deps.favorites, deps.fields) : []), ...(deps.interests ? interestDefinitions(actor, deps.interests) : []), ...(deps.memberInfo ? memberInfoTools(actor, deps.memberInfo) : []), ...(deps.recipes ? recipesTools(actor, deps.recipes, deps.child) : [])]
     : ROUTE_TOOLS.filter((tool) => tool.group === "notes");
   const tools = deps.child ? all.filter((tool) => CHILD_TOOLS.has(tool.name)) : all;
   const byName = new Map(tools.map((tool) => [tool.name, tool]));

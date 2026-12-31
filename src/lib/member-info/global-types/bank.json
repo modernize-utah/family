@@ -1,0 +1,99 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "bank",
+    "version": 1,
+    "label": "Bank",
+    "description": "Where a member banks.",
+    "category": "finance",
+    "icon": "landmark",
+    "defaultVisibility": "private",
+    "commonFields": {
+      "name": {
+        "label": "Bank or credit union"
+      },
+      "contact": {
+        "label": "Banker"
+      }
+    },
+    "fields": [
+      {
+        "key": "account_types",
+        "label": "Account types",
+        "type": "multi_select",
+        "options": [
+          {
+            "value": "checking",
+            "label": "Checking"
+          },
+          {
+            "value": "savings",
+            "label": "Savings"
+          },
+          {
+            "value": "money_market",
+            "label": "Money market"
+          },
+          {
+            "value": "cd",
+            "label": "CD"
+          },
+          {
+            "value": "credit_card",
+            "label": "Credit card"
+          },
+          {
+            "value": "loan",
+            "label": "Loan"
+          },
+          {
+            "value": "investment",
+            "label": "Investment"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ],
+        "summary": true
+      },
+      {
+        "key": "account_nickname",
+        "label": "Account nickname",
+        "type": "text"
+      },
+      {
+        "key": "joint_owner",
+        "label": "Joint owner",
+        "type": "member"
+      },
+      {
+        "key": "account_number",
+        "label": "Account number",
+        "type": "text",
+        "secure": true
+      },
+      {
+        "key": "routing_number",
+        "label": "Routing number",
+        "type": "text",
+        "secure": true
+      },
+      {
+        "key": "branch_address",
+        "label": "Branch address",
+        "type": "address"
+      },
+      {
+        "key": "customer_service_phone",
+        "label": "Customer service phone",
+        "type": "phone"
+      },
+      {
+        "key": "opened_date",
+        "label": "Opened",
+        "type": "date"
+      }
+    ]
+  }
+]

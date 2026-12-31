@@ -79,9 +79,53 @@ The MCP server is at `${AUTH_URL}/mcp`. Outside clients discover OAuth through `
 
 Tools live in `src/server/tools/`. Every `/api/v1` route must be mapped to a tool or listed in `EXCLUDED_ROUTES`, and a test enforces this. Guidance for agents is in [agent-rules.md](agent-rules.md).
 
-## Emergency contacts and addresses
+## Extended family and addresses
 
-Apply the `20261230080000_emergency_contacts_and_addresses`, `20261230090000_shared_addresses_and_alternate_contacts`, and `20261230091000_addresses_insert_returning` migrations. Family owners can add a primary contact, a secondary contact, and as many alternate emergency contacts as needed in Settings → Emergency Contacts. Contacts use a person record, can exist before they are members, and can be invited to join. Each contact can be related to family members, such as Mom's Dad. Members can keep several labeled addresses on Profile → Details, share one address with other members, and mark one address as primary.
+Apply the `20261230080000_emergency_contacts_and_addresses`, `20261230090000_shared_addresses_and_alternate_contacts`, `20261230091000_addresses_insert_returning`, and `20261230120000_extended_family_directory` migrations. Family owners and editors can add as many extended family people as needed on Extended Family, with optional details and addresses. A directory person can be marked as the primary emergency contact, the secondary emergency contact, or an alternate. A family can have one primary, one secondary, and as many alternates as needed. Directory people can be invited to connect their household. Each person can be related to family members, such as Mom's Dad. Members can keep several labeled addresses on Profile → Details, share one address with other members or directory people, and mark one address as primary.
+
+## Contact import and export
+
+Apply the `20261231000000_contact_import_export` migration. Family owners and editors get Import and Export on Members and Extended Family. Every source creates a draft that the editor reviews before anyone is saved. People go to the extended family directory by default, or to the household as a spouse, partner, child, son, or daughter. One import saves up to 200 people, and uploads are limited to 4 MB.
+
+- **Files.** vCard 2.1, 3.0, and 4.0, CSV, `.xlsx`, and GEDCOM 5.5.1 and 7. Exports are vCard 3.0, CSV, and GEDCOM 5.5.1. Any member can download their own card from their profile.
+- **Drafts.** Drafts and form submissions are encrypted with `FIELD_ENCRYPTION_KEY` (or `AUTH_SECRET`). Drafts expire after 24 hours, and the daily `/api/cron/contact-drafts-cleanup` job removes them. It needs `CRON_SECRET`.
+- **AI extraction.** Uses the same Vercel AI Gateway settings as recipes. `CONTACT_AI_DAILY_LIMIT` caps requests per family in 24 hours and defaults to 20.
+- **Phones.** The contact picker appears in browsers that support it, such as Chrome on Android. The installed app accepts shared `.vcf` files and text at `/api/contacts/share` where the browser supports share targets.
+- **Self-entry links.** Editors create expiring links on the Import screen. Visitors fill in `/contact-form/:token`, and submissions wait for review.
+
+### Google Contacts
+
+In the Google Cloud project used for Calendar and Tasks, enable the People API and add the `https://www.googleapis.com/auth/contacts.readonly` scope to the consent screen. This scope is sensitive, so Google must verify it before public use. Add `${AUTH_URL}/api/integrations/google-contacts/callback` to the OAuth client. The import reuses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, so the option appears wherever those are set. Finish this setup before deploying.
+
+### Microsoft contacts
+
+In the Microsoft Entra admin center, register an app that supports accounts in any organizational directory and personal Microsoft accounts. Add a Web redirect URI of `${AUTH_URL}/api/integrations/microsoft-contacts/callback`, add the delegated Microsoft Graph `Contacts.Read` permission, and create a client secret. Set `MICROSOFT_CLIENT_ID` to the application (client) ID and `MICROSOFT_CLIENT_SECRET` to the secret value. The option is hidden until both are set.
+
+Both providers are read once. The access token is discarded and nothing syncs.
+
+## Important information
+
+Apply the `20261230230000_member_info` migration, which depends on `20261230120000_extended_family_directory`. Members keep typed entries on Profile → Important Info. Family owners and editors manage custom types and share links on the family's Important Info page.
+
+Set `MEMBER_INFO_ENCRYPTION_KEYS` before deploying. Production cannot read or save entries without it. Outside production, the app derives a development key from `AUTH_SECRET`.
+
+```bash
+echo "k1:$(openssl rand -base64 32)"
+```
+
+The value is a comma-separated list of `id:key` pairs. The first key encrypts new data and the others only decrypt. To rotate, put a new key in front, such as `k2:...,k1:...`. Keep old keys for as long as any stored data uses them, because data is re-encrypted only when an entry is saved again. Back up the keys somewhere separate from the database. Losing a key makes its data unreadable.
+
+Names, descriptions, websites, contacts, values, and images are encrypted with AES-256-GCM and stored in the database. The type, version, visibility, and access flags stay readable so the database can enforce access. This protects a leaked database or backup. It does not protect against someone who also has the server's keys.
+
+Fields marked secure need a pincode unlock and are never available to API keys, MCP, or the assistant. Signed-in emergency contacts see shared entries at `/shared`. Share links open at `/care/<token>`, last 7 days by default and 90 at most, and can be turned off at any time.
+
+Built-in types live in `src/lib/member-info/global-types/`, one JSON file per type holding its versions in order. To change one, append a new version to the array and record its hash in `released.json`. Published versions must stay unchanged. `npx jest src/lib/member-info` checks the rules and prints the expected hash for a new version. To add a type, create a file and register it in `index.ts`.
+
+Run the database tests against a migrated local database with:
+
+```bash
+MEMBER_INFO_TEST_DATABASE_URL="postgresql://USER:PASSWORD@127.0.0.1:5432/family" npm run test:db
+```
 
 ## Interests
 

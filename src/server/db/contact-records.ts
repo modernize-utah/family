@@ -1,15 +1,8 @@
 import type { Address, AddressDraft, AddressPerson } from "@/lib/addresses";
-import {
-  EMERGENCY_PRIORITY_ORDER,
-  isEmergencyPriority,
-  relationshipLabel,
-  type EmergencyPriority,
-} from "@/lib/emergency-contacts";
 import { householdName } from "@/lib/person-name";
 import { asBoolean, asIso, asString } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import { createId, withScope } from "@/server/db/scoped";
-import type { EmergencyContact, EmergencyContactRelationship } from "@/server/contacts/types";
 
 type Row = Record<string, unknown>;
 
@@ -71,7 +64,7 @@ function mapLinkedAddress(row: Row, personId: string, isPrimary: boolean, people
   };
 }
 
-async function loadPersonAddresses(
+export async function loadPersonAddresses(
   db: {
     personAddress: { findMany: (args?: object) => Promise<Row[]> };
     address: { findMany: (args?: object) => Promise<Row[]> };
@@ -355,209 +348,6 @@ export async function promotePrimaryAddress(
       where: { id: asString(remaining[0]?.id) },
       data: { isPrimary: true, updatedAt: new Date() },
     });
-  });
-}
-
-async function pendingInvitePersonIds(
-  db: { familyInvite: { findMany: (args?: object) => Promise<Row[]> } },
-  familyId: string,
-) {
-  const invites = await db.familyInvite.findMany({ where: { familyId, status: "pending" } });
-  return new Set(invites.map((invite) => asString(invite.personId)));
-}
-
-async function mapContact(
-  db: {
-    person: { findFirst: (args?: object) => Promise<Row | null> };
-    familyMembership: { findFirst: (args?: object) => Promise<Row | null> };
-    emergencyContactRelationship: { findMany: (args?: object) => Promise<Row[]> };
-    address: { findMany: (args?: object) => Promise<Row[]> };
-    personAddress: { findMany: (args?: object) => Promise<Row[]> };
-  },
-  row: Row,
-  pending: Set<string>,
-): Promise<EmergencyContact> {
-  const personId = asString(row.personId);
-  const familyId = asString(row.familyId);
-  const personRow = await db.person.findFirst({ where: { id: personId } });
-  const membership = await db.familyMembership.findFirst({ where: { familyId, personId } });
-  const relationshipRows = await db.emergencyContactRelationship.findMany({
-    where: { emergencyContactId: asString(row.id) },
-    orderBy: { createdAt: "asc" },
-  });
-  const relationships: EmergencyContactRelationship[] = [];
-  for (const relationship of relationshipRows) {
-    const memberPersonId = asString(relationship.memberPersonId);
-    const member = await db.person.findFirst({ where: { id: memberPersonId } });
-    const memberName = householdName(member ? mapPerson(member) : null);
-    const relation = asString(relationship.relationship);
-    relationships.push({
-      id: asString(relationship.id),
-      memberPersonId,
-      memberName,
-      relationship: relation,
-      label: relationshipLabel(memberName, relation),
-    });
-  }
-  const addresses = await loadPersonAddresses(db, personId);
-  const priority = asString(row.priority);
-  return {
-    id: asString(row.id),
-    familyId,
-    personId,
-    priority: isEmergencyPriority(priority) ? priority : "alternate",
-    notes: asString(row.notes),
-    person: mapPerson(personRow ?? { id: personId }),
-    member: Boolean(membership),
-    pendingInvite: pending.has(personId),
-    relationships,
-    addresses,
-    createdAt: asIso(row.createdAt) ?? "",
-    updatedAt: asIso(row.updatedAt) ?? "",
-  };
-}
-
-export async function listEmergencyContacts(userId: string, familyId: string): Promise<EmergencyContact[]> {
-  return withScope({ type: "family", familyId, userId }, async (db) => {
-    const pending = await pendingInvitePersonIds(db, familyId);
-    const rows = await db.emergencyContact.findMany({
-      where: { familyId },
-      orderBy: { priority: "asc" },
-    });
-    const contacts: EmergencyContact[] = [];
-    for (const row of rows) {
-      contacts.push(await mapContact(db, row, pending));
-    }
-    return contacts.sort(
-      (left, right) =>
-        EMERGENCY_PRIORITY_ORDER[left.priority] - EMERGENCY_PRIORITY_ORDER[right.priority] ||
-        left.person.displayName.localeCompare(right.person.displayName),
-    );
-  });
-}
-
-export async function findEmergencyContact(
-  userId: string,
-  familyId: string,
-  contactId: string,
-): Promise<EmergencyContact | null> {
-  return withScope({ type: "family", familyId, userId }, async (db) => {
-    const row = await db.emergencyContact.findFirst({ where: { id: contactId, familyId } });
-    if (!row) {
-      return null;
-    }
-    return mapContact(db, row, await pendingInvitePersonIds(db, familyId));
-  });
-}
-
-export async function findEmergencyContactByPriority(
-  userId: string,
-  familyId: string,
-  priority: EmergencyPriority,
-): Promise<EmergencyContact | null> {
-  return withScope({ type: "family", familyId, userId }, async (db) => {
-    const row = await db.emergencyContact.findFirst({ where: { familyId, priority } });
-    if (!row) {
-      return null;
-    }
-    return mapContact(db, row, await pendingInvitePersonIds(db, familyId));
-  });
-}
-
-export async function findEmergencyContactByPerson(
-  userId: string,
-  familyId: string,
-  personId: string,
-): Promise<EmergencyContact | null> {
-  return withScope({ type: "family", familyId, userId }, async (db) => {
-    const row = await db.emergencyContact.findFirst({ where: { familyId, personId } });
-    if (!row) {
-      return null;
-    }
-    return mapContact(db, row, await pendingInvitePersonIds(db, familyId));
-  });
-}
-
-export async function createEmergencyContactRecord(
-  userId: string,
-  familyId: string,
-  input: { personId: string; priority: EmergencyPriority; notes: string },
-): Promise<EmergencyContact> {
-  const id = createId("emc");
-  await withScope({ type: "family", familyId, userId }, async (db) => {
-    await db.emergencyContact.create({
-      data: {
-        id,
-        familyId,
-        personId: input.personId,
-        priority: input.priority,
-        notes: input.notes,
-        updatedAt: new Date(),
-      },
-    });
-  });
-  const created = await findEmergencyContact(userId, familyId, id);
-  if (!created) {
-    throw new Error("Emergency contact was not saved");
-  }
-  return created;
-}
-
-export async function updateEmergencyContactRecord(
-  userId: string,
-  familyId: string,
-  contactId: string,
-  input: { priority?: EmergencyPriority; notes?: string; personId?: string },
-): Promise<EmergencyContact | null> {
-  await withScope({ type: "family", familyId, userId }, async (db) => {
-    await db.emergencyContact.updateMany({
-      where: { id: contactId, familyId },
-      data: {
-        ...(input.priority !== undefined ? { priority: input.priority } : {}),
-        ...(input.notes !== undefined ? { notes: input.notes } : {}),
-        ...(input.personId !== undefined ? { personId: input.personId } : {}),
-        updatedAt: new Date(),
-      },
-    });
-  });
-  return findEmergencyContact(userId, familyId, contactId);
-}
-
-export async function replaceEmergencyContactRelationships(
-  userId: string,
-  familyId: string,
-  contactId: string,
-  relationships: Array<{ memberPersonId: string; relationship: string }>,
-): Promise<void> {
-  await withScope({ type: "family", familyId, userId }, async (db) => {
-    await db.emergencyContactRelationship.deleteMany({ where: { emergencyContactId: contactId, familyId } });
-    for (const relationship of relationships) {
-      await db.emergencyContactRelationship.create({
-        data: {
-          id: createId("emr"),
-          familyId,
-          emergencyContactId: contactId,
-          memberPersonId: relationship.memberPersonId,
-          relationship: relationship.relationship,
-          updatedAt: new Date(),
-        },
-      });
-    }
-  });
-}
-
-export async function deleteEmergencyContactRecord(
-  userId: string,
-  familyId: string,
-  contactId: string,
-): Promise<boolean> {
-  return withScope({ type: "family", familyId, userId }, async (db) => {
-    const current = await db.emergencyContact.findFirst({ where: { id: contactId, familyId } });
-    if (!current) {
-      return false;
-    }
-    await db.emergencyContact.deleteMany({ where: { id: contactId, familyId } });
-    return true;
   });
 }
 

@@ -1,0 +1,192 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "school",
+    "version": 1,
+    "label": "School",
+    "description": "Where a member goes to school.",
+    "category": "education",
+    "icon": "school",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "School name"
+      },
+      "contact": {
+        "label": "Teacher or advisor"
+      }
+    },
+    "sections": [
+      {
+        "key": "details",
+        "label": "Details"
+      },
+      {
+        "key": "schedule",
+        "label": "Schedule"
+      }
+    ],
+    "fields": [
+      {
+        "key": "school_type",
+        "label": "School type",
+        "type": "select",
+        "options": [
+          {
+            "value": "preschool",
+            "label": "Preschool"
+          },
+          {
+            "value": "daycare",
+            "label": "Daycare"
+          },
+          {
+            "value": "elementary",
+            "label": "Elementary"
+          },
+          {
+            "value": "middle_school",
+            "label": "Middle school"
+          },
+          {
+            "value": "high_school",
+            "label": "High school"
+          },
+          {
+            "value": "charter",
+            "label": "Charter"
+          },
+          {
+            "value": "private",
+            "label": "Private"
+          },
+          {
+            "value": "homeschool",
+            "label": "Homeschool"
+          },
+          {
+            "value": "online",
+            "label": "Online"
+          },
+          {
+            "value": "college",
+            "label": "College"
+          },
+          {
+            "value": "trade_school",
+            "label": "Trade school"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ],
+        "section": "details"
+      },
+      {
+        "key": "grade",
+        "label": "Grade or year",
+        "type": "text",
+        "section": "details",
+        "summary": true
+      },
+      {
+        "key": "classroom",
+        "label": "Classroom",
+        "type": "text",
+        "section": "details"
+      },
+      {
+        "key": "address",
+        "label": "Address",
+        "type": "address",
+        "section": "details"
+      },
+      {
+        "key": "office_phone",
+        "label": "Front office phone",
+        "type": "phone",
+        "section": "details"
+      },
+      {
+        "key": "student_portal",
+        "label": "Student portal",
+        "type": "url",
+        "section": "details"
+      },
+      {
+        "key": "student_id",
+        "label": "Student ID",
+        "type": "text",
+        "section": "details",
+        "secure": true
+      },
+      {
+        "key": "start_time",
+        "label": "Start time",
+        "type": "time",
+        "section": "schedule"
+      },
+      {
+        "key": "end_time",
+        "label": "End time",
+        "type": "time",
+        "section": "schedule"
+      },
+      {
+        "key": "transportation",
+        "label": "Transportation",
+        "type": "select",
+        "options": [
+          {
+            "value": "car",
+            "label": "Car"
+          },
+          {
+            "value": "bus",
+            "label": "Bus"
+          },
+          {
+            "value": "walk",
+            "label": "Walk"
+          },
+          {
+            "value": "bike",
+            "label": "Bike"
+          },
+          {
+            "value": "carpool",
+            "label": "Carpool"
+          },
+          {
+            "value": "public_transit",
+            "label": "Public transit"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ],
+        "section": "schedule"
+      },
+      {
+        "key": "pickup_instructions",
+        "label": "Pickup and drop-off",
+        "type": "long_text",
+        "section": "schedule"
+      },
+      {
+        "key": "start_date",
+        "label": "Start date",
+        "type": "date",
+        "section": "schedule"
+      },
+      {
+        "key": "end_date",
+        "label": "End date",
+        "type": "date",
+        "section": "schedule"
+      }
+    ]
+  }
+]

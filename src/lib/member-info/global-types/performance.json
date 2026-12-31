@@ -1,0 +1,94 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "performance",
+    "version": 1,
+    "label": "Musical or performance",
+    "description": "A musical, play, concert, or other production.",
+    "category": "activities",
+    "icon": "drama",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Production name"
+      },
+      "contact": {
+        "label": "Director"
+      }
+    },
+    "fields": [
+      {
+        "key": "production_type",
+        "label": "Production type",
+        "type": "select",
+        "options": [
+          {
+            "value": "musical",
+            "label": "Musical"
+          },
+          {
+            "value": "play",
+            "label": "Play"
+          },
+          {
+            "value": "concert",
+            "label": "Concert"
+          },
+          {
+            "value": "recital",
+            "label": "Recital"
+          },
+          {
+            "value": "dance",
+            "label": "Dance"
+          },
+          {
+            "value": "choir",
+            "label": "Choir"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ]
+      },
+      {
+        "key": "role",
+        "label": "Role or part",
+        "type": "text",
+        "summary": true
+      },
+      {
+        "key": "company",
+        "label": "Company or theater",
+        "type": "text",
+        "summary": true
+      },
+      {
+        "key": "venue",
+        "label": "Venue",
+        "type": "address"
+      },
+      {
+        "key": "rehearsal_schedule",
+        "label": "Rehearsal schedule",
+        "type": "long_text"
+      },
+      {
+        "key": "opening_date",
+        "label": "Opening date",
+        "type": "date"
+      },
+      {
+        "key": "closing_date",
+        "label": "Closing date",
+        "type": "date"
+      },
+      {
+        "key": "costume_needs",
+        "label": "Costume and props",
+        "type": "list"
+      }
+    ]
+  }
+]

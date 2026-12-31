@@ -1,0 +1,136 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "insurance",
+    "version": 1,
+    "label": "Insurance",
+    "description": "Health, dental, vision, or other coverage.",
+    "category": "health",
+    "icon": "shield",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Insurance company"
+      },
+      "image": {
+        "label": "Insurance card photo",
+        "secure": true
+      },
+      "contact": {
+        "label": "Agent or representative"
+      }
+    },
+    "fields": [
+      {
+        "key": "coverage",
+        "label": "Coverage",
+        "type": "select",
+        "options": [
+          {
+            "value": "health",
+            "label": "Health"
+          },
+          {
+            "value": "dental",
+            "label": "Dental"
+          },
+          {
+            "value": "vision",
+            "label": "Vision"
+          },
+          {
+            "value": "life",
+            "label": "Life"
+          },
+          {
+            "value": "auto",
+            "label": "Auto"
+          },
+          {
+            "value": "home",
+            "label": "Home"
+          },
+          {
+            "value": "disability",
+            "label": "Disability"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ],
+        "summary": true,
+        "required": true
+      },
+      {
+        "key": "plan_name",
+        "label": "Plan name",
+        "type": "text",
+        "summary": true
+      },
+      {
+        "key": "policyholder",
+        "label": "Policyholder",
+        "type": "member"
+      },
+      {
+        "key": "member_id",
+        "label": "Member ID",
+        "type": "text",
+        "secure": true,
+        "help": "Usually on the front of the card."
+      },
+      {
+        "key": "group_number",
+        "label": "Group number",
+        "type": "text",
+        "secure": true
+      },
+      {
+        "key": "policy_number",
+        "label": "Policy number",
+        "type": "text",
+        "secure": true
+      },
+      {
+        "key": "rx_bin",
+        "label": "RxBIN",
+        "type": "text",
+        "secure": true
+      },
+      {
+        "key": "rx_pcn",
+        "label": "RxPCN",
+        "type": "text",
+        "secure": true
+      },
+      {
+        "key": "member_services_phone",
+        "label": "Member services phone",
+        "type": "phone"
+      },
+      {
+        "key": "copay",
+        "label": "Copay",
+        "type": "currency",
+        "unit": "USD"
+      },
+      {
+        "key": "deductible",
+        "label": "Deductible",
+        "type": "currency",
+        "unit": "USD"
+      },
+      {
+        "key": "effective_date",
+        "label": "Effective date",
+        "type": "date"
+      },
+      {
+        "key": "expiration_date",
+        "label": "Expiration date",
+        "type": "date"
+      }
+    ]
+  }
+]

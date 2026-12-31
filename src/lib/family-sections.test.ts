@@ -4,6 +4,7 @@ describe("family sections", () => {
   it("builds the family master-detail tabs", () => {
     expect(familySectionTabs("jason-and-naomi-baddley").map((tab) => tab.label)).toEqual([
       "Members",
+      "Important Info",
       "Extended Family",
       "Inherited Child Fields",
       "Settings",

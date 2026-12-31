@@ -2,6 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import { AddressesPanel } from "@/components/addresses-panel";
+import { ContactCardLink, TransferActions } from "@/components/contacts/transfer-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,30 +10,30 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { GenderSelect } from "@/components/gender-select";
-import { useDefaultFamily, useFamilyMembers } from "@/hooks/use-families";
 import {
-  useDeleteEmergencyContact,
-  useEmergencyContacts,
-  useInviteEmergencyContact,
-  useSaveEmergencyContact,
-} from "@/hooks/use-contacts";
+  useDeleteExtendedFamilyContact,
+  useExtendedFamilyContacts,
+  useInviteExtendedFamilyContact,
+  useSaveExtendedFamilyContact,
+} from "@/hooks/use-extended-family";
+import { useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import {
   CONTACT_RELATIONSHIPS,
-  EMERGENCY_PRIORITIES,
+  DIRECTORY_EMERGENCY_PRIORITIES,
+  DIRECTORY_EMERGENCY_PRIORITY_LABELS,
   EMERGENCY_PRIORITY_LABELS,
-  type EmergencyPriority,
+  type DirectoryEmergencyPriority,
 } from "@/lib/emergency-contacts";
 import { householdName } from "@/lib/person-name";
-import { isChildMember } from "@/server/family/constants";
-import type { EmergencyContact, EmergencyContactInput } from "@/server/contacts/types";
+import { CONNECTION_RELATIONSHIPS, canManageFamilyMembers } from "@/server/family/constants";
+import type { ExtendedFamilyContact, ExtendedFamilyContactInput } from "@/server/extended-family/types";
 import type { FamilyMember } from "@/server/family/types";
 
 type RelationshipDraft = { memberPersonId: string; relationship: string };
 
-function emptyDraft(priority: EmergencyPriority): EmergencyContactInput & { relationships: RelationshipDraft[] } {
+function emptyDraft(): ExtendedFamilyContactInput & { relationships: RelationshipDraft[] } {
   return {
-    priority,
     personId: "",
     givenName: "",
     middleName: "",
@@ -43,14 +44,22 @@ function emptyDraft(priority: EmergencyPriority): EmergencyContactInput & { rela
     phone: "",
     birthDate: "",
     sex: "",
+    relationship: "other",
+    emergencyPriority: "none",
     notes: "",
     relationships: [],
   };
 }
 
-function draftFrom(contact: EmergencyContact) {
+function directoryName(contact: ExtendedFamilyContact) {
+  if (contact.member) {
+    return householdName(contact.person);
+  }
+  return contact.person.displayName || householdName(contact.person, "Extended family");
+}
+
+function draftFrom(contact: ExtendedFamilyContact) {
   return {
-    priority: contact.priority,
     personId: contact.personId,
     givenName: contact.person.givenName,
     middleName: contact.person.middleName,
@@ -61,6 +70,8 @@ function draftFrom(contact: EmergencyContact) {
     phone: contact.person.phone,
     birthDate: contact.person.birthDate ?? "",
     sex: contact.person.sex ?? "",
+    relationship: contact.relationship,
+    emergencyPriority: contact.emergencyPriority,
     notes: contact.notes,
     relationships: contact.relationships.map((relationship) => ({
       memberPersonId: relationship.memberPersonId,
@@ -75,22 +86,29 @@ function ContactCard({
   familyId,
   onEdit,
 }: {
-  contact: EmergencyContact;
+  contact: ExtendedFamilyContact;
   canEdit: boolean;
   familyId: string;
   onEdit: () => void;
 }) {
-  const invite = useInviteEmergencyContact(familyId);
-  const remove = useDeleteEmergencyContact(familyId);
+  const invite = useInviteExtendedFamilyContact(familyId);
+  const remove = useDeleteExtendedFamilyContact(familyId);
+  const canInvite = !contact.deceased && !contact.member && !contact.connected && Boolean(contact.person.email || contact.otherFamilyId);
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
-          {EMERGENCY_PRIORITY_LABELS[contact.priority]} emergency contact
-          {contact.member ? <Badge variant="secondary">Member</Badge> : <Badge variant="outline">Not a member</Badge>}
+          {directoryName(contact)}
+          {contact.emergencyPriority !== "none" ? (
+            <Badge variant="secondary">{EMERGENCY_PRIORITY_LABELS[contact.emergencyPriority]} emergency contact</Badge>
+          ) : null}
+          {contact.member ? <Badge variant="secondary">Household member</Badge> : null}
+          {contact.connected ? <Badge variant="secondary">Connected</Badge> : null}
+          {contact.deceased ? <Badge variant="outline">Deceased</Badge> : null}
+          {!contact.member && !contact.connected && !contact.deceased ? <Badge variant="outline">Not connected</Badge> : null}
           {contact.pendingInvite ? <Badge variant="secondary">Invite pending</Badge> : null}
         </CardTitle>
-        <CardDescription>{householdName(contact.person, contact.person.displayName || "Emergency contact")}</CardDescription>
+        <CardDescription>{contact.relationship.replaceAll("_", " ")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p className="text-sm">
@@ -122,14 +140,15 @@ function ContactCard({
             <Button type="button" variant="secondary" onClick={onEdit}>
               Edit
             </Button>
-            {!contact.member || (!contact.person.userId && contact.person.email) ? (
+            <ContactCardLink familyId={familyId} personId={contact.personId} />
+            {canInvite ? (
               <Button
                 type="button"
                 variant="outline"
-                disabled={invite.isPending || !contact.person.email}
+                disabled={invite.isPending || (!contact.person.email && !contact.otherFamilyId)}
                 onClick={() => invite.mutate(contact.id)}
               >
-                {contact.pendingInvite ? "Resend invite" : "Invite as member"}
+                {contact.pendingInvite ? "Resend invite" : "Invite to connect"}
               </Button>
             ) : null}
             <Button type="button" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(contact.id)}>
@@ -144,10 +163,10 @@ function ContactCard({
             familyId={familyId}
             personId={contact.personId}
             canEdit={!contact.person.userId}
-            title="Contact addresses"
+            title="Addresses"
           />
         ) : contact.addresses.length > 0 ? (
-          <AddressesPanel familyId={familyId} personId={contact.personId} canEdit={false} title="Contact addresses" />
+          <AddressesPanel familyId={familyId} personId={contact.personId} canEdit={false} title="Addresses" />
         ) : null}
       </CardContent>
     </Card>
@@ -157,20 +176,28 @@ function ContactCard({
 function ContactForm({
   familyId,
   members,
+  contacts,
   contact,
-  defaultPriority,
   onDone,
 }: {
   familyId: string;
   members: FamilyMember[];
-  contact?: EmergencyContact;
-  defaultPriority: EmergencyPriority;
+  contacts: ExtendedFamilyContact[];
+  contact?: ExtendedFamilyContact;
   onDone: () => void;
 }) {
-  const save = useSaveEmergencyContact(familyId);
-  const [draft, setDraft] = useState(contact ? draftFrom(contact) : emptyDraft(defaultPriority));
+  const save = useSaveExtendedFamilyContact(familyId);
+  const [draft, setDraft] = useState(contact ? draftFrom(contact) : emptyDraft());
   const [error, setError] = useState("");
   const usingExisting = Boolean(draft.personId) && !contact;
+  const usedSlots = useMemo(() => {
+    const used = new Set(
+      contacts
+        .filter((entry) => entry.id !== contact?.id)
+        .map((entry) => entry.emergencyPriority),
+    );
+    return used;
+  }, [contact?.id, contacts]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -189,80 +216,105 @@ function ContactForm({
       });
       onDone();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The contact could not be saved");
+      setError(caught instanceof Error ? caught.message : "This person could not be saved");
     }
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{contact ? "Edit emergency contact" : "Add emergency contact"}</CardTitle>
+        <CardTitle>{contact ? "Edit extended family person" : "Add extended family person"}</CardTitle>
         <CardDescription>
-          Contacts can be family members or people who are not members yet. Add how they relate to each member, such as
-          Mom&apos;s Dad.
+          Store as much detail as you want, including addresses. You can mark one person as the primary emergency
+          contact, one as secondary, and as many alternates as needed.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form className="flex flex-col gap-3" onSubmit={onSubmit}>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="contactPriority">Priority</Label>
+              <Label htmlFor="directoryRelationship">Household relationship</Label>
               <select
-                id="contactPriority"
+                id="directoryRelationship"
                 className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
-                value={draft.priority}
-                onChange={(event) => setDraft((current) => ({ ...current, priority: event.target.value }))}
+                value={draft.relationship ?? "other"}
+                onChange={(event) => setDraft((current) => ({ ...current, relationship: event.target.value }))}
               >
-                {EMERGENCY_PRIORITIES.map((priority) => (
-                  <option key={priority} value={priority}>
-                    {EMERGENCY_PRIORITY_LABELS[priority]}
+                {CONNECTION_RELATIONSHIPS.map((value) => (
+                  <option key={value} value={value}>
+                    {value.replaceAll("_", " ")}
                   </option>
                 ))}
               </select>
             </div>
-            {!contact ? (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="contactPerson">Existing member</Label>
-                <select
-                  id="contactPerson"
-                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
-                  value={draft.personId ?? ""}
-                  onChange={(event) => setDraft((current) => ({ ...current, personId: event.target.value }))}
-                >
-                  <option value="">Create a new person</option>
-                  {members.map((member) => (
-                    <option key={member.personId} value={member.personId}>
-                      {householdName(member.person)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="directoryEmergency">Emergency contact</Label>
+              <select
+                id="directoryEmergency"
+                className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                value={draft.emergencyPriority ?? "none"}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    emergencyPriority: event.target.value as DirectoryEmergencyPriority,
+                  }))
+                }
+              >
+                {DIRECTORY_EMERGENCY_PRIORITIES.filter((priority) => {
+                  if (priority === "primary" || priority === "secondary") {
+                    return !usedSlots.has(priority) || draft.emergencyPriority === priority;
+                  }
+                  return true;
+                }).map((priority) => (
+                  <option key={priority} value={priority}>
+                    {DIRECTORY_EMERGENCY_PRIORITY_LABELS[priority]}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+          {!contact ? (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="directoryPerson">Existing household member</Label>
+              <select
+                id="directoryPerson"
+                className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                value={draft.personId ?? ""}
+                onChange={(event) => setDraft((current) => ({ ...current, personId: event.target.value }))}
+              >
+                <option value="">Create a new person</option>
+                {members.map((member) => (
+                  <option key={member.personId} value={member.personId}>
+                    {householdName(member.person)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           {!usingExisting && (!contact || !contact.person.userId) ? (
             <>
               <div className="grid gap-3 md:grid-cols-3">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactGivenName">Given name</Label>
+                  <Label htmlFor="directoryGivenName">Given name</Label>
                   <Input
-                    id="contactGivenName"
+                    id="directoryGivenName"
                     value={draft.givenName ?? ""}
                     onChange={(event) => setDraft((current) => ({ ...current, givenName: event.target.value }))}
                     required={!usingExisting}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactMiddleName">Middle name</Label>
+                  <Label htmlFor="directoryMiddleName">Middle name</Label>
                   <Input
-                    id="contactMiddleName"
+                    id="directoryMiddleName"
                     value={draft.middleName ?? ""}
                     onChange={(event) => setDraft((current) => ({ ...current, middleName: event.target.value }))}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactFamilyName">Family name</Label>
+                  <Label htmlFor="directoryFamilyName">Family name</Label>
                   <Input
-                    id="contactFamilyName"
+                    id="directoryFamilyName"
                     value={draft.familyName ?? ""}
                     onChange={(event) => setDraft((current) => ({ ...current, familyName: event.target.value }))}
                   />
@@ -270,17 +322,17 @@ function ContactForm({
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactPreferredName">Preferred name</Label>
+                  <Label htmlFor="directoryPreferredName">Preferred name</Label>
                   <Input
-                    id="contactPreferredName"
+                    id="directoryPreferredName"
                     value={draft.preferredName ?? ""}
                     onChange={(event) => setDraft((current) => ({ ...current, preferredName: event.target.value }))}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactPhone">Phone</Label>
+                  <Label htmlFor="directoryPhone">Phone</Label>
                   <Input
-                    id="contactPhone"
+                    id="directoryPhone"
                     value={draft.phone ?? ""}
                     onChange={(event) => setDraft((current) => ({ ...current, phone: event.target.value }))}
                   />
@@ -288,18 +340,18 @@ function ContactForm({
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactEmail">Email</Label>
+                  <Label htmlFor="directoryEmail">Email</Label>
                   <Input
-                    id="contactEmail"
+                    id="directoryEmail"
                     type="email"
                     value={draft.email ?? ""}
                     onChange={(event) => setDraft((current) => ({ ...current, email: event.target.value }))}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactAltEmail">Alternate email</Label>
+                  <Label htmlFor="directoryAltEmail">Alternate email</Label>
                   <Input
-                    id="contactAltEmail"
+                    id="directoryAltEmail"
                     type="email"
                     value={draft.altEmail ?? ""}
                     onChange={(event) => setDraft((current) => ({ ...current, altEmail: event.target.value }))}
@@ -308,18 +360,18 @@ function ContactForm({
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactBirthDate">Birth date</Label>
+                  <Label htmlFor="directoryBirthDate">Birth date</Label>
                   <Input
-                    id="contactBirthDate"
+                    id="directoryBirthDate"
                     type="date"
                     value={draft.birthDate ?? ""}
                     onChange={(event) => setDraft((current) => ({ ...current, birthDate: event.target.value }))}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="contactSex">Gender</Label>
+                  <Label htmlFor="directorySex">Gender</Label>
                   <GenderSelect
-                    id="contactSex"
+                    id="directorySex"
                     value={draft.sex ?? ""}
                     onChange={(value) => setDraft((current) => ({ ...current, sex: value }))}
                   />
@@ -401,9 +453,9 @@ function ContactForm({
             </Button>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="contactNotes">Notes</Label>
+            <Label htmlFor="directoryNotes">Notes</Label>
             <Textarea
-              id="contactNotes"
+              id="directoryNotes"
               value={draft.notes ?? ""}
               onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))}
             />
@@ -411,7 +463,7 @@ function ContactForm({
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={save.isPending}>
-              Save contact
+              Save person
             </Button>
             <Button type="button" variant="ghost" onClick={onDone}>
               Cancel
@@ -423,66 +475,52 @@ function ContactForm({
   );
 }
 
-export function EmergencyContactsPanel() {
-  const family = useDefaultFamily();
-  const members = useFamilyMembers(family.data?.id ?? "");
+export function ExtendedFamilyDirectory({ familyId }: { familyId: string }) {
+  const members = useFamilyMembers(familyId);
   const me = useMe();
-  const contacts = useEmergencyContacts(family.data?.id ?? "");
+  const contacts = useExtendedFamilyContacts(familyId);
   const self = members.data?.find((member) => member.personId === me.data?.person.id);
-  const canEdit = Boolean(self && self.accessRole === "owner" && !isChildMember(self));
-  const [editing, setEditing] = useState<EmergencyContact | "new" | null>(null);
+  const canEdit = Boolean(self && canManageFamilyMembers(self));
+  const [editing, setEditing] = useState<ExtendedFamilyContact | "new" | null>(null);
 
-  const used = useMemo(() => new Set((contacts.data ?? []).map((contact) => contact.priority)), [contacts.data]);
-  const nextPriority: EmergencyPriority = !used.has("primary")
-    ? "primary"
-    : !used.has("secondary")
-      ? "secondary"
-      : "alternate";
-  const familyId = family.data?.id ?? "";
-
-  if (family.isLoading || members.isLoading || me.isLoading || contacts.isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading emergency contacts…</p>;
-  }
-  if (family.isError || !family.data) {
-    return <p className="text-sm text-destructive">Family could not be loaded.</p>;
+  if (members.isLoading || me.isLoading || contacts.isLoading) {
+    return <p className="text-sm text-muted-foreground">Loading extended family people…</p>;
   }
   if (contacts.isError || !contacts.data) {
-    return <p className="text-sm text-destructive">Emergency contacts could not be loaded.</p>;
+    return <p className="text-sm text-destructive">Extended family people could not be loaded.</p>;
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
-          <CardTitle>Emergency contacts</CardTitle>
+          <CardTitle>People</CardTitle>
           <CardDescription>
             {canEdit
-              ? "Owners can add a primary contact, a secondary contact, and as many alternate contacts as needed, including people who are not members yet."
-              : "Emergency contacts for this family."}
+              ? "Add as many people as needed, with any details and addresses you want. Mark a primary emergency contact, a secondary emergency contact, and as many alternates as needed. Invite someone to connect their household."
+              : "People this family keeps in the extended family directory."}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {canEdit && editing !== "new" ? (
-            <Button type="button" onClick={() => setEditing("new")}>
-              Add {EMERGENCY_PRIORITY_LABELS[nextPriority].toLowerCase()} contact
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" onClick={() => setEditing("new")}>
+                Add person
+              </Button>
+              <TransferActions familyId={familyId} section="extensions" />
+            </div>
           ) : null}
         </CardContent>
       </Card>
       {editing === "new" ? (
-        <ContactForm
-          familyId={familyId}
-          members={members.data ?? []}
-          defaultPriority={nextPriority}
-          onDone={() => setEditing(null)}
-        />
+        <ContactForm familyId={familyId} members={members.data ?? []} contacts={contacts.data} onDone={() => setEditing(null)} />
       ) : null}
       {editing && editing !== "new" ? (
         <ContactForm
           familyId={familyId}
           members={members.data ?? []}
+          contacts={contacts.data}
           contact={editing}
-          defaultPriority={editing.priority}
           onDone={() => setEditing(null)}
         />
       ) : null}

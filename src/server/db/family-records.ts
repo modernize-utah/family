@@ -331,6 +331,7 @@ export async function createPersonRecord(
     givenName: string;
     middleName?: string;
     familyName: string;
+    preferredName?: string;
     slug?: string;
     email?: string | null;
     altEmail?: string | null;
@@ -340,7 +341,8 @@ export async function createPersonRecord(
   },
 ): Promise<Person> {
   const middleName = input.middleName ?? "";
-  const displayName = [input.givenName, middleName, input.familyName].filter(Boolean).join(" ").trim();
+  const preferredName = input.preferredName ?? "";
+  const displayName = preferredName || [input.givenName, middleName, input.familyName].filter(Boolean).join(" ").trim();
   const base = slugFromName(input.slug || personFullName({ ...input, middleName, displayName }), "member");
   let lastError: unknown;
   for (let attempt = 1; attempt <= 50; attempt += 1) {
@@ -356,6 +358,7 @@ export async function createPersonRecord(
             givenName: input.givenName,
             middleName,
             familyName: input.familyName,
+            preferredName,
             displayName,
             birthDate: input.birthDate ? new Date(input.birthDate) : null,
             sex: input.sex ?? null,

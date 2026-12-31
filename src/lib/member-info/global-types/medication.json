@@ -1,0 +1,135 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "medication",
+    "version": 1,
+    "label": "Medication",
+    "description": "A prescription, over-the-counter medicine, or supplement.",
+    "category": "health",
+    "icon": "pill",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Medication name"
+      },
+      "contact": {
+        "label": "Prescriber"
+      }
+    },
+    "fields": [
+      {
+        "key": "dosage",
+        "label": "Dosage",
+        "type": "text",
+        "summary": true,
+        "required": true,
+        "placeholder": "10 mg"
+      },
+      {
+        "key": "frequency",
+        "label": "How often",
+        "type": "text",
+        "summary": true,
+        "placeholder": "Twice a day"
+      },
+      {
+        "key": "form",
+        "label": "Form",
+        "type": "select",
+        "options": [
+          {
+            "value": "tablet",
+            "label": "Tablet"
+          },
+          {
+            "value": "capsule",
+            "label": "Capsule"
+          },
+          {
+            "value": "liquid",
+            "label": "Liquid"
+          },
+          {
+            "value": "inhaler",
+            "label": "Inhaler"
+          },
+          {
+            "value": "injection",
+            "label": "Injection"
+          },
+          {
+            "value": "cream",
+            "label": "Cream"
+          },
+          {
+            "value": "drops",
+            "label": "Drops"
+          },
+          {
+            "value": "patch",
+            "label": "Patch"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ]
+      },
+      {
+        "key": "times",
+        "label": "Times taken",
+        "type": "list",
+        "help": "For example 8:00 AM and 8:00 PM."
+      },
+      {
+        "key": "as_needed",
+        "label": "Taken as needed",
+        "type": "boolean"
+      },
+      {
+        "key": "purpose",
+        "label": "Purpose",
+        "type": "text"
+      },
+      {
+        "key": "instructions",
+        "label": "Instructions",
+        "type": "long_text"
+      },
+      {
+        "key": "prescriber",
+        "label": "Prescribing provider",
+        "type": "entry",
+        "entryTypes": [
+          "healthcare_provider"
+        ]
+      },
+      {
+        "key": "pharmacy",
+        "label": "Pharmacy",
+        "type": "contact"
+      },
+      {
+        "key": "rx_number",
+        "label": "Prescription number",
+        "type": "text",
+        "secure": true
+      },
+      {
+        "key": "start_date",
+        "label": "Start date",
+        "type": "date"
+      },
+      {
+        "key": "end_date",
+        "label": "End date",
+        "type": "date"
+      },
+      {
+        "key": "refill_date",
+        "label": "Next refill",
+        "type": "date"
+      }
+    ]
+  }
+]

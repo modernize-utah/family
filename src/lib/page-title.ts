@@ -51,6 +51,9 @@ export function pageTitle(pathname: string, familyName?: string | null): string 
   if (pathname === "/onboarding") {
     return "Profile";
   }
+  if (pathname === "/shared") {
+    return "Shared with me";
+  }
   if (pathname.startsWith("/people/")) {
     return "Person";
   }

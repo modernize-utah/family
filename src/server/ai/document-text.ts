@@ -191,8 +191,58 @@ function columnIndex(ref: string) {
   return index - 1;
 }
 
+/** Indexes of cell styles whose number format shows a date. */
+function xlsxDateStyles(zip: ReturnType<typeof openZip>) {
+  const styles = new Set<number>();
+  if (!zip.has("xl/styles.xml")) return styles;
+  const custom = new Set<number>();
+  let inXfs = false;
+  let index = 0;
+  walkXml(zip.read("xl/styles.xml"), {
+    open(name, attrs, closed) {
+      const tag = local(name);
+      if (tag === "numFmt") {
+        const code = attr(attrs, "formatCode").replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
+        if (/[dy]/i.test(code)) custom.add(Number(attr(attrs, "numFmtId")));
+      } else if (tag === "cellXfs" && !closed) inXfs = true;
+      else if (tag === "xf" && inXfs) {
+        const id = Number(attr(attrs, "numFmtId"));
+        if ((id >= 14 && id <= 17) || id === 22 || custom.has(id)) styles.add(index);
+        index++;
+      }
+    },
+    close(name) {
+      if (local(name) === "cellXfs") inXfs = false;
+    },
+  });
+  return styles;
+}
+
+function excelDate(serial: number, from1904: boolean) {
+  if (!Number.isFinite(serial) || serial < 1 || serial > 2_958_465) return "";
+  const epoch = from1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
+  return new Date(epoch + Math.floor(serial) * 86_400_000).toISOString().slice(0, 10);
+}
+
 function xlsxText(data: Buffer, maxChars: number) {
+  return readXlsx(data, maxChars, false)
+    .map((sheet) => `Sheet: ${sheet.name}\n${sheet.rows.map((row) => row.join("\t")).join("\n")}`)
+    .join("\n\n");
+}
+
+/** Reads the cells of each non-empty sheet in an Excel workbook. Date cells become YYYY-MM-DD. */
+export function readXlsxSheets(data: Buffer, maxChars: number, maxRows: number) {
+  try {
+    return readXlsx(data, maxChars, true, maxRows);
+  } catch (error) {
+    throw error instanceof ValidationError ? error : unreadable();
+  }
+}
+
+function readXlsx(data: Buffer, maxChars: number, cells: boolean, maxRows = Infinity) {
   const zip = openZip(data);
+  const dateStyles = cells ? xlsxDateStyles(zip) : new Set<number>();
+  let from1904 = false;
   const shared: string[] = [];
   if (zip.has("xl/sharedStrings.xml")) {
     let current = "";
@@ -229,21 +279,23 @@ function xlsxText(data: Buffer, maxChars: number) {
   const sheets: Array<{ title: string; path: string }> = [];
   walkXml(zip.read("xl/workbook.xml"), {
     open(name, attrs) {
+      if (local(name) === "workbookPr") from1904 = /^(1|true)$/.test(attr(attrs, "date1904"));
       if (local(name) !== "sheet") return;
       const path = targets.get(attr(attrs, "r:id")) ?? `xl/worksheets/sheet${sheets.length + 1}.xml`;
       if (zip.has(path)) sheets.push({ title: attr(attrs, "name"), path });
     },
   });
 
-  const out: string[] = [];
+  const out: Array<{ name: string; rows: string[][] }> = [];
   let length = 0;
   const seen = new Set<string>();
   for (const sheet of sheets) {
     if (length > maxChars || seen.has(sheet.path)) continue;
     seen.add(sheet.path);
-    const rows: string[] = [];
+    const rows: string[][] = [];
     let row: string[] = [];
     let type = "";
+    let isDate = false;
     let column = 0;
     let value = "";
     let capture = false;
@@ -253,6 +305,7 @@ function xlsxText(data: Buffer, maxChars: number) {
         if (tag === "row") row = [];
         else if (tag === "c") {
           type = attr(attrs, "t");
+          isDate = cells && (type === "" || type === "n") && dateStyles.has(Number(attr(attrs, "s") || -1));
           const index = columnIndex(attr(attrs, "r"));
           column = index >= 0 ? Math.min(index, 200) : row.length;
           value = "";
@@ -263,21 +316,22 @@ function xlsxText(data: Buffer, maxChars: number) {
         if (tag === "v" || tag === "t") capture = false;
         else if (tag === "c" && value !== "" && column < 200) {
           while (row.length < column) row.push("");
-          row[column] = (type === "s" ? (shared[Number(value)] ?? "") : type === "b" ? (value === "1" ? "TRUE" : "FALSE") : value).replace(/\s+/g, " ");
+          const content = type === "s" ? (shared[Number(value)] ?? "") : type === "b" ? (value === "1" ? "TRUE" : "FALSE") : value;
+          row[column] = cells ? (isDate && excelDate(Number(value), from1904)) || content : content.replace(/\s+/g, " ");
           length += row[column].length;
         } else if (tag === "row" && row.length) {
-          rows.push(row.join("\t"));
+          rows.push(row);
           length += row.length;
         }
       },
       text(text) {
         if (capture) value += text;
       },
-      done: () => length > maxChars,
+      done: () => length > maxChars || rows.length >= maxRows,
     });
-    if (rows.length) out.push(`Sheet: ${sheet.title}\n${rows.join("\n")}`);
+    if (rows.length) out.push({ name: sheet.title, rows });
   }
-  return out.join("\n\n");
+  return out;
 }
 
 function odfText(data: Buffer, maxChars: number) {
@@ -525,7 +579,7 @@ function docText(data: Buffer) {
 
 /* ---------- Plain text ---------- */
 
-function decodeText(data: Buffer) {
+export function decodeText(data: Buffer) {
   if (data[0] === 0xff && data[1] === 0xfe) return data.toString("utf16le", 2);
   if (data[0] === 0xfe && data[1] === 0xff) return new TextDecoder("utf-16be").decode(data);
   if (data.subarray(0, 8000).includes(0)) throw unreadable();

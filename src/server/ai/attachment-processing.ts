@@ -39,7 +39,7 @@ function isSupportedImage(data: Buffer) {
 }
 
 /** Re-encodes as JPEG, which every provider accepts. This also drops location and other metadata. */
-async function processImage(data: Buffer) {
+export async function processImage(data: Buffer) {
   if (!isSupportedImage(data)) throw new ValidationError(IMAGE_UNREADABLE);
   try {
     return await sharp(data, { limitInputPixels: 50_000_000, autoOrient: true })
@@ -53,7 +53,7 @@ async function processImage(data: Buffer) {
 }
 
 /** Checks that a PDF opens and is a reasonable length, and returns its text layer. */
-async function readPdf(data: Buffer) {
+export async function readPdf(data: Buffer) {
   if (!data.subarray(0, 1024).includes("%PDF-")) throw new ValidationError("That PDF couldn't be read.");
   const { getDocumentProxy, extractText } = await import("unpdf");
   let pdf;

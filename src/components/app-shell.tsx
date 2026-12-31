@@ -3,10 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { startTransition, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { HiOutlineLogout } from "react-icons/hi";
 import { HiOutlineBars3 } from "react-icons/hi2";
-import { PanelLeft, Sparkles } from "lucide-react";
+import { PanelLeft, Share2, Sparkles } from "lucide-react";
 import { appPage, isPageActive, PageIcon, SIDEBAR_PAGES } from "@/components/app-pages";
 import { AssignmentReminderBanner } from "@/components/assignment-reminder-banner";
 import { BrandLogo } from "@/components/brand-logo";
@@ -23,10 +23,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useAgentStatus } from "@/hooks/use-agent";
+import { OPEN_AGENT_EVENT, useAgentStatus } from "@/hooks/use-agent";
 import { useConversations } from "@/hooks/use-chat";
 import { useFamilies } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
+import { useSharedWithMe } from "@/hooks/use-member-info";
 import { isFamilyWorkspacePath } from "@/lib/family-sections";
 import { pageTitle } from "@/lib/page-title";
 import { householdName } from "@/lib/person-name";
@@ -59,6 +60,15 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const [agentLoaded, setAgentLoaded] = useState(false);
   const agent = useAgentStatus(me.data?.person?.id).data;
   const agentReady = Boolean(agent?.available);
+  const hasShared = Boolean(useSharedWithMe().data?.length);
+  useEffect(() => {
+    const open = () => {
+      setAgentLoaded(true);
+      setAgentOpen(true);
+    };
+    window.addEventListener(OPEN_AGENT_EVENT, open);
+    return () => window.removeEventListener(OPEN_AGENT_EVENT, open);
+  }, []);
   const defaultFamily = families.data?.find((family) => family.default) ?? families.data?.[0] ?? null;
   const unread = conversations.data?.unreadCount ?? 0;
   const currentFamily =
@@ -208,6 +218,14 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                   </Link>
                 </DropdownMenuItem>
               ))}
+              {hasShared ? (
+                <DropdownMenuItem asChild>
+                  <Link href="/shared">
+                    <PageIcon icon={Share2} className="size-4" />
+                    Shared with me
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onSelect={() => {

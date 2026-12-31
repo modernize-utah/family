@@ -8,12 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   useDeleteAddress,
-  useEmergencyContacts,
   useFamilyAddresses,
   useOwnAddresses,
   usePersonAddresses,
   useSaveAddress,
 } from "@/hooks/use-contacts";
+import { useExtendedFamilyContacts } from "@/hooks/use-extended-family";
 import { useDefaultFamily, useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { ADDRESS_LABELS, formatAddress, type Address, type AddressInput } from "@/lib/addresses";
@@ -75,7 +75,7 @@ export function AddressesPanel({
   const query = familyId && personId ? member : own;
   const familyAddresses = useFamilyAddresses(resolvedFamilyId);
   const members = useFamilyMembers(resolvedFamilyId);
-  const contacts = useEmergencyContacts(resolvedFamilyId);
+  const contacts = useExtendedFamilyContacts(resolvedFamilyId);
   const save = useSaveAddress({ familyId, personId });
   const remove = useDeleteAddress({ familyId, personId });
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -91,7 +91,12 @@ export function AddressesPanel({
     }
     for (const contact of contacts.data ?? []) {
       if (!people.has(contact.personId)) {
-        people.set(contact.personId, householdName(contact.person, contact.person.displayName || "Emergency contact"));
+        people.set(
+          contact.personId,
+          contact.member
+            ? householdName(contact.person)
+            : contact.person.displayName || householdName(contact.person, "Extended family"),
+        );
       }
     }
     people.delete(resolvedPersonId);

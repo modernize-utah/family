@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import { auth } from "@/auth";
 import { runWithActingContext } from "@/server/auth/acting-context";
 import { authenticateSessionActor } from "@/server/auth/session-actor";
-import { getFamilyService } from "@/server/composition";
+import { getFamilyService, getMemberInfoService } from "@/server/composition";
 
 export const instant = false;
 
@@ -21,6 +21,10 @@ export default async function HomePage() {
   };
   const family = await runWithActingContext(actor, () => getFamilyService().getDefault(actor));
   if (!family) {
+    const shared = await runWithActingContext(actor, () => getMemberInfoService().isEmergencyContact(actor)).catch(() => false);
+    if (shared) {
+      redirect("/shared");
+    }
     redirect("/families/new");
   }
   redirect("/dashboard");

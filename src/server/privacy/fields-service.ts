@@ -981,3 +981,21 @@ export async function redactMemberPerson(actor: Actor, member: FamilyMember): Pr
 }
 
 export { findCurrentPerson };
+
+/** Applies the same visibility rules as redactMemberPerson to several people, loading the viewer's graph once. */
+export async function redactPeople(
+  userId: string,
+  people: Person[],
+): Promise<Map<string, { person: Person; relationships: boolean }>> {
+  const result = new Map<string, { person: Person; relationships: boolean }>();
+  if (!people.length) return result;
+  const index = await loadRelationshipIndex(userId);
+  for (const person of people) {
+    const visibilities = await listVisibilities(userId, person.id);
+    result.set(person.id, {
+      person: redactPerson(person, visibilities, index, {}).person,
+      relationships: canViewBuiltinField("relationships", visibilities.relationships, person.id, index),
+    });
+  }
+  return result;
+}

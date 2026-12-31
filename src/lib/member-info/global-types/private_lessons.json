@@ -1,0 +1,179 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "private_lessons",
+    "version": 1,
+    "label": "Private lessons",
+    "description": "Lessons such as an instrument, tutoring, or physical training.",
+    "category": "activities",
+    "icon": "music",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Lesson or studio"
+      },
+      "contact": {
+        "label": "Instructor"
+      }
+    },
+    "sections": [
+      {
+        "key": "details",
+        "label": "Details"
+      },
+      {
+        "key": "schedule",
+        "label": "Schedule"
+      }
+    ],
+    "fields": [
+      {
+        "key": "lesson_type",
+        "label": "Lesson type",
+        "type": "select",
+        "options": [
+          {
+            "value": "music",
+            "label": "Music"
+          },
+          {
+            "value": "voice",
+            "label": "Voice"
+          },
+          {
+            "value": "dance",
+            "label": "Dance"
+          },
+          {
+            "value": "art",
+            "label": "Art"
+          },
+          {
+            "value": "tutoring",
+            "label": "Tutoring"
+          },
+          {
+            "value": "language",
+            "label": "Language"
+          },
+          {
+            "value": "physical_training",
+            "label": "Physical training"
+          },
+          {
+            "value": "weight_lifting",
+            "label": "Weight lifting"
+          },
+          {
+            "value": "swimming",
+            "label": "Swimming"
+          },
+          {
+            "value": "martial_arts",
+            "label": "Martial arts"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ],
+        "section": "details",
+        "summary": true
+      },
+      {
+        "key": "focus",
+        "label": "Instrument or focus",
+        "type": "text",
+        "section": "details",
+        "summary": true,
+        "placeholder": "Piano"
+      },
+      {
+        "key": "level",
+        "label": "Level",
+        "type": "text",
+        "section": "details"
+      },
+      {
+        "key": "location",
+        "label": "Location",
+        "type": "address",
+        "section": "details"
+      },
+      {
+        "key": "lesson_length",
+        "label": "Lesson length",
+        "type": "duration",
+        "section": "details"
+      },
+      {
+        "key": "cost",
+        "label": "Cost per lesson",
+        "type": "currency",
+        "section": "details",
+        "unit": "USD"
+      },
+      {
+        "key": "practice_goals",
+        "label": "Practice goals",
+        "type": "long_text",
+        "section": "details"
+      },
+      {
+        "key": "days",
+        "label": "Days",
+        "type": "multi_select",
+        "options": [
+          {
+            "value": "monday",
+            "label": "Monday"
+          },
+          {
+            "value": "tuesday",
+            "label": "Tuesday"
+          },
+          {
+            "value": "wednesday",
+            "label": "Wednesday"
+          },
+          {
+            "value": "thursday",
+            "label": "Thursday"
+          },
+          {
+            "value": "friday",
+            "label": "Friday"
+          },
+          {
+            "value": "saturday",
+            "label": "Saturday"
+          },
+          {
+            "value": "sunday",
+            "label": "Sunday"
+          }
+        ],
+        "section": "schedule"
+      },
+      {
+        "key": "start_time",
+        "label": "Start time",
+        "type": "time",
+        "section": "schedule"
+      },
+      {
+        "key": "end_time",
+        "label": "End time",
+        "type": "time",
+        "section": "schedule"
+      },
+      {
+        "key": "responsible_adult",
+        "label": "Responsible adult",
+        "type": "member",
+        "section": "schedule",
+        "help": "Who usually handles drop-off and pickup."
+      }
+    ]
+  }
+]

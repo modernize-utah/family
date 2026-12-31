@@ -17,6 +17,10 @@ jest.mock("../hooks/use-families", () => ({
   }),
 }));
 
+jest.mock("../hooks/use-member-info", () => ({
+  useSharedWithMe: () => ({ data: [] }),
+}));
+
 jest.mock("../hooks/use-agent", () => ({
   useAgentStatus: () => ({ data: undefined }),
 }));

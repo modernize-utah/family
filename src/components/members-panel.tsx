@@ -3,6 +3,7 @@
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ContactCardLink, TransferActions } from "@/components/contacts/transfer-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
+import { InfoPanel } from "@/components/member-info/info-panel";
 import { AddressesPanel } from "@/components/addresses-panel";
 import {
   ACCESS_ROLES,
@@ -362,6 +364,11 @@ function MemberEditor({
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-medium">{memberName(member)}</h2>
         {member.pendingInvite ? <Badge variant="secondary">Invite pending</Badge> : null}
+        {canSave ? (
+          <div className="ml-auto">
+            <ContactCardLink familyId={familySlug} personId={member.personId} />
+          </div>
+        ) : null}
       </div>
       <p className="text-sm text-muted-foreground">
         {member.person.email ? member.person.email : "No email on file"}
@@ -631,6 +638,11 @@ export function MembersPanel({
         <CardHeader>
           <CardTitle>Members</CardTitle>
           <CardDescription>Select a person to update them.</CardDescription>
+          {canEdit ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <TransferActions familyId={familySlug} section="members" />
+            </div>
+          ) : null}
         </CardHeader>
         <CardContent>
           <ItemGroup>
@@ -663,6 +675,7 @@ export function MembersPanel({
           </ItemGroup>
         </CardContent>
       </Card>
+      <div className="flex min-w-0 flex-col gap-6">
       <Card>
         <CardHeader>
           <CardTitle>{adding ? "Add a member" : "Update member"}</CardTitle>
@@ -751,6 +764,8 @@ export function MembersPanel({
           ) : null}
         </CardContent>
       </Card>
+      {selected ? <InfoPanel key={selected.personId} personId={selected.personId} /> : null}
+      </div>
     </div>
   );
 }

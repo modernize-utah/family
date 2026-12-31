@@ -1,0 +1,120 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "work",
+    "version": 1,
+    "label": "Work",
+    "description": "Where a member works.",
+    "category": "work",
+    "icon": "briefcase",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Employer"
+      },
+      "contact": {
+        "label": "Supervisor or manager"
+      }
+    },
+    "fields": [
+      {
+        "key": "job_title",
+        "label": "Job title",
+        "type": "text",
+        "summary": true
+      },
+      {
+        "key": "department",
+        "label": "Department",
+        "type": "text"
+      },
+      {
+        "key": "employment_type",
+        "label": "Employment type",
+        "type": "select",
+        "options": [
+          {
+            "value": "full_time",
+            "label": "Full time"
+          },
+          {
+            "value": "part_time",
+            "label": "Part time"
+          },
+          {
+            "value": "self_employed",
+            "label": "Self employed"
+          },
+          {
+            "value": "contract",
+            "label": "Contract"
+          },
+          {
+            "value": "internship",
+            "label": "Internship"
+          },
+          {
+            "value": "volunteer",
+            "label": "Volunteer"
+          }
+        ]
+      },
+      {
+        "key": "work_arrangement",
+        "label": "Work arrangement",
+        "type": "select",
+        "options": [
+          {
+            "value": "on_site",
+            "label": "On site"
+          },
+          {
+            "value": "hybrid",
+            "label": "Hybrid"
+          },
+          {
+            "value": "remote",
+            "label": "Remote"
+          }
+        ]
+      },
+      {
+        "key": "address",
+        "label": "Work address",
+        "type": "address"
+      },
+      {
+        "key": "work_phone",
+        "label": "Work phone",
+        "type": "phone"
+      },
+      {
+        "key": "work_email",
+        "label": "Work email",
+        "type": "email"
+      },
+      {
+        "key": "schedule",
+        "label": "Work schedule",
+        "type": "long_text",
+        "placeholder": "Mon–Fri, 8:00–5:00"
+      },
+      {
+        "key": "start_date",
+        "label": "Start date",
+        "type": "date"
+      },
+      {
+        "key": "end_date",
+        "label": "End date",
+        "type": "date"
+      },
+      {
+        "key": "employee_id",
+        "label": "Employee ID",
+        "type": "text",
+        "secure": true
+      }
+    ]
+  }
+]

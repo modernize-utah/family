@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ExtendedFamilyDirectory } from "@/components/extended-family-directory";
 import { CONNECTION_RELATIONSHIPS, canManageFamilyMembers } from "@/server/family/constants";
 import {
   useAcceptConnection,
@@ -55,9 +56,11 @@ export function ExtensionsPanel({ familyId }: { familyId: string }) {
       <div>
         <h2 className="text-2xl font-semibold">Extended family</h2>
         <p className="text-sm text-muted-foreground">
-          Attach other households for messaging and shared family information. You stay in your immediate family.
+          Keep a directory of extended family people, including emergency contacts, and attach other households for
+          messaging and shared family information. You stay in your immediate family.
         </p>
       </div>
+      <ExtendedFamilyDirectory familyId={familyId} />
       {canManage ? (
         <Card>
           <CardHeader>

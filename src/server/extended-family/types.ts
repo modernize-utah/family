@@ -1,8 +1,9 @@
 import type { Address } from "@/lib/addresses";
-import type { EmergencyPriority } from "@/lib/emergency-contacts";
+import type { DirectoryEmergencyPriority } from "@/lib/emergency-contacts";
+import type { ConnectionRelationship } from "@/server/family/constants";
 import type { Person } from "@/server/profile/types";
 
-export type EmergencyContactRelationship = {
+export type ExtendedFamilyContactRelationship = {
   id: string;
   memberPersonId: string;
   memberName: string;
@@ -10,23 +11,28 @@ export type EmergencyContactRelationship = {
   label: string;
 };
 
-export type EmergencyContact = {
+export type ExtendedFamilyContact = {
   id: string;
   familyId: string;
   personId: string;
-  priority: EmergencyPriority;
+  relationship: ConnectionRelationship;
+  emergencyPriority: DirectoryEmergencyPriority;
   notes: string;
+  /** Email kept on this entry when the address belongs to a separate account. Also shown as `person.email`. */
+  contactEmail?: string;
+  deceased?: boolean;
   person: Person;
   member: boolean;
+  otherFamilyId: string | null;
+  connected: boolean;
   pendingInvite: boolean;
-  relationships: EmergencyContactRelationship[];
+  relationships: ExtendedFamilyContactRelationship[];
   addresses: Address[];
   createdAt: string;
   updatedAt: string;
 };
 
-export type EmergencyContactInput = {
-  priority: string;
+export type ExtendedFamilyContactInput = {
   personId?: string | null;
   givenName?: string;
   middleName?: string;
@@ -37,6 +43,8 @@ export type EmergencyContactInput = {
   phone?: string | null;
   birthDate?: string | null;
   sex?: string | null;
+  relationship?: string;
+  emergencyPriority?: string;
   notes?: string | null;
   relationships?: Array<{ memberPersonId: string; relationship: string }>;
 };

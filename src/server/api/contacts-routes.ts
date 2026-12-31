@@ -3,7 +3,6 @@ import { apiError } from "@/server/api/errors";
 import type { Actor } from "@/server/auth/actor";
 import type { ContactsService } from "@/server/contacts/contacts-service";
 import type { AddressInput } from "@/lib/addresses";
-import type { EmergencyContactInput } from "@/server/contacts/types";
 import { ValidationError } from "@/server/tenancy/errors";
 
 type Env = { Variables: { actor: Actor } };
@@ -36,56 +35,7 @@ export function registerContactsRoutes(app: Hono<Env>, contacts: ContactsService
     };
   const familyId = (c: Ctx) => c.req.param("familyId") ?? "";
   const personId = (c: Ctx) => c.req.param("personId") ?? "";
-  const contactId = (c: Ctx) => c.req.param("contactId") ?? "";
   const addressId = (c: Ctx) => c.req.param("addressId") ?? "";
-
-  app.get(
-    "/families/:familyId/emergency-contacts",
-    handle(async (service, actor, c) => c.json({ contacts: await service.listContacts(actor, familyId(c)) })),
-  );
-
-  app.post(
-    "/families/:familyId/emergency-contacts",
-    handle(async (service, actor, c) =>
-      c.json({ contact: await service.createContact(actor, familyId(c), (await readObject(c)) as EmergencyContactInput) }, 201),
-    ),
-  );
-
-  app.get(
-    "/families/:familyId/emergency-contacts/:contactId",
-    handle(async (service, actor, c) =>
-      c.json({ contact: await service.getContact(actor, familyId(c), contactId(c)) }),
-    ),
-  );
-
-  app.patch(
-    "/families/:familyId/emergency-contacts/:contactId",
-    handle(async (service, actor, c) =>
-      c.json({
-        contact: await service.updateContact(
-          actor,
-          familyId(c),
-          contactId(c),
-          (await readObject(c)) as Partial<EmergencyContactInput>,
-        ),
-      }),
-    ),
-  );
-
-  app.delete(
-    "/families/:familyId/emergency-contacts/:contactId",
-    handle(async (service, actor, c) => {
-      await service.removeContact(actor, familyId(c), contactId(c));
-      return c.body(null, 204);
-    }),
-  );
-
-  app.post(
-    "/families/:familyId/emergency-contacts/:contactId/invite",
-    handle(async (service, actor, c) =>
-      c.json({ contact: await service.inviteContact(actor, familyId(c), contactId(c)) }),
-    ),
-  );
 
   app.get(
     "/profile/addresses",

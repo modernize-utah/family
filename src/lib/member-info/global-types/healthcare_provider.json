@@ -1,0 +1,141 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "healthcare_provider",
+    "version": 1,
+    "label": "Doctor, dentist, or specialist",
+    "description": "A healthcare provider the member sees.",
+    "category": "health",
+    "icon": "stethoscope",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Provider or practice"
+      },
+      "contact": {
+        "label": "Provider"
+      }
+    },
+    "fields": [
+      {
+        "key": "provider_type",
+        "label": "Provider type",
+        "type": "select",
+        "options": [
+          {
+            "value": "primary_care",
+            "label": "Primary care"
+          },
+          {
+            "value": "pediatrician",
+            "label": "Pediatrician"
+          },
+          {
+            "value": "dentist",
+            "label": "Dentist"
+          },
+          {
+            "value": "orthodontist",
+            "label": "Orthodontist"
+          },
+          {
+            "value": "eye_doctor",
+            "label": "Eye doctor"
+          },
+          {
+            "value": "therapist",
+            "label": "Therapist"
+          },
+          {
+            "value": "psychiatrist",
+            "label": "Psychiatrist"
+          },
+          {
+            "value": "dermatologist",
+            "label": "Dermatologist"
+          },
+          {
+            "value": "cardiologist",
+            "label": "Cardiologist"
+          },
+          {
+            "value": "allergist",
+            "label": "Allergist"
+          },
+          {
+            "value": "ent",
+            "label": "ENT"
+          },
+          {
+            "value": "orthopedist",
+            "label": "Orthopedist"
+          },
+          {
+            "value": "chiropractor",
+            "label": "Chiropractor"
+          },
+          {
+            "value": "physical_therapist",
+            "label": "Physical therapist"
+          },
+          {
+            "value": "other_specialist",
+            "label": "Other specialist"
+          }
+        ],
+        "summary": true,
+        "required": true
+      },
+      {
+        "key": "specialty",
+        "label": "Specialty",
+        "type": "text",
+        "summary": true
+      },
+      {
+        "key": "address",
+        "label": "Address",
+        "type": "address"
+      },
+      {
+        "key": "office_phone",
+        "label": "Office phone",
+        "type": "phone"
+      },
+      {
+        "key": "after_hours_phone",
+        "label": "After-hours phone",
+        "type": "phone"
+      },
+      {
+        "key": "patient_portal",
+        "label": "Patient portal",
+        "type": "url"
+      },
+      {
+        "key": "patient_id",
+        "label": "Patient ID",
+        "type": "text",
+        "secure": true
+      },
+      {
+        "key": "last_visit",
+        "label": "Last visit",
+        "type": "date"
+      },
+      {
+        "key": "next_visit",
+        "label": "Next visit",
+        "type": "datetime"
+      },
+      {
+        "key": "insurance",
+        "label": "Insurance used",
+        "type": "entry",
+        "entryTypes": [
+          "insurance"
+        ]
+      }
+    ]
+  }
+]

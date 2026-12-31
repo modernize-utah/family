@@ -1,0 +1,29 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "general",
+    "version": 1,
+    "label": "General",
+    "description": "Anything else worth remembering.",
+    "category": "other",
+    "icon": "info",
+    "defaultVisibility": "immediate",
+    "fields": [
+      {
+        "key": "location",
+        "label": "Location",
+        "type": "address"
+      },
+      {
+        "key": "date",
+        "label": "Date",
+        "type": "date"
+      },
+      {
+        "key": "notes",
+        "label": "Notes",
+        "type": "long_text"
+      }
+    ]
+  }
+]

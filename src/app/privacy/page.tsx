@@ -63,19 +63,29 @@ export default function PrivacyPolicyPage() {
             color.
           </li>
           <li>Family membership, roles, invitations, relationships, and connections to extended families.</li>
-          <li>Addresses and emergency contacts.</li>
+          <li>Addresses, extended family directory people, and emergency contacts.</li>
           <li>Favorites, interests, and custom profile fields, including fields marked secret.</li>
+          <li>
+            Important information you choose to record, such as work, school, activities, insurance, health conditions,
+            medications, healthcare providers, and financial institutions, with related contacts and images.
+          </li>
           <li>Messages and the images or documents you attach to them.</li>
           <li>Responsibilities, turns, comments, calendar events, and lists.</li>
           <li>Meal plans, meal suggestions, and meal rules.</li>
           <li>Recipes, including ingredients, instructions, dish photos, and the original link or photos used to import them.</li>
           <li>Your dashboard layout and widget settings, including any city you choose for a Weather widget.</li>
           <li>Your color palette, including the colors you choose and any notes about your color preferences.</li>
+          <li>
+            Contacts you import or that people send through a contact form your family shares, including names, email
+            addresses, phone numbers, birth dates, gender, postal addresses, relationships, family tree links, whether a
+            person has died, and notes.
+          </li>
           <li>Chats with the optional AI assistant and the files you attach to them.</li>
         </ul>
         <h3>Information from services you connect</h3>
         <ul>
-          <li>Google Calendar and Google Tasks data, described in detail below.</li>
+          <li>Google Calendar, Google Tasks, and Google Contacts data, described in detail below.</li>
+          <li>If you import from Microsoft Outlook, the contact details read once for that import, described below.</li>
           <li>
             If you connect Canvas, the school host, your Canvas user name, due work, calendar feed events, and encrypted
             access tokens or calendar feed URLs.
@@ -97,6 +107,7 @@ export default function PrivacyPolicyPage() {
           <li>To show family members the information they are allowed to see.</li>
           <li>To deliver messages, notifications, and emails about invitations, reminders, responsibilities, and secret access.</li>
           <li>To sync Google Calendar and Google Tasks when you connect them.</li>
+          <li>To import the contacts you choose and to let you export contacts you are allowed to see.</li>
           <li>
             To read Canvas due work and calendar feeds so students and parents can see school items. Family is Life does
             not write back to Canvas or copy school events into Google Calendar.
@@ -112,6 +123,11 @@ export default function PrivacyPolicyPage() {
           Connecting Google Calendar or Google Tasks is optional. You sign in to Family is Life with Modernize Utah, and
           we access your Google account only after you choose to connect one of these integrations in Settings →
           Integrations and approve the request on Google&apos;s consent screen. Each integration is connected separately.
+        </p>
+        <p>
+          Importing from Google Contacts is also optional. A family owner or editor starts it from the Import screen on
+          Members or Extended Family and approves read-only access on Google&apos;s consent screen. We read the contacts
+          once and do not keep a connection.
         </p>
 
         <h3>Google user data we access</h3>
@@ -136,8 +152,14 @@ export default function PrivacyPolicyPage() {
             completion status and time, subtask relationships, and order.
           </li>
           <li>
-            <strong>Authorization tokens:</strong> the access and refresh tokens Google issues, and the permissions you
-            granted.
+            <strong>Google Contacts:</strong> when you choose to import, the names, nicknames, email addresses, phone
+            numbers, postal addresses, birthdays, genders, notes, and labels of your contacts. We do not request contact
+            photos or your Google account information for this import, and we cannot change your Google Contacts.
+          </li>
+          <li>
+            <strong>Authorization tokens:</strong> the access and refresh tokens Google issues for Calendar and Tasks,
+            and the permissions you granted. For a contacts import we receive only a short-lived access token, use it
+            once on our server, and discard it without storing it.
           </li>
         </ul>
 
@@ -156,6 +178,10 @@ export default function PrivacyPolicyPage() {
             when you choose to sync.
           </li>
           <li>To let family members download visible events as an .ics calendar file.</li>
+          <li>
+            To show you your Google Contacts so you can search and filter them, spot people already in your family, and
+            add the ones you choose to your household or extended family directory.
+          </li>
           <li>To answer requests made through the AI assistant or a connected agent, as described below.</li>
         </ul>
 
@@ -181,16 +207,21 @@ export default function PrivacyPolicyPage() {
             and only you can change them. Connected extended families cannot see your Google user data.
           </li>
           <li>
+            <strong>Imported contacts:</strong> only you can see contacts from Google before you save them. The contacts
+            you save are visible to the members of your family workspace, and owners and editors can export them. If you
+            ask to send an invitation, our email provider receives that contact&apos;s email address.
+          </li>
+          <li>
             <strong>AI providers:</strong> when you or another family member uses the optional AI assistant and asks
-            about the calendar or lists, the information that person is allowed to see is sent to the AI provider that
-            handles the request. This can include event and task details and, for the person who connected the account,
+            about the calendar, lists, or imported contacts, the information that person is allowed to see is sent to the AI provider that
+            handles the request. This can include event, task, and contact details and, for the person who connected the account,
             their Google email address and calendar names. The providers are listed under AI assistant and connected
             agents below. They process the data only to answer that request.
           </li>
           <li>
             <strong>Connected agents and API clients:</strong> if you or another family member connects an outside agent
-            or creates an API key, that client can read and change the same calendar and list information that person
-            can. The client&apos;s own privacy policy applies to what it receives.
+            or creates an API key, that client can read and change the same calendar, list, and contact information that
+            person can. The client&apos;s own privacy policy applies to what it receives.
           </li>
           <li>
             <strong>Infrastructure providers:</strong> Vercel hosts the app and our database provider stores the data.
@@ -239,7 +270,13 @@ export default function PrivacyPolicyPage() {
 
         <h3>Retention and deletion of Google user data</h3>
         <ul>
-          <li>We keep Google user data only while the integration is connected.</li>
+          <li>We keep Google Calendar and Google Tasks data only while the integration is connected.</li>
+          <li>
+            An import from Google Contacts is held as an encrypted draft that only you can open. The draft expires after
+            24 hours and is deleted by a daily cleanup job, or right away if you discard it. Contacts you choose to save
+            become part of your family&apos;s records and stay until a family owner or editor removes them. Removing our
+            access in your Google Account does not delete contacts you saved.
+          </li>
           <li>
             When you stop sharing a calendar, we delete its stored events. Events, lists, and tasks deleted in Google are
             removed from Family is Life on the next sync.
@@ -286,9 +323,9 @@ export default function PrivacyPolicyPage() {
           earlier messages in that chat, and the family information the assistant looks up for you to the provider of
           the model you choose, or of the model we switch to so it can read your attachments: OpenAI, Anthropic, Google,
           xAI, or OpenRouter. OpenRouter passes the request to a company that hosts the chosen model and does not retain
-          it. That information can include profiles, messages, calendar events, lists, school work, and meals that you
-          are allowed to see. Some providers also receive a one-way identifier used to detect abuse. Secret field values
-          are never sent to an AI provider. They are shown only in your browser after you unlock them. Family is Life
+          it. That information can include profiles, messages, calendar events, lists, school work, meals, and important information that you
+          are allowed to see. Some providers also receive a one-way identifier used to detect abuse. Secret field values,
+          including secure fields in important information, are never sent to an AI provider. They are shown only in your browser after you unlock them. Family is Life
           does not use your chats to train AI models.
         </p>
         <p>
@@ -309,6 +346,45 @@ export default function PrivacyPolicyPage() {
           If you connect an outside AI agent, it can read and change information on your behalf within the access you
           approve. That agent&apos;s own privacy policy applies to what it receives. You can disconnect agents and revoke
           API keys in Settings → Workspace.
+        </p>
+      </Section>
+
+      <Section id="contacts" title="Contact import and export">
+        <p>
+          Family owners and editors can import people from contact cards, spreadsheets, family tree files, a phone&apos;s
+          contact picker, another app&apos;s share menu, Google Contacts, Microsoft Outlook, the AI assistant, or a
+          connected agent. We hold what was read in an encrypted draft that only the person who started the import can
+          open. Drafts expire after 24 hours. Nobody is added until that person reviews the draft and confirms. We do
+          not keep the original file or contact photos. Import only details you have a good reason to keep, and respect
+          the wishes of the people they describe.
+        </p>
+        <p>
+          The phone contact picker shares only the contacts you select. A Microsoft import reads names, email addresses,
+          phone numbers, addresses, birthdays, notes, and categories once, with read-only access. We discard the access
+          token afterward and do not sync or change your Microsoft contacts.
+        </p>
+        <p>
+          If you choose to find people with AI, the text, photos, or PDF you provide is sent to an AI model through
+          Vercel AI Gateway. The model provider, OpenAI by default, processes it to find contact details. We remove
+          embedded metadata from photos first and discard the source after reading it. We record the time of each
+          request for a few days to enforce a daily limit.
+        </p>
+        <p>
+          An owner or editor can create a link to a contact form. Anyone with the link can see the family&apos;s name and
+          send their own details. We store only a one-way hash of the link. Submissions are encrypted and wait for an
+          owner or editor to approve or reject them. If you sent your details and want them corrected or removed, ask
+          the family that invited you or contact us.
+        </p>
+        <p>
+          Importing an email address that belongs to someone else&apos;s account does not reveal that account. We keep a
+          separate record with only the details that were imported. Invitations to new household members are emailed
+          only when the importer asks.
+        </p>
+        <p>
+          Any member can download their own contact card. Owners and editors can also export household members and the
+          extended family directory as vCard, CSV, or GEDCOM files. Exports follow each account holder&apos;s visibility
+          settings and never include custom fields, important information, usernames, or access roles. Downloaded files
+          are outside our control.
         </p>
       </Section>
 
@@ -334,10 +410,34 @@ export default function PrivacyPolicyPage() {
         </p>
       </Section>
 
+      <Section id="important-info" title="Important information">
+        <p>
+          Each entry has its own visibility. Entries shared with immediate or extended family are also visible to the
+          people your family has marked as emergency contacts when they sign in. Entries marked public appear on your
+          public profile. An entry that holds secure information cannot be public.
+        </p>
+        <p>
+          Adult family owners and editors can add entries for other members and decide whether that member may edit
+          them. They can see and change every entry for a child in the family, including private ones. An adult&apos;s
+          private entries stay private, except that the owner or editor who added an entry for that adult keeps access
+          to it.
+        </p>
+        <p>
+          Adults can create share links for entries they control, for example for a caregiver. Anyone who has the link
+          can read the chosen entries until the link expires or is turned off. Secure fields are left out unless the
+          person creating the link includes them and sets a separate access code.
+        </p>
+        <p>
+          Secure fields stay hidden until unlocked. We record when someone unlocks another person&apos;s secure fields
+          and when a share link is used, and we may email you when another person unlocks your secure fields.
+        </p>
+      </Section>
+
       <Section title="Who can see information">
         <p>
           Immediate family members can see family workspace data according to membership and field visibility rules.
-          Public profile pages show only fields marked public.
+          Extended family directory people, including emergency contacts, and their details and addresses stay visible
+          to the household and are not shared outside the family. Public profile pages show only fields marked public.
           Your display name is public by default, and fields shared with extended family are visible to connected
           families. Secret field values stay hidden until unlocked. Calendar events are
           visible to immediate family members. Google events marked private or confidential show as busy to other family
@@ -358,7 +458,8 @@ export default function PrivacyPolicyPage() {
           <li>Vercel for hosting, photo storage, and AI Gateway.</li>
           <li>Our managed PostgreSQL database provider for storage.</li>
           <li>Resend for sending email.</li>
-          <li>Google, when a member connects Google Calendar or Google Tasks.</li>
+          <li>Google, when a member connects Google Calendar or Google Tasks or imports Google Contacts.</li>
+          <li>Microsoft, when a member imports Outlook contacts.</li>
           <li>Canvas, when a member connects a school account or calendar feed.</li>
           <li>
             OpenAI, Anthropic, Google Gemini, xAI, and OpenRouter, when a member uses an AI feature.
@@ -378,15 +479,15 @@ export default function PrivacyPolicyPage() {
       <Section title="Cookies and local storage">
         <p>
           We use only the cookies needed to run the app: to keep you signed in, to remember that you unlocked secret
-          fields or switched to another member, and to complete a connection to Google or Canvas. Your browser also
+          fields or switched to another member, and to complete a connection to Google, Microsoft, or Canvas. Your browser also
           stores preferences such as your theme. We do not use advertising or third-party tracking cookies.
         </p>
       </Section>
 
       <Section title="Security">
         <p>
-          We protect information with HTTPS encryption in transit, AES-256-GCM encryption for secret fields and
-          integration tokens, one-way hashing of API keys, and database rules that keep each family&apos;s records
+          We protect information with HTTPS encryption in transit, AES-256-GCM encryption for secret fields,
+          important information and its images, and integration tokens, one-way hashing of API keys, and database rules that keep each family&apos;s records
           separate. Message attachments are stored privately and are available only to people in the conversation. No
           method of transmission or storage is completely secure.
         </p>
@@ -409,10 +510,19 @@ export default function PrivacyPolicyPage() {
         <ul>
           <li>Disconnecting Google Calendar or Google Tasks deletes the data from that connection, as described above.</li>
           <li>Disconnecting Canvas removes stored tokens, planner items, calendar feeds, and school events from that connection.</li>
+          <li>Contact import drafts expire after 24 hours. Contact form submissions stay until an owner or editor handles them.</li>
           <li>Deleting an assistant chat removes its messages and attachments. Uploaded files that are never sent expire after about a day.</li>
-          <li>A family owner or editor can remove a member from the family.</li>
           <li>
-            A family owner can permanently delete a family and its data by asking the AI assistant or using the API.
+            Moving an important information entry to a newer version keeps the earlier version as history. Deleting the
+            entry removes its history and images.
+          </li>
+          <li>
+            A family owner or editor can remove a member from the family. That member&apos;s important information stays
+            with them, and the family loses access to it.
+          </li>
+          <li>
+            A family owner can permanently delete a family and its data by asking the AI assistant or using the API. Each
+            person keeps their own important information, and we keep the custom type definitions needed to display it.
           </li>
           <li>
             To delete your Family is Life account and the personal information tied to it, contact us. You can delete

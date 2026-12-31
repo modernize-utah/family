@@ -1,0 +1,97 @@
+[
+  {
+    "dslVersion": 1,
+    "key": "curriculum",
+    "version": 1,
+    "label": "Curriculum",
+    "description": "Curriculum or learning materials a member uses.",
+    "category": "education",
+    "icon": "book-open",
+    "defaultVisibility": "immediate",
+    "commonFields": {
+      "name": {
+        "label": "Curriculum name"
+      },
+      "contact": {
+        "label": "Teacher or tutor"
+      }
+    },
+    "fields": [
+      {
+        "key": "subject",
+        "label": "Subject",
+        "type": "text",
+        "summary": true
+      },
+      {
+        "key": "publisher",
+        "label": "Publisher",
+        "type": "text"
+      },
+      {
+        "key": "level",
+        "label": "Grade or level",
+        "type": "text",
+        "summary": true
+      },
+      {
+        "key": "format",
+        "label": "Format",
+        "type": "select",
+        "options": [
+          {
+            "value": "textbook",
+            "label": "Textbook"
+          },
+          {
+            "value": "workbook",
+            "label": "Workbook"
+          },
+          {
+            "value": "online",
+            "label": "Online"
+          },
+          {
+            "value": "video",
+            "label": "Video"
+          },
+          {
+            "value": "hands_on",
+            "label": "Hands-on"
+          },
+          {
+            "value": "mixed",
+            "label": "Mixed"
+          }
+        ]
+      },
+      {
+        "key": "current_progress",
+        "label": "Current progress",
+        "type": "text",
+        "placeholder": "Unit 4, lesson 2"
+      },
+      {
+        "key": "pace",
+        "label": "Pace",
+        "type": "text",
+        "placeholder": "One lesson a day"
+      },
+      {
+        "key": "materials",
+        "label": "Materials",
+        "type": "list"
+      },
+      {
+        "key": "start_date",
+        "label": "Start date",
+        "type": "date"
+      },
+      {
+        "key": "target_end_date",
+        "label": "Target end date",
+        "type": "date"
+      }
+    ]
+  }
+]
