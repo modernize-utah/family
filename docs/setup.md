@@ -139,6 +139,10 @@ Run the database tests against a migrated local database with:
 MEMBER_INFO_TEST_DATABASE_URL="postgresql://USER:PASSWORD@127.0.0.1:5432/family" npm run test:db
 ```
 
+## Games
+
+Apply the `20261231150000_games_mindreader` and `20261231151000_mindreader_score_rls` migrations. Signed-in members open Games and create a Mindreader lobby. The lobby has a case-insensitive 4-letter code and a QR code for `/games/mindreader/[code]`. Guests join with a display name and no login. The host starts the game once at least one other player has joined, up to ten players. Three rounds of clue writing and guessing follow. Finished games keep scores for signed-in members on Games. Guest scores stay with that game only.
+
 ## Notes
 
 Apply the `20261231140000_personal_notes` migration. Each person keeps private markdown notes on Notes. The editor can insert images, which are re-encoded and stored privately in the database. Family members cannot see another person's notes unless they switch into that person. Existing workspace notes move onto the tenant owner's person. Notes tools need a signed-in user. Image upload and download stay in the app.

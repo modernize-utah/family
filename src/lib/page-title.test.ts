@@ -34,6 +34,7 @@ describe("pageTitle", () => {
     expect(pageTitle("/meals")).toBe("Meals");
     expect(pageTitle("/notes")).toBe("Notes");
     expect(pageTitle("/notes/note_1")).toBe("Notes");
+    expect(pageTitle("/games")).toBe("Games");
     expect(pageTitle("/settings")).toBe("Settings");
     expect(pageTitle("/settings/pincode")).toBe("Settings");
   });

@@ -49,6 +49,13 @@ describe("applyScope", () => {
     ).toThrow(TenantScopeError);
   });
 
+  it("lets a game code read that game", () => {
+    expect(
+      applyScope({ type: "game-code", hash: "a".repeat(64) }, "Game", "findFirst", { where: { codeHash: "a".repeat(64) } })
+        .where,
+    ).toEqual({ codeHash: "a".repeat(64) });
+  });
+
   it("lets a public profile lookup read the matching profile biography", () => {
     expect(
       applyScope({ type: "public-profile", slug: "ada-lovelace" }, "Profile", "findFirst", {

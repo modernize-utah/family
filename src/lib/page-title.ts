@@ -39,6 +39,9 @@ export function pageTitle(pathname: string, familyName?: string | null): string 
   if (pathname === "/notes" || pathname.startsWith("/notes/")) {
     return "Notes";
   }
+  if (pathname === "/games" || pathname.startsWith("/games/")) {
+    return "Games";
+  }
   if (pathname === "/profile" || pathname.startsWith("/profile/")) {
     return "Profile";
   }

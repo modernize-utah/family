@@ -20,6 +20,12 @@ export type ScopedClient = {
   tenant: Delegate;
   note: Delegate;
   noteImage: Delegate;
+  game: Delegate;
+  gamePlayer: Delegate;
+  mindreaderPrompt: Delegate;
+  mindreaderGuess: Delegate;
+  mindreaderMemberScore: Delegate;
+  gameJoinAttempt: Delegate;
   apiKey: Delegate;
   membership: Delegate;
   profile: Delegate;
@@ -177,6 +183,10 @@ async function applySessionSettings(tx: ScopedClient, mode: ScopeMode) {
   }
   if (mode.type === "member-info-share") {
     await tx.$executeRaw`SELECT set_config('app.info_share_hash', ${mode.hash}, true)`;
+    return;
+  }
+  if (mode.type === "game-code") {
+    await tx.$executeRaw`SELECT set_config('app.game_code_hash', ${mode.hash}, true)`;
     return;
   }
   if (mode.type === "contact-entry") {

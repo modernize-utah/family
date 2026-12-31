@@ -259,6 +259,9 @@ model Person {
   memberInfoShareItems MemberInfoShareItem[]
   memberInfoAccessEvents MemberInfoAccessEvent[]
   pushSubscriptions PushSubscription[]
+  hostedGames     Game[]              @relation("GameHost")
+  gamePlayers     GamePlayer[]
+  mindreaderScores MindreaderMemberScore[]
 
   @@map("persons")
 }
@@ -324,6 +327,8 @@ model Family {
   memberInfoTypes MemberInfoType[]
   memberInfoEntries MemberInfoEntry[]
   memberInfoShares MemberInfoShare[]
+  games           Game[]
+  mindreaderScores MindreaderMemberScore[]
 
   @@map("families")
 }
@@ -1984,4 +1989,128 @@ model ContactEntrySubmission {
   @@index([familyId, createdAt])
   @@index([linkId])
   @@map("contact_entry_submissions")
+}
+
+model Game {
+  id               String    @id
+  familyId         String    @map("family_id")
+  hostPersonId     String    @map("host_person_id")
+  gameType         String    @map("game_type")
+  codeHash         String    @unique @map("code_hash")
+  status           String    @default("lobby")
+  clueSeconds      Int       @default(300) @map("clue_seconds")
+  guessSeconds     Int       @default(30) @map("guess_seconds")
+  round            Int       @default(0)
+  phase            String    @default("lobby")
+  phaseEndsAt      DateTime? @map("phase_ends_at")
+  version          Int       @default(1)
+  rematchCode      String    @default("") @map("rematch_code")
+  scoresRecorded   Boolean   @default(false) @map("scores_recorded")
+  expiresAt        DateTime  @map("expires_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  family           Family    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  host             Person    @relation("GameHost", fields: [hostPersonId], references: [id], onDelete: Cascade)
+  players          GamePlayer[]
+  prompts          MindreaderPrompt[]
+  guesses          MindreaderGuess[]
+
+  @@index([familyId, createdAt])
+  @@index([expiresAt])
+  @@map("games")
+}
+
+model GamePlayer {
+  id          String   @id
+  gameId      String   @map("game_id")
+  familyId    String   @map("family_id")
+  personId    String?  @map("person_id")
+  displayName String   @map("display_name")
+  tokenHash   String   @map("token_hash")
+  isHost      Boolean  @default(false) @map("is_host")
+  score       Int      @default(0)
+  joinOrder   Int      @map("join_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  game        Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  person      Person?  @relation(fields: [personId], references: [id], onDelete: SetNull)
+  prompts     MindreaderPrompt[]
+  guesses     MindreaderGuess[]
+
+  @@unique([gameId, tokenHash])
+  @@index([gameId, joinOrder])
+  @@index([personId])
+  @@map("game_players")
+}
+
+model MindreaderPrompt {
+  id           String   @id
+  gameId       String   @map("game_id")
+  familyId     String   @map("family_id")
+  authorId     String   @map("author_id")
+  round        Int
+  slot         Int
+  leftLabel    String   @default("") @map("left_label")
+  rightLabel   String   @default("") @map("right_label")
+  targetCenter Float?   @map("target_center")
+  clue         String   @default("")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  game         Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  author       GamePlayer @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  guesses      MindreaderGuess[]
+
+  @@unique([gameId, authorId, round, slot])
+  @@index([gameId, round])
+  @@map("mindreader_prompts")
+}
+
+model MindreaderGuess {
+  id            String    @id
+  gameId        String    @map("game_id")
+  familyId      String    @map("family_id")
+  promptId      String    @map("prompt_id")
+  guesserId     String    @map("guesser_id")
+  guessedCenter Float     @default(50) @map("guessed_center")
+  points        Int       @default(0)
+  locked        Boolean   @default(false)
+  lockedAt      DateTime? @map("locked_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  game          Game      @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  prompt        MindreaderPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  guesser       GamePlayer @relation(fields: [guesserId], references: [id], onDelete: Cascade)
+
+  @@unique([promptId, guesserId])
+  @@index([gameId, guesserId])
+  @@map("mindreader_guesses")
+}
+
+model MindreaderMemberScore {
+  id          String   @id
+  gameId      String   @map("game_id")
+  familyId    String   @map("family_id")
+  personId    String   @map("person_id")
+  displayName String   @map("display_name")
+  score       Int
+  placement   Int
+  won         Boolean  @default(false)
+  playerCount Int      @map("player_count")
+  playedAt    DateTime @default(now()) @map("played_at")
+  family      Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person      Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, personId])
+  @@index([familyId, playedAt])
+  @@index([personId, playedAt])
+  @@map("mindreader_member_scores")
+}
+
+model GameJoinAttempt {
+  id              String    @id
+  ipHash          String    @unique @map("ip_hash")
+  failedCount     Int       @default(0) @map("failed_count")
+  windowStartedAt DateTime  @map("window_started_at")
+  lockedUntil     DateTime? @map("locked_until")
+
+  @@map("game_join_attempts")
 }

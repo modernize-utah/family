@@ -9,6 +9,7 @@ export const APP_PAGE_IDS = [
   "meals",
   "recipes",
   "notes",
+  "games",
   "responsibilities",
   "family-members",
   "extended-family",

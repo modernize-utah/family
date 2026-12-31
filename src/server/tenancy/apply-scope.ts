@@ -22,6 +22,7 @@ export type ScopeMode =
   | { type: "mcp-oauth" }
   | { type: "push" }
   | { type: "member-info-share"; hash: string }
+  | { type: "game-code"; hash: string }
   | { type: "contact-entry"; hash: string }
   | { type: "contacts-job" }
   | { type: "app-admin"; userId: string }
@@ -52,6 +53,11 @@ const USER_MODELS = new Set([
   "FavoriteThingItem",
   "Note",
   "NoteImage",
+  "Game",
+  "GamePlayer",
+  "MindreaderPrompt",
+  "MindreaderGuess",
+  "MindreaderMemberScore",
   "Interest",
   "Milestone",
   "MilestoneAttachment",
@@ -537,6 +543,17 @@ export function applyScope(
     }
     if (model !== "AiModel" || !["findFirst", "findMany", "updateMany"].includes(operation)) {
       throw new TenantScopeError("AI job can only read or update AI models");
+    }
+    return args;
+  }
+
+  if (mode.type === "game-code") {
+    if (!/^[a-f0-9]{64}$/.test(mode.hash)) {
+      throw new TenantScopeError("Invalid game code");
+    }
+    const allowed = ["Game", "GamePlayer", "MindreaderPrompt", "MindreaderGuess", "MindreaderMemberScore", "GameJoinAttempt"];
+    if (!allowed.includes(model)) {
+      throw new TenantScopeError("Game codes can only access that game");
     }
     return args;
   }

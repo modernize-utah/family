@@ -1,0 +1,192 @@
+import type { Actor } from "@/server/auth/actor";
+import { hashGameCode, hashGameSecret } from "@/server/games/crypto";
+import { createGamesService, type GamesRepository } from "@/server/games/games-service";
+import type { GameSnapshot, MemberScoreRow } from "@/server/games/types";
+
+function memoryStore(): GamesRepository & { scores: MemberScoreRow[]; snapshot: GameSnapshot | null } {
+  const scores: MemberScoreRow[] = [];
+  let snapshot: GameSnapshot | null = null;
+  return {
+    scores,
+    get snapshot() {
+      return snapshot;
+    },
+    async findByCodeHash(hash) {
+      return snapshot?.game.codeHash === hash ? structuredClone(snapshot) : null;
+    },
+    async codeTaken(hash) {
+      return snapshot?.game.codeHash === hash;
+    },
+    async create(_userId, input) {
+      snapshot = {
+        game: {
+          id: "game_1",
+          familyId: input.familyId,
+          hostPersonId: input.hostPersonId,
+          gameType: "mindreader",
+          codeHash: input.codeHash,
+          status: "lobby",
+          clueSeconds: 300,
+          guessSeconds: 30,
+          round: 0,
+          phase: "lobby",
+          phaseEndsAt: null,
+          version: 1,
+          rematchCode: "",
+          scoresRecorded: false,
+          expiresAt: input.expiresAt.toISOString(),
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        players: [
+          {
+            id: "player_host",
+            gameId: "game_1",
+            familyId: input.familyId,
+            personId: input.hostPersonId,
+            displayName: input.hostName,
+            tokenHash: input.hostTokenHash,
+            isHost: true,
+            score: 0,
+            joinOrder: 1,
+          },
+        ],
+        prompts: [],
+        guesses: [],
+      };
+      return structuredClone(snapshot);
+    },
+    async save(hash, next) {
+      if (snapshot?.game.codeHash !== hash) {
+        throw new Error("missing game");
+      }
+      snapshot = structuredClone(next);
+    },
+    async insertScores(_hash, rows) {
+      scores.push(...rows);
+    },
+    async listScores() {
+      return scores;
+    },
+    async readAttempt() {
+      return null;
+    },
+    async writeAttempt() {},
+  };
+}
+
+const actor: Actor = { tenantId: "tenant_1", userId: "user_1", method: "session" };
+
+describe("Mindreader service", () => {
+  it("hides targets until reveal and records member scores only", async () => {
+    const store = memoryStore();
+    const now = new Date("2026-12-31T12:00:00Z");
+    const games = createGamesService(store, {
+      findPersonId: async () => "person_1",
+      findPersonName: async () => "Ada",
+      listFamilyIds: async () => ["family_1"],
+      defaultFamilyId: async () => "family_1",
+      now: () => now,
+      random: () => 0.5,
+    });
+    const created = await games.createMindreader(actor);
+    const hostToken = created.token;
+    const guest = await games.join(created.code, { displayName: "Sam" });
+    await games.start(created.code, hostToken);
+    const started = await games.publicState(created.code, hostToken);
+    expect(started.phase).toBe("clue");
+    expect(started.cluePrompts).toHaveLength(3);
+    expect(started.cluePrompts[0]?.targetCenter).not.toBeNull();
+    for (const prompt of started.cluePrompts) {
+      await games.submitClue(created.code, hostToken, { promptId: prompt.id, clue: `Ada ${prompt.slot}` });
+    }
+    const guestState = await games.publicState(created.code, guest.token);
+    expect(guestState.phase).toBe("clue");
+    for (const prompt of guestState.cluePrompts) {
+      await games.submitClue(created.code, guest.token, { promptId: prompt.id, clue: `Sam ${prompt.slot}` });
+    }
+    const guessing = await games.publicState(created.code, guest.token);
+    expect(guessing.phase).toBe("guess");
+    expect(guessing.guessPrompt?.targetCenter).toBeNull();
+    const cursor = guest.token;
+    let view = guessing;
+    while (view.guessPrompt) {
+      view = await games.submitGuess(created.code, cursor, {
+        promptId: view.guessPrompt.id,
+        center: view.guessPrompt.authorName === "Ada" ? 50 : 90,
+        lock: true,
+      });
+    }
+    view = await games.publicState(created.code, hostToken);
+    while (view.guessPrompt) {
+      view = await games.submitGuess(created.code, hostToken, {
+        promptId: view.guessPrompt.id,
+        center: 50,
+        lock: true,
+      });
+    }
+    expect(view.phase).toBe("reveal");
+    expect(view.reveal[0]?.prompt.targetCenter).not.toBeNull();
+    for (const nextRound of [2, 3]) {
+      await games.advance(created.code, hostToken);
+      const hostClues = await games.publicState(created.code, hostToken);
+      expect(hostClues.round).toBe(nextRound);
+      for (const prompt of hostClues.cluePrompts) {
+        await games.submitClue(created.code, hostToken, {
+          promptId: prompt.id,
+          clue: `round ${hostClues.round}`,
+          leftLabel: "Hot",
+          rightLabel: "Cold",
+          targetCenter: 40,
+        });
+      }
+      const guestClues = await games.publicState(created.code, guest.token);
+      for (const prompt of guestClues.cluePrompts) {
+        await games.submitClue(created.code, guest.token, {
+          promptId: prompt.id,
+          clue: `guest ${guestClues.round}`,
+          leftLabel: "Hot",
+          rightLabel: "Cold",
+          targetCenter: 60,
+        });
+      }
+      let next = await games.publicState(created.code, hostToken);
+      while (next.guessPrompt) {
+        next = await games.submitGuess(created.code, hostToken, { promptId: next.guessPrompt.id, center: 50, lock: true });
+      }
+      next = await games.publicState(created.code, guest.token);
+      while (next.guessPrompt) {
+        next = await games.submitGuess(created.code, guest.token, { promptId: next.guessPrompt.id, center: 50, lock: true });
+      }
+    }
+    await games.advance(created.code, hostToken);
+    const finished = await games.publicState(created.code, hostToken);
+    expect(finished.phase).toBe("finished");
+    expect(store.scores).toHaveLength(1);
+    expect(store.scores[0]?.personId).toBe("person_1");
+    expect(hashGameSecret(hostToken)).toBe(store.snapshot?.players[0]?.tokenHash);
+    expect(store.snapshot?.game.codeHash).toBe(hashGameCode(created.code));
+  });
+
+  it("refuses to start with one player and auto-locks an empty clue on timeout", async () => {
+    const store = memoryStore();
+    let now = new Date("2026-12-31T12:00:00Z");
+    const games = createGamesService(store, {
+      findPersonId: async () => "person_1",
+      findPersonName: async () => "Ada",
+      listFamilyIds: async () => ["family_1"],
+      defaultFamilyId: async () => "family_1",
+      now: () => now,
+      random: () => 0,
+    });
+    const created = await games.createMindreader(actor);
+    await expect(games.start(created.code, created.token)).rejects.toThrow("Need at least 2 players");
+    await games.join(created.code, { displayName: "Sam" });
+    await games.start(created.code, created.token);
+    now = new Date(now.getTime() + 301_000);
+    const timedOut = await games.publicState(created.code, created.token);
+    expect(timedOut.phase).toBe("guess");
+    const hostPrompts = store.snapshot?.prompts.filter((prompt) => prompt.authorId === "player_host") ?? [];
+    expect(hostPrompts.every((prompt) => prompt.clue === "")).toBe(true);
+  });
+});

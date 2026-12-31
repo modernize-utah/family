@@ -24,6 +24,7 @@ import {
   getWeatherService,
   getRecipesService,
   getNotesService,
+  getGamesService,
   getProfileService,
   getProxyService,
   issueSessionToken,
@@ -35,6 +36,7 @@ export function createApiForActor(actor: Actor | null) {
   return createApi({
     authenticate: async () => actor,
     notes: getNotesService(),
+    games: getGamesService(),
     profiles: getProfileService(),
     families: getFamilyService(),
     chat: getChatService(),

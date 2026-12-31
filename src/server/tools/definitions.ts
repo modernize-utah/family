@@ -885,6 +885,8 @@ export const EXCLUDED_ROUTES: Record<string, string> = {
   "POST /integrations/canvas/disconnect": "Integration setup",
   "POST /integrations/canvas/calendar": "Credentials",
   "POST /integrations/canvas/calendar/disconnect": "Integration setup",
+  "POST /games/mindreader": "Live game created in the app",
+  "GET /games/mindreader/scores": "Game scores shown in the app",
   "GET /admin/canvas-hosts": "AppAdmin",
   "POST /admin/canvas-hosts": "AppAdmin",
   "PATCH /admin/canvas-hosts/:hostId": "AppAdmin",

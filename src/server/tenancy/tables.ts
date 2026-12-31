@@ -90,4 +90,10 @@ export const FAMILY_TABLES = [
   "member_info_shares",
   "member_info_share_items",
   "member_info_access_events",
+  "games",
+  "game_players",
+  "mindreader_prompts",
+  "mindreader_guesses",
+  "mindreader_member_scores",
+  "game_join_attempts",
 ] as const;
