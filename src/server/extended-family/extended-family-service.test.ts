@@ -122,6 +122,7 @@ describe("extended family directory", () => {
             memberPersonId: "person_owner",
             memberName: "Mom",
             relationship: "Dad",
+            relatedThrough: "",
             label: "Mom's Dad",
           },
         ],
@@ -144,6 +145,44 @@ describe("extended family directory", () => {
       expect.objectContaining({ emergencyPriority: "none", relationship: "grandparents" }),
     );
     expect(created.relationships[0]?.label).toBe("Mom's Dad");
+  });
+
+  it("saves a suffix, maiden name, and related-through connection", async () => {
+    familyRecords.listFamilyMembers.mockResolvedValue([
+      owner,
+      { ...owner, id: "fmem_jason", personId: "person_jason", person: { ...owner.person, id: "person_jason", givenName: "Jason" } },
+    ]);
+    db.findExtendedFamilyContact.mockResolvedValue(
+      contact({
+        relationships: [
+          {
+            id: "efr_2",
+            memberPersonId: "person_jason",
+            memberName: "Jason",
+            relationship: "Niece",
+            relatedThrough: "Sister",
+            label: "Jason's Niece through Sister",
+          },
+        ],
+      }),
+    );
+
+    await service.createContact(actor, "family_1", {
+      givenName: "Brooke",
+      familyName: "Bromley",
+      suffix: "Jr.",
+      maidenName: "Lee",
+      relationships: [{ memberPersonId: "person_jason", relationship: "Niece", relatedThrough: "Sister" }],
+    });
+
+    expect(familyRecords.createPersonRecord).toHaveBeenCalledWith(
+      "user_owner",
+      "family_1",
+      expect.objectContaining({ givenName: "Brooke", suffix: "Jr.", maidenName: "Lee" }),
+    );
+    expect(db.replaceExtendedFamilyContactRelationships).toHaveBeenCalledWith("user_owner", "family_1", "efc_1", [
+      { memberPersonId: "person_jason", relationship: "Niece", relatedThrough: "Sister" },
+    ]);
   });
 
   it("rejects a second primary emergency contact", async () => {

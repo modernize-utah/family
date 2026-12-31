@@ -40,6 +40,9 @@ export const CONTACT_RELATIONSHIPS = [
   "Grandparent",
   "Aunt",
   "Uncle",
+  "Niece",
+  "Nephew",
+  "Cousin",
   "Son",
   "Daughter",
   "Wife",
@@ -63,8 +66,10 @@ export function isDirectoryEmergencyPriority(value: string): value is DirectoryE
   return (DIRECTORY_EMERGENCY_PRIORITIES as readonly string[]).includes(value);
 }
 
-export function relationshipLabel(memberName: string, relationship: string): string {
+export function relationshipLabel(memberName: string, relationship: string, relatedThrough = ""): string {
   const name = memberName.trim() || "Family member";
   const relation = relationship.trim();
-  return relation ? `${name}'s ${relation}` : name;
+  const through = relatedThrough.trim();
+  const base = relation ? `${name}'s ${relation}` : name;
+  return through ? `${base} through ${through}` : base;
 }

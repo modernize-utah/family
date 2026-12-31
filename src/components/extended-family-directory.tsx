@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { GenderSelect } from "@/components/gender-select";
+import { SuffixMaidenNameFields } from "@/components/suffix-maiden-name-fields";
 import {
   useDeleteExtendedFamilyContact,
   useExtendedFamilyContacts,
@@ -30,14 +31,17 @@ import { CONNECTION_RELATIONSHIPS, canManageFamilyMembers } from "@/server/famil
 import type { ExtendedFamilyContact, ExtendedFamilyContactInput } from "@/server/extended-family/types";
 import type { FamilyMember } from "@/server/family/types";
 
-type RelationshipDraft = { memberPersonId: string; relationship: string };
+type RelationshipDraft = { memberPersonId: string; relationship: string; relatedThrough: string };
+type ContactDraft = Omit<ExtendedFamilyContactInput, "relationships"> & { relationships: RelationshipDraft[] };
 
-function emptyDraft(): ExtendedFamilyContactInput & { relationships: RelationshipDraft[] } {
+function emptyDraft(): ContactDraft {
   return {
     personId: "",
     givenName: "",
     middleName: "",
     familyName: "",
+    suffix: "",
+    maidenName: "",
     preferredName: "",
     email: "",
     altEmail: "",
@@ -58,12 +62,14 @@ function directoryName(contact: ExtendedFamilyContact) {
   return contact.person.displayName || householdName(contact.person, "Extended family");
 }
 
-function draftFrom(contact: ExtendedFamilyContact) {
+function draftFrom(contact: ExtendedFamilyContact): ContactDraft {
   return {
     personId: contact.personId,
     givenName: contact.person.givenName,
     middleName: contact.person.middleName,
     familyName: contact.person.familyName,
+    suffix: contact.person.suffix ?? "",
+    maidenName: contact.person.maidenName ?? "",
     preferredName: contact.person.preferredName ?? "",
     email: contact.person.email ?? "",
     altEmail: contact.person.altEmail,
@@ -76,6 +82,7 @@ function draftFrom(contact: ExtendedFamilyContact) {
     relationships: contact.relationships.map((relationship) => ({
       memberPersonId: relationship.memberPersonId,
       relationship: relationship.relationship,
+      relatedThrough: relationship.relatedThrough ?? "",
     })),
   };
 }
@@ -115,6 +122,7 @@ function ContactCard({
           {[contact.person.phone, contact.person.email, contact.person.altEmail].filter(Boolean).join(" · ") ||
             "No phone or email yet"}
         </p>
+        {contact.person.maidenName ? <p className="text-sm text-muted-foreground">Maiden name: {contact.person.maidenName}</p> : null}
         {contact.relationships.length > 0 ? (
           <ul className="text-sm text-muted-foreground">
             {contact.relationships.map((relationship) => (
@@ -187,7 +195,7 @@ function ContactForm({
   onDone: () => void;
 }) {
   const save = useSaveExtendedFamilyContact(familyId);
-  const [draft, setDraft] = useState(contact ? draftFrom(contact) : emptyDraft());
+  const [draft, setDraft] = useState<ContactDraft>(contact ? draftFrom(contact) : emptyDraft());
   const [error, setError] = useState("");
   const usingExisting = Boolean(draft.personId) && !contact;
   const usedSlots = useMemo(() => {
@@ -320,6 +328,13 @@ function ContactForm({
                   />
                 </div>
               </div>
+              <SuffixMaidenNameFields
+                idPrefix="directory"
+                suffix={draft.suffix ?? ""}
+                maidenName={draft.maidenName ?? ""}
+                onSuffixChange={(suffix) => setDraft((current) => ({ ...current, suffix }))}
+                onMaidenNameChange={(maidenName) => setDraft((current) => ({ ...current, maidenName }))}
+              />
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="directoryPreferredName">Preferred name</Label>
@@ -381,9 +396,21 @@ function ContactForm({
           ) : null}
           <div className="flex flex-col gap-2">
             <Label>Relationships</Label>
+            <p className="text-sm text-muted-foreground">
+              Record who this person is related to, such as a niece related to Jason through his sister.
+            </p>
+            {draft.relationships.length > 0 ? (
+              <div className="hidden gap-2 text-sm text-muted-foreground md:grid md:grid-cols-[1fr_1fr_1fr_auto]">
+                <span>Related to</span>
+                <span>Relationship</span>
+                <span>Related through</span>
+                <span className="w-16" />
+              </div>
+            ) : null}
             {draft.relationships.map((entry, index) => (
-              <div key={`${entry.memberPersonId}-${index}`} className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
+              <div key={`${entry.memberPersonId}-${index}`} className="grid gap-2 md:grid-cols-[1fr_1fr_1fr_auto]">
                 <select
+                  aria-label="Related to"
                   className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
                   value={entry.memberPersonId}
                   onChange={(event) =>
@@ -395,7 +422,7 @@ function ContactForm({
                     }))
                   }
                 >
-                  <option value="">Family member</option>
+                  <option value="">Related to</option>
                   {members.map((member) => (
                     <option key={member.personId} value={member.personId}>
                       {householdName(member.person)}
@@ -403,6 +430,7 @@ function ContactForm({
                   ))}
                 </select>
                 <select
+                  aria-label="Relationship"
                   className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
                   value={entry.relationship}
                   onChange={(event) =>
@@ -425,6 +453,30 @@ function ContactForm({
                     <option value={entry.relationship}>{entry.relationship}</option>
                   ) : null}
                 </select>
+                <select
+                  aria-label="Related through"
+                  className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                  value={entry.relatedThrough}
+                  onChange={(event) =>
+                    setDraft((current) => ({
+                      ...current,
+                      relationships: current.relationships.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, relatedThrough: event.target.value } : item,
+                      ),
+                    }))
+                  }
+                >
+                  <option value="">Related through</option>
+                  {CONTACT_RELATIONSHIPS.map((relationship) => (
+                    <option key={relationship} value={relationship}>
+                      {relationship}
+                    </option>
+                  ))}
+                  {entry.relatedThrough &&
+                  !(CONTACT_RELATIONSHIPS as readonly string[]).includes(entry.relatedThrough) ? (
+                    <option value={entry.relatedThrough}>{entry.relatedThrough}</option>
+                  ) : null}
+                </select>
                 <Button
                   type="button"
                   variant="ghost"
@@ -445,7 +497,7 @@ function ContactForm({
               onClick={() =>
                 setDraft((current) => ({
                   ...current,
-                  relationships: [...current.relationships, { memberPersonId: "", relationship: "" }],
+                  relationships: [...current.relationships, { memberPersonId: "", relationship: "", relatedThrough: "" }],
                 }))
               }
             >

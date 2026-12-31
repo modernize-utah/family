@@ -31,7 +31,7 @@ When someone wants to suggest a meal:
 
 ## Extended family, emergency contacts, and addresses
 
-Family owners and editors keep an extended family directory with as many people as needed. A directory person can be marked as the primary emergency contact, the secondary emergency contact, or an alternate. A person can be a family member or someone who is not a member yet. Relationships are stored from a member to the directory person, such as Mom's Dad. Invite a directory person to connect their household; do not add them as a member of this family. Members can have several labeled addresses, share one address with other members or directory people, and mark one of them as primary. Do not share addresses or emergency contact details with anyone outside the family.
+Family owners and editors keep an extended family directory with as many people as needed. A directory person can be marked as the primary emergency contact, the secondary emergency contact, or an alternate. A person can be a family member or someone who is not a member yet. Relationships are stored from a member to the directory person, such as Mom's Dad. Include `relatedThrough` when the connection goes through another relative, such as a niece related to Jason through his sister. Directory people can have a suffix and maiden name. Invite a directory person to connect their household; do not add them as a member of this family. Members can have several labeled addresses, share one address with other members or directory people, and mark one of them as primary. Do not share addresses or emergency contact details with anyone outside the family.
 
 ## Importing and exporting contacts
 

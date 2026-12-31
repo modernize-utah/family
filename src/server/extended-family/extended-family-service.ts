@@ -96,17 +96,18 @@ function normalizeEmergencyPriority(value: string | undefined): DirectoryEmergen
 function normalizeRelationships(
   relationships: ExtendedFamilyContactInput["relationships"],
   members: FamilyMember[],
-): Array<{ memberPersonId: string; relationship: string }> {
+): Array<{ memberPersonId: string; relationship: string; relatedThrough: string }> {
   if (!relationships) {
     return [];
   }
   const memberIds = new Set(members.map((member) => member.personId));
   const seen = new Set<string>();
-  const next: Array<{ memberPersonId: string; relationship: string }> = [];
+  const next: Array<{ memberPersonId: string; relationship: string; relatedThrough: string }> = [];
   for (const entry of relationships) {
     const memberPersonId = entry.memberPersonId?.trim() ?? "";
     const relationship = entry.relationship?.trim() ?? "";
-    if (!memberPersonId && !relationship) {
+    const relatedThrough = entry.relatedThrough?.trim() ?? "";
+    if (!memberPersonId && !relationship && !relatedThrough) {
       continue;
     }
     if (!memberIds.has(memberPersonId)) {
@@ -118,11 +119,14 @@ function normalizeRelationships(
     if (relationship.length > CONTACT_RELATIONSHIP_MAX) {
       throw new ValidationError(`Relationship must be ${CONTACT_RELATIONSHIP_MAX} characters or fewer`);
     }
+    if (relatedThrough.length > CONTACT_RELATIONSHIP_MAX) {
+      throw new ValidationError(`Related through must be ${CONTACT_RELATIONSHIP_MAX} characters or fewer`);
+    }
     if (seen.has(memberPersonId)) {
       throw new ValidationError("Each family member can have one relationship to this person");
     }
     seen.add(memberPersonId);
-    next.push({ memberPersonId, relationship });
+    next.push({ memberPersonId, relationship, relatedThrough });
   }
   return next;
 }
@@ -164,6 +168,8 @@ async function resolveDirectoryPerson(
       givenName: details.givenName ?? "",
       middleName: details.middleName,
       familyName: details.familyName ?? "",
+      suffix: details.suffix,
+      maidenName: details.maidenName,
       email,
       altEmail: details.altEmail,
       phone: details.phone,
@@ -191,6 +197,8 @@ async function maybeUpdateDirectoryPerson(
     input.givenName !== undefined ||
     input.middleName !== undefined ||
     input.familyName !== undefined ||
+    input.suffix !== undefined ||
+    input.maidenName !== undefined ||
     input.preferredName !== undefined ||
     input.email !== undefined ||
     input.altEmail !== undefined ||
@@ -206,6 +214,8 @@ async function maybeUpdateDirectoryPerson(
       givenName: details.givenName,
       middleName: details.middleName,
       familyName: details.familyName,
+      suffix: details.suffix,
+      maidenName: details.maidenName,
       preferredName: details.preferredName,
       email: input.email === undefined || contact.contactEmail ? undefined : normalizeEmail(input.email),
       altEmail: details.altEmail,

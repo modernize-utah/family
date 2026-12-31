@@ -8,6 +8,7 @@ export type ExtendedFamilyContactRelationship = {
   memberPersonId: string;
   memberName: string;
   relationship: string;
+  relatedThrough: string;
   label: string;
 };
 
@@ -37,6 +38,8 @@ export type ExtendedFamilyContactInput = {
   givenName?: string;
   middleName?: string;
   familyName?: string;
+  suffix?: string;
+  maidenName?: string;
   preferredName?: string;
   email?: string | null;
   altEmail?: string | null;
@@ -46,5 +49,5 @@ export type ExtendedFamilyContactInput = {
   relationship?: string;
   emergencyPriority?: string;
   notes?: string | null;
-  relationships?: Array<{ memberPersonId: string; relationship: string }>;
+  relationships?: Array<{ memberPersonId: string; relationship: string; relatedThrough?: string }>;
 };

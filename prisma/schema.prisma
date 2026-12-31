@@ -633,6 +633,7 @@ model ExtendedFamilyContactRelationship {
   extendedFamilyContactId  String                 @map("extended_family_contact_id")
   memberPersonId           String                 @map("member_person_id")
   relationship             String
+  relatedThrough           String                 @default("") @map("related_through")
   createdAt                DateTime               @default(now()) @map("created_at")
   updatedAt                DateTime               @updatedAt @map("updated_at")
   family                   Family                 @relation(fields: [familyId], references: [id], onDelete: Cascade)

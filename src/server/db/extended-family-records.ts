@@ -59,10 +59,12 @@ async function mapContact(db: DirectoryDb, userId: string, row: Row): Promise<Ex
   const familyId = asString(row.familyId);
   const personRow = await db.person.findFirst({ where: { id: personId } });
   const membership = await db.familyMembership.findFirst({ where: { familyId, personId } });
-  // Suffix and maiden name are member fields, and directory entries skip visibility checks.
   const person = mapPerson(personRow ?? { id: personId });
-  delete person.suffix;
-  delete person.maidenName;
+  // Claimed accounts keep suffix and maiden name behind visibility. Directory people without an account are managed here.
+  if (person.userId) {
+    delete person.suffix;
+    delete person.maidenName;
+  }
   const contactEmail = asString(row.contactEmail);
   if (contactEmail && !person.email) {
     person.email = contactEmail;
@@ -77,12 +79,14 @@ async function mapContact(db: DirectoryDb, userId: string, row: Row): Promise<Ex
     const member = await db.person.findFirst({ where: { id: memberPersonId } });
     const memberName = householdName(member ? mapPerson(member) : null);
     const relation = asString(relationship.relationship);
+    const relatedThrough = asString(relationship.relatedThrough);
     relationships.push({
       id: asString(relationship.id),
       memberPersonId,
       memberName,
       relationship: relation,
-      label: relationshipLabel(memberName, relation),
+      relatedThrough,
+      label: relationshipLabel(memberName, relation, relatedThrough),
     });
   }
   const member = Boolean(membership);
@@ -237,7 +241,7 @@ export async function replaceExtendedFamilyContactRelationships(
   userId: string,
   familyId: string,
   contactId: string,
-  relationships: Array<{ memberPersonId: string; relationship: string }>,
+  relationships: Array<{ memberPersonId: string; relationship: string; relatedThrough?: string }>,
 ): Promise<void> {
   await withScope({ type: "family", familyId, userId }, async (db) => {
     await db.extendedFamilyContactRelationship.deleteMany({
@@ -251,6 +255,7 @@ export async function replaceExtendedFamilyContactRelationships(
           extendedFamilyContactId: contactId,
           memberPersonId: relationship.memberPersonId,
           relationship: relationship.relationship,
+          relatedThrough: relationship.relatedThrough ?? "",
           updatedAt: new Date(),
         },
       });

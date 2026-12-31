@@ -83,7 +83,7 @@ type NewPerson = {
   birthDate: string | null;
   sex: string | null;
 };
-type Relation = { memberPersonId: string; relationship: string };
+type Relation = { memberPersonId: string; relationship: string; relatedThrough?: string };
 
 /** Everything the service needs from the rest of the app. */
 export type TransferDeps = {
@@ -412,7 +412,11 @@ export function createContactTransferService(deps: TransferDeps) {
         const wanted = row.details?.relationship;
         const fromTree = Boolean(root && described && (!contact.relationship || contact.relationship === described.label) && wanted === described.label);
         const relatedTo = fromTree && root ? root.id : ctx.personId;
-        const current = (target.entry?.relationships ?? []).map(({ memberPersonId, relationship }) => ({ memberPersonId, relationship }));
+        const current = (target.entry?.relationships ?? []).map(({ memberPersonId, relationship, relatedThrough }) => ({
+          memberPersonId,
+          relationship,
+          relatedThrough,
+        }));
         const existing = detailsOf({
           ...target,
           notes: target.entry?.notes ?? "",
@@ -445,14 +449,22 @@ export function createContactTransferService(deps: TransferDeps) {
           if (notes !== undefined) entryPatch.notes = notes;
           if (deceased !== undefined) entryPatch.deceased = deceased;
           if (relationship !== undefined) {
-            entryPatch.relationships = [...current.filter((r) => r.memberPersonId !== relatedTo), ...(relationship ? [{ memberPersonId: relatedTo, relationship }] : [])];
+            const previous = current.find((r) => r.memberPersonId === relatedTo);
+            entryPatch.relationships = [
+              ...current.filter((r) => r.memberPersonId !== relatedTo),
+              ...(relationship
+                ? [{ memberPersonId: relatedTo, relationship, ...(previous?.relatedThrough ? { relatedThrough: previous.relatedThrough } : {}) }]
+                : []),
+            ];
           }
           if (Object.keys(entryPatch).length) await deps.updateEntry(ctx.userId, ctx.familyId, target.entry.id, entryPatch);
           const { relationships, ...saved } = entryPatch;
           target.entry = {
             ...target.entry,
             ...saved,
-            relationships: relationships ? relationships.map((r) => ({ id: "", memberName: "", label: "", ...r })) : target.entry.relationships,
+            relationships: relationships
+              ? relationships.map((r) => ({ id: "", memberName: "", label: "", relatedThrough: "", ...r }))
+              : target.entry.relationships,
           };
         }
         await saveAddresses(target.id, addresses, target.addresses);
@@ -514,7 +526,11 @@ export function createContactTransferService(deps: TransferDeps) {
           if (target.entry) {
             if (!target.entry.notes && d.notes) entryPatch.notes = d.notes;
             if (d.deceased && !target.entry.deceased) entryPatch.deceased = true;
-            const current = target.entry.relationships.map(({ memberPersonId, relationship }) => ({ memberPersonId, relationship }));
+            const current = target.entry.relationships.map(({ memberPersonId, relationship, relatedThrough }) => ({
+              memberPersonId,
+              relationship,
+              relatedThrough,
+            }));
             if (relation && !current.some((r) => r.memberPersonId === relation.memberPersonId)) entryPatch.relationships = [...current, relation];
             if (Object.keys(entryPatch).length) await deps.updateEntry(ctx.userId, ctx.familyId, target.entry.id, entryPatch);
           }

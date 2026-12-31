@@ -12,5 +12,6 @@ describe("emergency contacts", () => {
     expect(relationshipLabel("Mom", "Dad")).toBe("Mom's Dad");
     expect(relationshipLabel("Dad", "Mom")).toBe("Dad's Mom");
     expect(relationshipLabel("Mom", "Sister")).toBe("Mom's Sister");
+    expect(relationshipLabel("Jason", "Niece", "Sister")).toBe("Jason's Niece through Sister");
   });
 });

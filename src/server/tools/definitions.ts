@@ -407,6 +407,8 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       givenName: opt(),
       middleName: opt(),
       familyName: opt(),
+      suffix: opt('Name suffix, such as "Jr." or "III".'),
+      maidenName: opt("Family name before marriage."),
       preferredName: opt(),
       email: opt().nullable(),
       altEmail: opt().nullable(),
@@ -417,9 +419,15 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       emergencyPriority: z.enum(["none", "primary", "secondary", "alternate"]).optional(),
       notes: opt(),
       relationships: z
-        .array(z.object({ memberPersonId: str(), relationship: str("How the person is related, such as Dad or Sister.") }))
+        .array(
+          z.object({
+            memberPersonId: str("The household member this person is related to."),
+            relationship: str("How the person is related, such as Niece or Dad."),
+            relatedThrough: opt("The connecting relative, such as Sister."),
+          }),
+        )
         .optional()
-        .describe("Relationships from family members to this person, such as Mom's Dad."),
+        .describe("Relationships from family members to this person, such as Jason's Niece through Sister."),
     },
   ),
   extended("extended_family_get", "read", `GET ${F}/extended-family/:contactId`, "Return one extended family directory person."),
@@ -432,6 +440,8 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       givenName: opt(),
       middleName: opt(),
       familyName: opt(),
+      suffix: opt('Name suffix, such as "Jr." or "III".'),
+      maidenName: opt("Family name before marriage."),
       preferredName: opt(),
       email: opt().nullable(),
       altEmail: opt().nullable(),
@@ -441,7 +451,9 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       relationship: z.enum(CONNECTION_RELATIONSHIPS).optional(),
       emergencyPriority: z.enum(["none", "primary", "secondary", "alternate"]).optional(),
       notes: opt(),
-      relationships: z.array(z.object({ memberPersonId: str(), relationship: str() })).optional(),
+      relationships: z
+        .array(z.object({ memberPersonId: str(), relationship: str(), relatedThrough: opt() }))
+        .optional(),
     },
   ),
   extended(
