@@ -114,6 +114,22 @@ async function loadSnapshot(scope: Scope, gameId: string): Promise<GameSnapshot 
   });
 }
 
+export async function findGameLookup(
+  hash: string,
+): Promise<{ gameType: string; status: string; expiresAt: string } | null> {
+  return withScope({ type: "game-code", hash }, async (db) => {
+    const game = await db.game.findFirst({ where: { codeHash: hash } });
+    if (!game) {
+      return null;
+    }
+    return {
+      gameType: asString(game.gameType),
+      status: asString(game.status, "lobby"),
+      expiresAt: asIso(game.expiresAt) ?? "",
+    };
+  });
+}
+
 export async function findGameByCodeHash(hash: string): Promise<GameSnapshot | null> {
   return withScope({ type: "game-code", hash }, async (db) => {
     const game = await db.game.findFirst({ where: { codeHash: hash } });

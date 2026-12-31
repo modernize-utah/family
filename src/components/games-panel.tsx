@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dices } from "lucide-react";
+import { GameJoinForm } from "@/components/game-join-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
@@ -128,7 +129,9 @@ export function GamesPanel() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
       <div>
         <h1 className="text-2xl font-semibold">Games</h1>
-        <p className="text-sm text-muted-foreground">Play together with family members and guests. No guest login needed.</p>
+        <p className="text-sm text-muted-foreground">
+          Host a game, or join with a 4-letter code. Guests can join without signing in.
+        </p>
       </div>
       <Card>
         <CardHeader>
@@ -137,14 +140,17 @@ export function GamesPanel() {
             Mindreader
           </CardTitle>
           <CardDescription>
-            A Wavelength-style spectrum game. Create a lobby, share the 4-letter code or QR code, and play three rounds.
+            A Wavelength-style spectrum game. Host a lobby, share the 4-letter code or QR code, and play three rounds.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Button onClick={() => createMindreader.mutate()} disabled={createMindreader.isPending}>
-            {createMindreader.isPending ? "Creating…" : "Create Mindreader game"}
-          </Button>
-          {createMindreader.error ? <p className="mt-2 text-sm text-destructive">{createMindreader.error.message}</p> : null}
+        <CardContent className="flex flex-col gap-4">
+          <div>
+            <Button onClick={() => createMindreader.mutate()} disabled={createMindreader.isPending}>
+              {createMindreader.isPending ? "Hosting…" : "Host"}
+            </Button>
+            {createMindreader.error ? <p className="mt-2 text-sm text-destructive">{createMindreader.error.message}</p> : null}
+          </div>
+          <GameJoinForm idPrefix="mindreader-join" />
         </CardContent>
       </Card>
       <Card>
@@ -157,11 +163,14 @@ export function GamesPanel() {
             Answer personal questions, spot the true answers, vote most-likely, and guess who wrote each line.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Button onClick={() => createKnowMe.mutate()} disabled={createKnowMe.isPending}>
-            {createKnowMe.isPending ? "Creating…" : "Create Know Me? game"}
-          </Button>
-          {createKnowMe.error ? <p className="mt-2 text-sm text-destructive">{createKnowMe.error.message}</p> : null}
+        <CardContent className="flex flex-col gap-4">
+          <div>
+            <Button onClick={() => createKnowMe.mutate()} disabled={createKnowMe.isPending}>
+              {createKnowMe.isPending ? "Hosting…" : "Host"}
+            </Button>
+            {createKnowMe.error ? <p className="mt-2 text-sm text-destructive">{createKnowMe.error.message}</p> : null}
+          </div>
+          <GameJoinForm idPrefix="know-me-join" />
         </CardContent>
       </Card>
       <Card>
@@ -174,11 +183,14 @@ export function GamesPanel() {
             Write one word that fits three adjectives, then vote on the best fit. The host picks a Round 3 variant.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Button onClick={() => createFitword.mutate()} disabled={createFitword.isPending}>
-            {createFitword.isPending ? "Creating…" : "Create Fitword game"}
-          </Button>
-          {createFitword.error ? <p className="mt-2 text-sm text-destructive">{createFitword.error.message}</p> : null}
+        <CardContent className="flex flex-col gap-4">
+          <div>
+            <Button onClick={() => createFitword.mutate()} disabled={createFitword.isPending}>
+              {createFitword.isPending ? "Hosting…" : "Host"}
+            </Button>
+            {createFitword.error ? <p className="mt-2 text-sm text-destructive">{createFitword.error.message}</p> : null}
+          </div>
+          <GameJoinForm idPrefix="fitword-join" />
         </CardContent>
       </Card>
       <ScoreBlock title="Mindreader" scores={mindreaderScores.data} />

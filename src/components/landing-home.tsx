@@ -89,6 +89,9 @@ export function LandingHome({ signInConfigured }: { signInConfigured: boolean })
             />
           </Link>
           <nav aria-label="Sign in" className="flex items-center gap-2">
+            <Button asChild variant="outline">
+              <Link href="/games/join">Join a game</Link>
+            </Button>
             <SignInIconButton
               kind="parent"
               configured={signInConfigured}
