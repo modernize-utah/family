@@ -1,4 +1,4 @@
-import { householdName, visiblePersonName } from "./person-name";
+import { fullNameWithSuffix, householdName, visiblePersonName } from "./person-name";
 
 const person = { givenName: "Augusta", familyName: "Lovelace", displayName: "Augusta Lovelace" };
 
@@ -28,6 +28,11 @@ describe("householdName", () => {
 describe("visiblePersonName", () => {
   it("keeps the full name outside the immediate family", () => {
     expect(visiblePersonName(person)).toBe("Augusta Lovelace");
+  });
+
+  it("appends a suffix to the full name", () => {
+    expect(fullNameWithSuffix({ ...person, suffix: " III " })).toBe("Augusta Lovelace III");
+    expect(visiblePersonName({ givenName: "Augusta", familyName: "Lovelace", suffix: "III" })).toBe("Augusta Lovelace III");
   });
 
   it("uses the household name inside the immediate family", () => {

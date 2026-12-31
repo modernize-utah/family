@@ -13,7 +13,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "test:db": "NODE_OPTIONS=--experimental-vm-modules jest member-info-db",
+    "test:db": "NODE_OPTIONS=--experimental-vm-modules jest member-info-db add-member-db",
     "test:watch": "jest --watch",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",

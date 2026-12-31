@@ -162,6 +162,8 @@ function redactPerson(
       givenName: allow("givenName") ? person.givenName : "",
       middleName: allow("middleName") ? person.middleName : "",
       familyName: allow("familyName") ? person.familyName : "",
+      suffix: allow("suffix") ? (person.suffix ?? "") : "",
+      maidenName: allow("maidenName") ? (person.maidenName ?? "") : "",
       displayName: allow("displayName") || index.viewerPersonId === person.id ? person.displayName : person.displayName,
       birthDate: allow("birthDate") ? person.birthDate : null,
       sex: allow("sex") ? person.sex : null,
@@ -355,6 +357,8 @@ export function createFieldsService() {
           visible.givenName,
           visible.middleName,
           visible.familyName,
+          visible.suffix,
+          visible.maidenName,
           visible.preferredName,
           visible.familyTitle,
           family?.name,
@@ -429,6 +433,8 @@ export function createFieldsService() {
         givenName: show("givenName") ? person.givenName : "",
         middleName: show("middleName") ? person.middleName : "",
         familyName: show("familyName") ? person.familyName : "",
+        suffix: show("suffix") ? (person.suffix ?? "") : "",
+        maidenName: show("maidenName") ? (person.maidenName ?? "") : "",
         bio: show("bio") ? sanitizeBioHtml(extras?.bio ?? "") : "",
         birthDate: show("birthDate") ? person.birthDate : null,
         sex: show("sex") ? person.sex : null,
@@ -978,6 +984,17 @@ export async function redactMemberPerson(actor: Actor, member: FamilyMember): Pr
   const visibilities = await listVisibilities(userId, member.personId);
   const redacted = redactPerson(member.person, visibilities, index, {});
   return { ...member, person: redacted.person };
+}
+
+/** Applies visibility rules to the suffix and maiden name on members that are otherwise returned unfiltered. */
+export async function redactMemberSuffixAndMaidenName(userId: string, members: FamilyMember[]): Promise<FamilyMember[]> {
+  const people = members.map((member) => member.person).filter((person) => person.suffix || person.maidenName);
+  if (!people.length) return members;
+  const redacted = await redactPeople(userId, people);
+  return members.map((member) => {
+    const visible = redacted.get(member.person.id)?.person;
+    return visible ? { ...member, person: { ...member.person, suffix: visible.suffix, maidenName: visible.maidenName } } : member;
+  });
 }
 
 export { findCurrentPerson };

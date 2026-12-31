@@ -85,7 +85,7 @@ Apply the `20261230080000_emergency_contacts_and_addresses`, `20261230090000_sha
 
 ## Contact import and export
 
-Apply the `20261231000000_contact_import_export` migration. Family owners and editors get Import and Export on Members and Extended Family. Every source creates a draft that the editor reviews before anyone is saved. People go to the extended family directory by default, or to the household as a spouse, partner, child, son, or daughter. One import saves up to 200 people, and uploads are limited to 4 MB.
+Apply the `20261231000000_contact_import_export` migration. Family owners and editors get Import and Export on Members and Extended Family. Every source creates a draft that the editor reviews before anyone is saved. The review warns about possible duplicates, matched by email, phone, or name, both among saved people and within the import. The editor can skip a duplicate, add it anyway, or merge it field by field. People who manage their own account cannot be changed by a merge. People go to the extended family directory by default, or to the household as a spouse, partner, child, son, or daughter. One import saves up to 200 people, and uploads are limited to 4 MB.
 
 - **Files.** vCard 2.1, 3.0, and 4.0, CSV, `.xlsx`, and GEDCOM 5.5.1 and 7. Exports are vCard 3.0, CSV, and GEDCOM 5.5.1. Any member can download their own card from their profile.
 - **Drafts.** Drafts and form submissions are encrypted with `FIELD_ENCRYPTION_KEY` (or `AUTH_SECRET`). Drafts expire after 24 hours, and the daily `/api/cron/contact-drafts-cleanup` job removes them. It needs `CRON_SECRET`.

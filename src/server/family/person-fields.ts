@@ -1,3 +1,4 @@
+import { fullNameWithSuffix } from "@/lib/person-name";
 import { normalizeEmail } from "@/server/family/email";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -24,16 +25,13 @@ export function displayNameFrom(input: {
   givenName?: string;
   middleName?: string;
   familyName?: string;
+  suffix?: string;
   name?: string | null;
 }): string {
   if (input.preferredName?.trim()) {
     return input.preferredName.trim();
   }
-  const combined = [input.givenName, input.middleName, input.familyName]
-    .map((part) => part?.trim())
-    .filter(Boolean)
-    .join(" ")
-    .trim();
+  const combined = fullNameWithSuffix(input);
   return combined || input.name?.trim() || "";
 }
 
@@ -100,6 +98,8 @@ export type PersonDetailsInput = {
   givenName?: string;
   middleName?: string;
   familyName?: string;
+  suffix?: string;
+  maidenName?: string;
   preferredName?: string;
   familyTitle?: string;
   email?: string | null;
@@ -119,6 +119,8 @@ export function normalizePersonDetails(input: PersonDetailsInput, { requireGiven
     givenName,
     middleName: trimField(input.middleName, 80, "Middle name"),
     familyName: trimField(input.familyName, 80, "Family name"),
+    suffix: trimField(input.suffix, 80, "Suffix"),
+    maidenName: trimField(input.maidenName, 80, "Maiden name"),
     preferredName: trimField(input.preferredName, 80, "Preferred name"),
     familyTitle: trimField(input.familyTitle, 80, "Family title"),
     email,

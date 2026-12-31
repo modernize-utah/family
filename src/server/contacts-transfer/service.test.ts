@@ -201,6 +201,36 @@ describe("saving", () => {
     expect(results.map((r) => r.status)).toEqual(["updated", "failed"]);
     expect(deps.updatePerson).toHaveBeenCalledWith("u1", "f1", "p5", { birthDate: "1970-01-01" });
   });
+  it("merges chosen fields into an existing person", async () => {
+    const { service, deps } = setup();
+    const d = await service.preview(owner, "f1", { people: [{ fullName: "Eve Ray", phones: ["555-000-0000"] }, { fullName: "Eve Ray" }] });
+    expect(d.contacts[0].matches).toEqual([expect.objectContaining({ personId: "p5", reason: "name" })]);
+    expect(d.contacts[1].repeatOf).toMatchObject({ key: "c1" });
+    expect(d.matchedPeople.p5).toMatchObject({ canMerge: true, directory: true, details: { notes: "Private note", addresses: [home] } });
+    const merge = (details: object, matchPersonId = "p5") => service.commit(owner, "f1", d.id, { rows: [add("c1", { action: "merge", matchPersonId, details })] });
+    expect((await merge({ phone: "1" }, "p2")).results[0].status).toBe("failed");
+    expect((await merge({ email: "ada@x.com" })).results[0].message).toMatch(/already uses/);
+    expect(deps.updatePerson).not.toHaveBeenCalled();
+    const { results } = await merge({ phone: "555-000-0000", email: "outside@x.com", notes: "Both", relationship: "Aunt", addresses: [home] });
+    expect(results[0]).toMatchObject({ status: "updated", merged: true, personId: "p5" });
+    expect(deps.updatePerson).toHaveBeenCalledWith("u1", "f1", "p5", { phone: "555-000-0000", email: null });
+    expect(deps.updateEntry).toHaveBeenCalledWith("u1", "f1", "ep5", { contactEmail: "outside@x.com", notes: "Both", relationships: [{ memberPersonId: "p1", relationship: "Aunt" }] });
+    expect(deps.addAddress).not.toHaveBeenCalled();
+    expect((await service.getDraft(owner, "f1", d.id)).contacts[0].match).toBeNull();
+  });
+  it("links a merged repeat to the entry it was folded into", async () => {
+    const { service } = setup();
+    const d = await service.preview(owner, "f1", { people: [{ fullName: "Zed Ray" }, { fullName: "Zed Ray" }] });
+    const fold = add("c2", { action: "skip", mergedIntoKey: "c1" });
+    expect((await service.commit(owner, "f1", d.id, { rows: [fold] })).results[0].status).toBe("failed");
+    const { results } = await service.commit(owner, "f1", d.id, { rows: [add("c1"), fold] });
+    expect(results[1]).toMatchObject({ status: "updated", merged: true, personId: results[0].personId });
+  });
+  it("shows only visible details of matched account holders", async () => {
+    const { service } = setup();
+    const d = await service.preview(owner, "f1", { people: [{ fullName: "Ben Ray" }] });
+    expect(d.matchedPeople.p2).toMatchObject({ canMerge: false, details: { phone: "" } });
+  });
   it("keeps outsiders separate", async () => {
     const { service, deps } = setup();
     const d = await service.preview(owner, "f1", { people: [{ fullName: "Out Sider", emails: ["outside@x.com"] }] });
@@ -392,6 +422,17 @@ describe("agent tools", () => {
     for (const format of ["vcard", "csv", "gedcom"]) {
       expect(await t.call("contacts_export", { familyId: "f1", format, scope: "directory" })).toMatchObject({ ok: true, data: { content: expect.stringContaining("P11") } });
     }
+  });
+  it("merges and overwrites only listed fields", async () => {
+    const t = tools();
+    const preview = await t.call("contacts_import_preview", { familyId: "f1", people: [{ fullName: "Eve Ray", phones: ["555-000-0000"] }, { fullName: "Zed Ray" }, { fullName: "Zed Ray" }] });
+    if (!preview.ok) throw new Error(preview.error);
+    expect((preview.data.people as object[])[2]).toHaveProperty("repeatsInImport.key", "c2");
+    const people = [{ key: "c1", action: "merge", overwrite: ["phone"] }, { key: "c2" }, { key: "c3" }];
+    const done = await t.call("contacts_import_confirm", { familyId: "f1", importId: preview.data.importId, people });
+    if (!done.ok) throw new Error(done.error);
+    expect((done.data.results as Array<{ status: string }>).map((r) => r.status)).toEqual(["updated", "added", "skipped"]);
+    expect(await t.call("contacts_export", { familyId: "f1", format: "csv", scope: "directory" })).toMatchObject({ data: { content: expect.stringContaining("555-000-0000") } });
   });
   it("needs approval and is hidden from children", () => {
     const confirm = tools().tools.find((x) => x.name === "contacts_import_confirm")!;

@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
+import { SuffixMaidenNameFields } from "@/components/suffix-maiden-name-fields";
 import { useCompleteOnboarding } from "@/hooks/use-me";
 
 export function OnboardingForm() {
@@ -15,6 +16,8 @@ export function OnboardingForm() {
   const [givenName, setGivenName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [familyName, setFamilyName] = useState("");
+  const [suffix, setSuffix] = useState("");
+  const [maidenName, setMaidenName] = useState("");
   const [preferredName, setPreferredName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [sex, setSex] = useState("");
@@ -27,6 +30,8 @@ export function OnboardingForm() {
       givenName,
       middleName,
       familyName,
+      suffix: suffix || undefined,
+      maidenName: maidenName || undefined,
       preferredName,
       birthDate: birthDate || null,
       sex: sex || null,
@@ -58,6 +63,12 @@ export function OnboardingForm() {
               <Input id="familyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} required />
             </div>
           </div>
+          <SuffixMaidenNameFields
+            suffix={suffix}
+            maidenName={maidenName}
+            onSuffixChange={setSuffix}
+            onMaidenNameChange={setMaidenName}
+          />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="preferredName">Preferred name</Label>
             <Input id="preferredName" value={preferredName} onChange={(event) => setPreferredName(event.target.value)} />

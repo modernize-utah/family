@@ -4,6 +4,8 @@ export type Profile = {
   givenName: string;
   middleName: string;
   familyName: string;
+  suffix?: string;
+  maidenName?: string;
   preferredName: string;
   familyTitle?: string;
   profileColor?: string | null;
@@ -27,6 +29,8 @@ export type Person = {
   givenName: string;
   middleName: string;
   familyName: string;
+  suffix?: string;
+  maidenName?: string;
   preferredName?: string;
   familyTitle?: string;
   profileColor?: string | null;
@@ -43,6 +47,8 @@ export type ProfileInput = {
   givenName?: string;
   middleName?: string;
   familyName?: string;
+  suffix?: string;
+  maidenName?: string;
   preferredName?: string;
   familyTitle?: string;
   profileColor?: string | null;
@@ -60,6 +66,8 @@ export type PersonDetailsPatch = {
   givenName?: string;
   middleName?: string;
   familyName?: string;
+  suffix?: string;
+  maidenName?: string;
   preferredName?: string;
   familyTitle?: string;
   slug?: string;

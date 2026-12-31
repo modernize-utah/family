@@ -18,6 +18,8 @@ export const BUILTIN_FIELD_KEYS = [
   "givenName",
   "middleName",
   "familyName",
+  "suffix",
+  "maidenName",
   "preferredName",
   "displayName",
   "bio",

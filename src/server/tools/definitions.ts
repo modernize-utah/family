@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { defaultMerge, effectiveChanges, MERGE_FIELDS, offeredValues, type MergeField } from "@/lib/contacts/merge";
 import { cleanAddress, contactName, missingAddressFields } from "@/lib/contacts/normalize";
 import {
   EXPORT_FORMATS,
@@ -53,6 +54,8 @@ const profileShape = {
   familyName: opt(),
   preferredName: opt(),
   familyTitle: opt('What the household calls this person, such as "Mom".'),
+  suffix: opt('Name suffix, such as "Jr." or "III".'),
+  maidenName: opt("Family name before marriage."),
   profileColor: str("Color shown on the caller's avatar and calendar events, as #rrggbb. Null removes it.").nullable().optional(),
   displayName: opt(),
   bio: opt("Biography as plain text or simple HTML."),
@@ -183,18 +186,20 @@ function presentDraft(draft: DraftView, query = ""): ToolOutput {
     reviewPath: draft.reviewPath,
     total: draft.contacts.length,
     warnings: found.length > shown.length ? [...draft.warnings, `Showing ${shown.length} of ${found.length} people. Call again with importId and query to find others.`] : draft.warnings,
-    people: shown.map(({ groups, dropped, match, result, ...c }) => ({
+    people: shown.map(({ groups, dropped, match, matches, repeatOf, result, ...c }) => ({
       ...Object.fromEntries(Object.entries(c).filter(([k, v]) => k !== "submissionId" && v !== "" && v !== false && !(Array.isArray(v) && !v.length))),
       ...(groups.length ? { groups } : {}),
       ...(dropped.length ? { dropped } : {}),
       ...(match ? { duplicateOf: match } : {}),
+      ...(matches && matches.length > 1 ? { otherDuplicates: matches.slice(1) } : {}),
+      ...(repeatOf ? { repeatsInImport: repeatOf } : {}),
       ...(result ? { result } : {}),
     })),
     ...(draft.links.length ? { links: draft.links.filter((l) => keys.has(l.from) && keys.has(l.to)) } : {}),
   };
 }
 
-type ConfirmRow = { key: string; action?: ImportAction; destination?: ContactDestination; sendInvite?: boolean; details?: Partial<ContactDetails> };
+type ConfirmRow = { key: string; action?: ImportAction; overwrite?: MergeField[]; destination?: ContactDestination; sendInvite?: boolean; details?: Partial<ContactDetails> };
 
 const CONTACT_TOOLS: ToolDefinition[] = [
   {
@@ -230,7 +235,7 @@ const CONTACT_TOOLS: ToolDefinition[] = [
     risk: "confirm",
     routes: [`POST ${C}/imports/:id/commit`],
     description:
-      "Save chosen people from a contacts_import_preview. People go to the extended family directory by default. Possible duplicates are skipped unless you choose fill or add. Safe to retry: people already saved are not added again.",
+      "Save chosen people from a contacts_import_preview. People go to the extended family directory by default. Possible duplicates are skipped unless you choose fill, merge, or add. Safe to retry: people already saved are not added again.",
     input: z.object({
       familyId: idParam("familyId"),
       importId: idParam("importId").describe("From contacts_import_preview."),
@@ -239,7 +244,8 @@ const CONTACT_TOOLS: ToolDefinition[] = [
           z.object({
             key: str("The person's key from the preview."),
             name: opt("The person's name, shown to the user when approving."),
-            action: z.enum(["add", "fill", "skip"]).optional().describe('"fill" completes empty fields of the matched duplicate.'),
+            action: z.enum(["add", "fill", "merge", "skip"]).optional().describe('"fill" completes empty fields of the matched duplicate. "merge" does that and also replaces the fields listed in overwrite.'),
+            overwrite: z.array(z.enum(MERGE_FIELDS)).optional().describe("With merge: fields of the existing person to replace with the imported value."),
             destination: z.enum(["directory", ...HOUSEHOLD_DESTINATIONS]).optional().describe("Defaults to directory. Other values add a household member."),
             sendInvite: flag("Email an invitation now for a new household member. Off by default."),
             details: z.object({ ...contactShape, email: opt(), altEmail: opt(), phone: opt() }).optional().describe("Corrections to the previewed details."),
@@ -256,13 +262,26 @@ const CONTACT_TOOLS: ToolDefinition[] = [
       const path = contactsPath(input, `imports/${encodeURIComponent(String(input.importId))}`);
       const draft = (await api("GET", path)).draft as DraftView;
       const byKey = new Map(draft.contacts.map((c) => [c.key, c]));
-      const rows: ImportRow[] = (input.people as ConfirmRow[]).map((row) => {
+      const confirming = input.people as ConfirmRow[];
+      const caller = confirming.some((r) => r.action === "merge") ? String((await api("GET", contactsPath(input, "status"))).personId) : "";
+      const rows: ImportRow[] = confirming.map((row) => {
         const c = byKey.get(row.key);
         if (!c) throw new ValidationError(`${row.key} is not in this import`);
-        const action = row.action ?? (c.match ? "skip" : "add");
+        const repeat = c.repeatOf && (input.people as ConfirmRow[]).some((r) => r.key === c.repeatOf!.key && r.action !== "skip");
+        const action = row.action ?? (c.match || repeat ? "skip" : "add");
         const addresses = (row.details?.addresses ?? c.addresses)
           .map((a) => cleanAddress({ ...a, country: a.country || String(input.defaultCountry ?? "") }))
           .filter((a) => !input.skipIncompleteAddresses || !missingAddressFields(a).length);
+        const person = c.match && draft.matchedPeople?.[c.match.personId];
+        if (action === "merge" && person) {
+          const existing = { ...person.details, relationship: person.relationships[caller] ?? "" };
+          const incoming = { ...c, ...row.details, addresses };
+          const rules = { lockEmail: person.household, directory: person.directory };
+          const offered = offeredValues(existing, incoming, rules);
+          const chosen = Object.fromEntries((row.overwrite ?? []).filter((f) => offered[f]).map((f) => [f, offered[f]]));
+          const details = effectiveChanges(existing, { ...defaultMerge(existing, incoming, rules), ...chosen }, rules);
+          return { key: row.key, action, destination: "directory", matchPersonId: person.personId, details };
+        }
         return { key: row.key, action, destination: row.destination ?? "directory", matchPersonId: c.match?.personId, sendInvite: row.sendInvite, details: { ...row.details, addresses } };
       });
       let root = {};
@@ -341,6 +360,8 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       familyName: opt(),
       middleName: opt(),
       kinship: z.enum(KINSHIPS),
+      suffix: opt('Name suffix, such as "Jr." or "III".'),
+      maidenName: opt("Family name before marriage."),
       accessRole: z.enum(ACCESS_ROLES).optional(),
       email: opt().nullable(),
       altEmail: opt().nullable(),
@@ -358,6 +379,8 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
     familyName: opt(),
     preferredName: opt(),
     familyTitle: opt(),
+    suffix: opt('Name suffix, such as "Jr." or "III".'),
+    maidenName: opt("Family name before marriage."),
     slug: opt(),
     altEmail: opt().nullable(),
     phone: opt().nullable(),

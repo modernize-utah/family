@@ -15,7 +15,7 @@ import { BiographyHtml } from "@/components/biography-html";
 import { OpenFamilyLink } from "@/components/open-family-link";
 import { canonicalGender } from "@/server/family/person-fields";
 import { useMe } from "@/hooks/use-me";
-import { visiblePersonName } from "@/lib/person-name";
+import { fullNameWithSuffix, visiblePersonName } from "@/lib/person-name";
 
 function detail(label: string, value: string | null | undefined) {
   if (!value) {
@@ -43,7 +43,7 @@ export function PersonCard({ personId }: { personId: string }) {
 
   const { person: record, profile, families, relationships, customFields, favorites, interests } = person.data;
   const name = visiblePersonName(record);
-  const fullName = [record.givenName, record.middleName, record.familyName].filter(Boolean).join(" ");
+  const fullName = fullNameWithSuffix(record);
   const showFullName = Boolean(record.householdName && fullName && fullName !== name);
   const canMessage = Boolean(record.userId) && record.id !== me.data?.person.id;
 
@@ -79,12 +79,20 @@ export function PersonCard({ personId }: { personId: string }) {
           <CardTitle>Details</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-1">
-          {showFullName ? detail("Full name", fullName) : detail("Middle name", record.middleName)}
+          {showFullName ? (
+            detail("Full name", fullName)
+          ) : (
+            <>
+              {detail("Middle name", record.middleName)}
+              {detail("Suffix", record.suffix)}
+            </>
+          )}
+          {detail("Maiden name", record.maidenName)}
           {detail("Gender", canonicalGender(record.sex) ?? record.sex)}
           {detail("Birth date", record.birthDate)}
           {detail("Phone", record.phone)}
           {detail("Alternate email", record.altEmail)}
-          {!showFullName && !record.middleName && !record.sex && !record.birthDate && !record.phone && !record.altEmail ? (
+          {!showFullName && !record.middleName && !record.suffix && !record.maidenName && !record.sex && !record.birthDate && !record.phone && !record.altEmail ? (
             <p className="text-sm text-muted-foreground">No extra details recorded yet.</p>
           ) : null}
         </CardContent>

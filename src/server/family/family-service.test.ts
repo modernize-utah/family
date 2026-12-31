@@ -43,14 +43,11 @@ import { sendFamilyInviteEmail } from "@/server/email/invite-email";
 
 jest.mock("../privacy/fields-service", () => ({
   redactMemberPerson: async (_actor: unknown, member: unknown) => member,
+  redactMemberSuffixAndMaidenName: async (_userId: string, members: unknown) => members,
   createFieldsService: () => ({
     inheritTemplatesForChild: jest.fn(),
     visiblePerson: jest.fn(),
   }),
-}));
-
-jest.mock("../db/privacy-records", () => ({
-  ensureDefaultVisibilities: jest.fn(),
 }));
 
 jest.mock("../db/family-records", () => ({
@@ -289,6 +286,8 @@ describe("family service", () => {
       givenName: "Annabella",
       middleName: "Byron",
       familyName: "Milbanke",
+      suffix: " II ",
+      maidenName: "Noel",
       email: "new@example.com",
       altEmail: "anna@example.com",
       phone: "555-0100",
@@ -304,6 +303,8 @@ describe("family service", () => {
         givenName: "Annabella",
         middleName: "Byron",
         altEmail: "anna@example.com",
+        suffix: "II",
+        maidenName: "Noel",
         phone: "555-0100",
         birthDate: "1815-12-10",
         sex: "Female",
@@ -422,6 +423,8 @@ describe("family service", () => {
       givenName: "Augusta",
       middleName: "Ada",
       familyName: "Lovelace",
+      suffix: "Jr.",
+      maidenName: "Byron",
       altEmail: "ada.alt@example.com",
       phone: "555-0100",
       birthDate: "1815-12-10",
@@ -435,6 +438,8 @@ describe("family service", () => {
         givenName: "Augusta",
         middleName: "Ada",
         familyName: "Lovelace",
+        suffix: "Jr.",
+        maidenName: "Byron",
         altEmail: "ada.alt@example.com",
         phone: "555-0100",
         birthDate: "1815-12-10",
@@ -495,6 +500,8 @@ describe("family service", () => {
         familyName: "King",
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(families.updateMember(actor, "family_1", "person_2", { suffix: "Sr." })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(families.updateMember(actor, "family_1", "person_2", { maidenName: "Noel" })).rejects.toBeInstanceOf(ForbiddenError);
     expect(updateProfile).not.toHaveBeenCalled();
     expect(updatePersonDetailsRecord).not.toHaveBeenCalled();
   });
@@ -619,6 +626,20 @@ describe("family service", () => {
     await expect(
       families.updateMember(childActor, "family_1", "person_child", { kinship: "father" }),
     ).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("saves a suffix and maiden name for an unclaimed member", async () => {
+    const other = person({ id: "person_new", userId: null, givenName: "Byron", familyName: "Lovelace", suffix: "Jr." });
+    jest.mocked(getMembership).mockImplementation(async (_userId, _familyId, personId) =>
+      personId === "person_1" ? member() : member({ id: "fmem_new", personId: "person_new", kinship: "son", accessRole: "viewer", person: other }),
+    );
+    await createFamilyService().updateMember(actor, "family_1", "person_new", { maidenName: " Noel " });
+    expect(updatePersonDetailsRecord).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      "person_new",
+      expect.objectContaining({ maidenName: "Noel", displayName: "Byron Lovelace Jr." }),
+    );
   });
 
   it("creates a Modernize Utah account for a child", async () => {

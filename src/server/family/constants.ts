@@ -27,6 +27,7 @@ export const CONNECTION_RELATIONSHIPS = [
 
 export const ACCESS_ROLES = ["owner", "editor", "viewer"] as const;
 
+// Database rules such as app_parent_of_child repeat this list, so changes need a migration.
 export const PARENT_KINSHIPS = new Set(["mother", "father", "parent", "guardian", "step_parent", "spouse", "partner", "other"]);
 export const MEAL_PARENT_KINSHIPS = new Set(["mother", "father", "parent", "guardian", "step_parent"]);
 export const CHILD_KINSHIPS = new Set(["child", "son", "daughter"]);

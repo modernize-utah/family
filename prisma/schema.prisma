@@ -157,6 +157,8 @@ model Person {
   givenName       String              @default("") @map("given_name")
   middleName      String              @default("") @map("middle_name")
   familyName      String              @default("") @map("family_name")
+  suffix          String              @default("")
+  maidenName      String              @default("") @map("maiden_name")
   preferredName   String              @default("") @map("preferred_name")
   familyTitle     String              @default("") @map("family_title")
   profileColor    String?             @map("profile_color")

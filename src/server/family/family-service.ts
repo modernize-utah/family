@@ -85,14 +85,21 @@ import type { Person, PersonDetailsPatch } from "@/server/profile/types";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/tenancy/errors";
 import { isUniqueConflict } from "@/server/db/map";
 import { metric } from "@vercel/functions";
-import { createFieldsService, redactMemberPerson } from "@/server/privacy/fields-service";
-import { ensureDefaultVisibilities } from "@/server/db/privacy-records";
+import { createFieldsService, redactMemberPerson, redactMemberSuffixAndMaidenName } from "@/server/privacy/fields-service";
 
 function requireUser(actor: Actor): string {
   if (!actor.userId) {
     throw new ForbiddenError("A signed-in user is required");
   }
   return actor.userId;
+}
+
+async function memberResult(userId: string, member: FamilyMember): Promise<FamilyMember> {
+  if (!member.person.userId) {
+    return member;
+  }
+  const [result] = await redactMemberSuffixAndMaidenName(userId, [member]);
+  return result;
 }
 
 function normalizeFamilySlug(value: string | undefined, fallback: string): string {
@@ -334,6 +341,8 @@ export function createFamilyService() {
         givenName: string;
         middleName?: string;
         familyName: string;
+        suffix?: string;
+        maidenName?: string;
         preferredName?: string;
         email?: string | null;
         altEmail?: string | null;
@@ -392,6 +401,8 @@ export function createFamilyService() {
             givenName,
             middleName,
             familyName,
+            suffix: details.suffix,
+            maidenName: details.maidenName,
             preferredName: details.preferredName,
             slug: input.slug ? normalizeMemberSlug(input.slug, personFullName({ givenName, middleName, familyName })) : undefined,
             email,
@@ -466,7 +477,8 @@ export function createFamilyService() {
         accessRole,
       });
       await createFieldsService().inheritTemplatesForChild(userId, familyId, person.id, input.kinship);
-      await ensureDefaultVisibilities(userId, person.id);
+      // Visibility defaults are not stored here. The database only lets a person, or a
+      // parent of an unclaimed child, write them, and readers fall back to the defaults.
 
       const username = input.username?.trim() || "";
       const password = input.password?.trim() || "";
@@ -493,7 +505,7 @@ export function createFamilyService() {
       if (!member) {
         throw new NotFoundError("Member not found");
       }
-      return member;
+      return memberResult(userId, member);
     },
 
     async updateMember(
@@ -528,6 +540,8 @@ export function createFamilyService() {
         input.givenName !== undefined ||
         input.middleName !== undefined ||
         input.familyName !== undefined ||
+        input.suffix !== undefined ||
+        input.maidenName !== undefined ||
         input.preferredName !== undefined ||
         input.familyTitle !== undefined ||
         input.altEmail !== undefined ||
@@ -565,6 +579,8 @@ export function createFamilyService() {
                   givenName: details.givenName,
                   middleName: details.middleName,
                   familyName: details.familyName,
+                  suffix: details.suffix,
+                  maidenName: details.maidenName,
                   preferredName: details.preferredName,
                   familyTitle: details.familyTitle,
                   altEmail: details.altEmail,
@@ -587,6 +603,8 @@ export function createFamilyService() {
             givenName: details.givenName,
             middleName: details.middleName,
             familyName: details.familyName,
+            suffix: details.suffix,
+            maidenName: details.maidenName,
             preferredName: details.preferredName,
             familyTitle: details.familyTitle,
             altEmail: details.altEmail,
@@ -598,6 +616,7 @@ export function createFamilyService() {
               givenName: details.givenName ?? target.person.givenName,
               middleName: details.middleName ?? target.person.middleName,
               familyName: details.familyName ?? target.person.familyName,
+              suffix: details.suffix ?? target.person.suffix,
             }),
           });
         }
@@ -635,7 +654,7 @@ export function createFamilyService() {
       if (!member) {
         throw new NotFoundError("Member not found");
       }
-      return member;
+      return memberResult(userId, member);
     },
 
     async createChildAccount(
@@ -695,7 +714,7 @@ export function createFamilyService() {
       if (!member) {
         throw new NotFoundError("Member not found");
       }
-      return member;
+      return memberResult(userId, member);
     },
 
     async setChildPassword(
@@ -722,7 +741,7 @@ export function createFamilyService() {
       if (!member) {
         throw new NotFoundError("Member not found");
       }
-      return member;
+      return memberResult(userId, member);
     },
 
     async removeMember(actor: Actor, familyId: string, personId: string): Promise<void> {
@@ -797,7 +816,7 @@ export function createFamilyService() {
           default: false,
         }));
       void depth;
-      return { family, members, linkedFamilies };
+      return { family, members: await redactMemberSuffixAndMaidenName(userId, members), linkedFamilies };
     },
 
     async getPerson(actor: Actor, personId: string, cookieHeader: string | null = null) {

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
+import { SuffixMaidenNameFields } from "@/components/suffix-maiden-name-fields";
 import { InfoPanel } from "@/components/member-info/info-panel";
 import { AddressesPanel } from "@/components/addresses-panel";
 import {
@@ -58,6 +59,8 @@ function AddMemberForm({
     givenName: string;
     middleName?: string;
     familyName: string;
+    suffix?: string;
+    maidenName?: string;
     slug?: string;
     email?: string;
     altEmail?: string;
@@ -75,6 +78,8 @@ function AddMemberForm({
   const [givenName, setGivenName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [familyName, setFamilyName] = useState("");
+  const [suffix, setSuffix] = useState("");
+  const [maidenName, setMaidenName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [email, setEmail] = useState("");
@@ -100,6 +105,8 @@ function AddMemberForm({
       givenName,
       middleName: middleName || undefined,
       familyName,
+      suffix: suffix || undefined,
+      maidenName: maidenName || undefined,
       slug: previewSlug || undefined,
       email: email || undefined,
       altEmail: altEmail || undefined,
@@ -129,6 +136,12 @@ function AddMemberForm({
         <Label htmlFor="familyName">Family name</Label>
         <Input id="familyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
       </div>
+      <SuffixMaidenNameFields
+        suffix={suffix}
+        maidenName={maidenName}
+        onSuffixChange={setSuffix}
+        onMaidenNameChange={setMaidenName}
+      />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="memberSlug">Slug</Label>
         <Input
@@ -287,6 +300,8 @@ function MemberEditor({
     givenName?: string;
     middleName?: string;
     familyName?: string;
+    suffix?: string;
+    maidenName?: string;
     preferredName?: string;
     familyTitle?: string;
     slug?: string;
@@ -319,6 +334,8 @@ function MemberEditor({
   const [givenName, setGivenName] = useState(member.person.givenName);
   const [middleName, setMiddleName] = useState(member.person.middleName);
   const [familyName, setFamilyName] = useState(member.person.familyName);
+  const [suffix, setSuffix] = useState(member.person.suffix ?? "");
+  const [maidenName, setMaidenName] = useState(member.person.maidenName ?? "");
   const [preferredName, setPreferredName] = useState(member.person.preferredName ?? "");
   const [familyTitle, setFamilyTitle] = useState(member.person.familyTitle ?? "");
   const [slug, setSlug] = useState(member.person.slug);
@@ -344,6 +361,8 @@ function MemberEditor({
             givenName,
             middleName,
             familyName,
+            suffix,
+            maidenName,
             preferredName,
             familyTitle,
             altEmail,
@@ -391,6 +410,13 @@ function MemberEditor({
               <Input id="editFamilyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} />
             </div>
           </div>
+          <SuffixMaidenNameFields
+            idPrefix="edit"
+            suffix={suffix}
+            maidenName={maidenName}
+            onSuffixChange={setSuffix}
+            onMaidenNameChange={setMaidenName}
+          />
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="editPreferredName">Preferred name</Label>
@@ -429,10 +455,14 @@ function MemberEditor({
           </div>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          {member.person.phone ? `${member.person.phone} · ` : ""}
-          {member.person.birthDate ?? ""}
-        </p>
+        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+          {member.person.suffix ? <p>Suffix: {member.person.suffix}</p> : null}
+          {member.person.maidenName ? <p>Maiden name: {member.person.maidenName}</p> : null}
+          <p>
+            {member.person.phone ? `${member.person.phone} · ` : ""}
+            {member.person.birthDate ?? ""}
+          </p>
+        </div>
       )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="editSlug">Slug</Label>

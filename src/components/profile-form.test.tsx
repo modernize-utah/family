@@ -68,6 +68,20 @@ describe("profile details avatar", () => {
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ familyTitle: "Mom" }));
   });
 
+  it("saves an optional suffix and maiden name", () => {
+    render(<ProfileForm />);
+
+    const suffix = screen.getByLabelText("Suffix");
+    const maidenName = screen.getByLabelText("Maiden name");
+    expect(suffix).not.toBeRequired();
+    expect(maidenName).not.toBeRequired();
+    fireEvent.change(suffix, { target: { value: "Jr." } });
+    fireEvent.change(maidenName, { target: { value: "Byron" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ suffix: "Jr.", maidenName: "Byron" }));
+  });
+
   it("previews and saves the profile color", () => {
     const { container } = render(<ProfileForm />);
     const save = screen.getByRole("button", { name: "Save details" });

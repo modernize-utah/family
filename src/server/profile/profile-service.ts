@@ -36,6 +36,8 @@ function profileFromPerson(person: Person, userId: string): Profile {
     givenName: person.givenName,
     middleName: person.middleName,
     familyName: person.familyName,
+    suffix: person.suffix ?? "",
+    maidenName: person.maidenName ?? "",
     preferredName: person.preferredName ?? "",
     familyTitle: person.familyTitle ?? "",
     profileColor: person.profileColor ?? null,
@@ -91,6 +93,8 @@ export function normalizeProfileInput(input: ProfileInput, { completing = false 
     givenName,
     middleName: trim(input.middleName, 80, "Middle name"),
     familyName,
+    suffix: trim(input.suffix, 80, "Suffix"),
+    maidenName: trim(input.maidenName, 80, "Maiden name"),
     preferredName: trim(input.preferredName, 80, "Preferred name"),
     familyTitle: trim(input.familyTitle, 80, "Family title"),
     profileColor: normalizeProfileColor(input.profileColor),
@@ -141,7 +145,8 @@ export function createProfileService() {
       const person = (await findPersonForUser(userId)) ?? (await ensurePersonForUser({ id: userId }));
       return {
         userId,
-        profile,
+        // The profile may have been loaded before this person was claimed.
+        profile: { ...profile, suffix: person.suffix ?? "", maidenName: person.maidenName ?? "" },
         person,
         onboardingComplete: Boolean(profile.onboardingCompletedAt),
         familyCount: await countFamiliesForUser(userId),
@@ -166,7 +171,7 @@ export function createProfileService() {
           return await updateCurrentPersonProfile(userId, next);
         }
         await ensureProfile({ id: userId });
-        if (next.familyTitle !== undefined || next.profileColor !== undefined) {
+        if (next.familyTitle !== undefined || next.profileColor !== undefined || next.suffix !== undefined || next.maidenName !== undefined) {
           await ensurePersonForUser({ id: userId });
         }
         return await updateProfile(userId, next);
@@ -215,6 +220,9 @@ export function createProfileService() {
       }
       await ensureProfile({ id: userId });
       await ensurePersonForUser({ id: userId });
+      // Blank onboarding fields keep the suffix and maiden name the family already set.
+      next.suffix = next.suffix || undefined;
+      next.maidenName = next.maidenName || undefined;
       if (!next.preferredName) {
         // Onboarding starts blank, so keep a preferred name the family already set.
         const person = await findPersonForUser(userId);

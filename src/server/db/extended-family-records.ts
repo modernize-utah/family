@@ -59,7 +59,10 @@ async function mapContact(db: DirectoryDb, userId: string, row: Row): Promise<Ex
   const familyId = asString(row.familyId);
   const personRow = await db.person.findFirst({ where: { id: personId } });
   const membership = await db.familyMembership.findFirst({ where: { familyId, personId } });
+  // Suffix and maiden name are member fields, and directory entries skip visibility checks.
   const person = mapPerson(personRow ?? { id: personId });
+  delete person.suffix;
+  delete person.maidenName;
   const contactEmail = asString(row.contactEmail);
   if (contactEmail && !person.email) {
     person.email = contactEmail;

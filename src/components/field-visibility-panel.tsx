@@ -10,6 +10,8 @@ const BUILTIN_LABELS: Record<BuiltinFieldKey, string> = {
   givenName: "Given name",
   middleName: "Middle name",
   familyName: "Family name",
+  suffix: "Suffix",
+  maidenName: "Maiden name",
   preferredName: "Preferred name",
   displayName: "Display name",
   bio: "Biography",

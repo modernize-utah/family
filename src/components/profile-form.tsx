@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
+import { SuffixMaidenNameFields } from "@/components/suffix-maiden-name-fields";
 import { ProfileColorPicker } from "@/components/profile-color-picker";
 import { ProfilePicUploader } from "@/components/profile-pic-uploader";
 import { AddressesPanel } from "@/components/addresses-panel";
@@ -27,6 +28,8 @@ function ProfileFields({
   const [givenName, setGivenName] = useState(profile.givenName);
   const [middleName, setMiddleName] = useState(profile.middleName);
   const [familyName, setFamilyName] = useState(profile.familyName);
+  const [suffix, setSuffix] = useState(profile.suffix ?? "");
+  const [maidenName, setMaidenName] = useState(profile.maidenName ?? "");
   const [preferredName, setPreferredName] = useState(profile.preferredName);
   const [familyTitle, setFamilyTitle] = useState(profile.familyTitle ?? "");
   const [birthDate, setBirthDate] = useState(profile.birthDate ?? "");
@@ -42,6 +45,8 @@ function ProfileFields({
       givenName,
       middleName,
       familyName,
+      suffix,
+      maidenName,
       preferredName,
       familyTitle,
       birthDate: birthDate || null,
@@ -82,6 +87,12 @@ function ProfileFields({
               <Input id="familyName" value={familyName} onChange={(event) => setFamilyName(event.target.value)} required />
             </div>
           </div>
+          <SuffixMaidenNameFields
+            suffix={suffix}
+            maidenName={maidenName}
+            onSuffixChange={setSuffix}
+            onMaidenNameChange={setMaidenName}
+          />
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="preferredName">Preferred name</Label>

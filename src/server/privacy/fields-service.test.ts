@@ -1,7 +1,8 @@
 import type { Actor } from "@/server/auth/actor";
 import { UNLOCK_COOKIE } from "@/server/privacy/constants";
 import { encryptSecret, fieldToken } from "@/server/privacy/crypto";
-import { createFieldsService } from "@/server/privacy/fields-service";
+import type { FamilyMember } from "@/server/family/types";
+import { createFieldsService, redactMemberPerson, redactMemberSuffixAndMaidenName } from "@/server/privacy/fields-service";
 import { createUnlockGrant } from "@/server/privacy/unlock";
 
 const mockFields: Record<string, Record<string, unknown>> = {};
@@ -35,6 +36,7 @@ jest.mock("../db/privacy-records", () => ({
       { personId: "sib", image: "sib.jpg", visibility: "immediate" },
       { personId: "cousin", image: "cousin.jpg", visibility: "immediate" },
     ].filter((row) => ids.includes(row.personId)),
+  listVisibilities: async () => ({ suffix: "immediate", maidenName: "private", phone: "private" }),
   findCustomField: async (_user: string, id: string) => mockFields[id] ?? null,
   findTemplate: async () => ({ id: "t", secret: true, visibility: "immediate" }),
   createCustomField: () => mockWrite(),
@@ -71,6 +73,13 @@ it("returns only the profile images the viewer may see", async () => {
     ["sib", "sib.jpg"],
   ]);
   expect((await service.visibleImages(browser, [])).size).toBe(0);
+});
+
+it("applies visibility to a member's suffix and maiden name", async () => {
+  const member = { personId: "sib", person: { id: "sib", givenName: "Ada", suffix: "II", maidenName: "Byron", phone: "555" } } as FamilyMember;
+  expect((await redactMemberPerson(browser, member)).person).toMatchObject({ suffix: "II", maidenName: "", phone: "" });
+  const [partial] = await redactMemberSuffixAndMaidenName("u", [member]);
+  expect(partial.person).toMatchObject({ suffix: "II", maidenName: "", phone: "555" });
 });
 
 it.each(["jwt", "oauth", "api-key"] as const)("blocks %s callers from changing secrets", async (method) => {

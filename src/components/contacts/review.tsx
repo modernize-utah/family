@@ -1,14 +1,18 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AddressFields, BLANK_ADDRESS, Check, ErrorText, errorText, Field, Select, SelectField } from "@/components/contacts/fields";
+import { MergeDialog, type MergeDraft, type MergeTarget } from "@/components/contacts/merge-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { transferPost, useRefreshAfterImport } from "@/hooks/use-contact-transfer";
+import { MATCH_REASONS } from "@/lib/contacts/duplicates";
+import { applyMerge, validateMerge, type MergeChanges } from "@/lib/contacts/merge";
 import { applyEdits, contactName, missingAddressFields } from "@/lib/contacts/normalize";
 import { describeRelation, treeIndex, treeSubset } from "@/lib/contacts/tree";
 import {
@@ -24,16 +28,31 @@ import {
   type ImportAction,
   type ImportResult,
   type ImportRow,
-  type MatchReason,
 } from "@/lib/contacts/types";
 import { householdName } from "@/lib/person-name";
+import { cn } from "@/lib/utils";
 import type { FamilyMember } from "@/server/family/types";
 
 type Contact = DraftView["contacts"][number];
-type RowState = { selected: boolean; action: ImportAction; destination: ContactDestination; sendInvite: boolean; edits: Partial<ContactDetails>; open: boolean };
+type Merge = { targetId: string; changes: MergeChanges; draft: MergeDraft };
+/** A repeat folded into an earlier entry, with that entry's edits from before so it can be undone. */
+type Fold = { into: string; before: Partial<ContactDetails>; order: number };
+type RowState = {
+  selected: boolean;
+  action: ImportAction;
+  destination: ContactDestination;
+  sendInvite: boolean;
+  edits: Partial<ContactDetails>;
+  open: boolean;
+  targetId?: string;
+  merge?: Merge;
+  fold?: Fold;
+};
 
 const PAGE = 50;
-const REASONS: Record<MatchReason, string> = { email: "same email", phone: "same phone", "name-birthdate": "same name and birthday" };
+const WARNING = "border-amber-500/50 bg-amber-500/10";
+const WARNING_ICON = "size-4 shrink-0 text-amber-600 dark:text-amber-400";
+const changeCount = (c: MergeChanges) => Object.keys(c).filter((k) => k !== "addresses").length + (c.addresses?.length ?? 0);
 const isDone = (r?: ImportResult | null) => r?.status === "added" || r?.status === "updated";
 const plural = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 const withCountry = (a: ContactAddress, country: string) => (a.country || !country.trim() ? a : { ...a, country: country.trim() });
@@ -41,7 +60,7 @@ const withCountry = (a: ContactAddress, country: string) => (a.country || !count
 function initialRows(draft: DraftView) {
   const preselect = draft.contacts.length <= PRESELECT_MAX_PEOPLE && !draft.links.length;
   return Object.fromEntries(
-    draft.contacts.map((c) => [c.key, { selected: preselect && !isDone(c.result), action: c.match ? "skip" : "add", destination: "directory", sendInvite: false, edits: {}, open: false } as RowState]),
+    draft.contacts.map((c) => [c.key, { selected: preselect && !isDone(c.result), action: c.match || c.repeatOf ? "skip" : "add", targetId: c.match?.personId, destination: "directory", sendInvite: false, edits: {}, open: false } as RowState]),
   );
 }
 
@@ -78,7 +97,10 @@ export function Review({
     const start = initialRows(draft);
     if (rootKey) {
       const subset = treeSubset(draft.links, rootKey, 2);
-      for (const c of draft.contacts) start[c.key].selected = subset.has(c.key) && c.key !== rootKey && !isDone(c.result);
+      for (const c of draft.contacts) {
+        start[c.key].selected = subset.has(c.key) && c.key !== rootKey && !isDone(c.result);
+        if (!c.match && c.repeatOf?.key === rootKey) start[c.key].action = "add";
+      }
     }
     return start;
   });
@@ -94,6 +116,9 @@ export function Review({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [finished, setFinished] = useState(false);
   const [error, setError] = useState("");
+  const [onlyDuplicates, setOnlyDuplicates] = useState(false);
+  const [merging, setMerging] = useState("");
+  const byKey = useMemo(() => new Map(draft.contacts.map((c) => [c.key, c])), [draft.contacts]);
 
   const groups = useMemo(() => [...new Set(draft.contacts.flatMap((c) => c.groups))].sort(), [draft.contacts]);
   const needsCountry = draft.contacts.some((c) => c.addresses.some((a) => !a.country));
@@ -108,22 +133,117 @@ export function Review({
     return { ...d, addresses };
   };
 
+  const matchesOf = (c: Contact) => c.matches ?? (c.match ? [c.match] : []);
+  const repeatOf = (c: Contact) => (!c.match && c.repeatOf && c.repeatOf.key !== rootKey ? c.repeatOf : null);
+  const isDuplicate = (c: Contact) => Boolean(c.match || repeatOf(c));
+  const matchOf = (c: Contact) => matchesOf(c).find((m) => m.personId === rows[c.key].targetId) ?? c.match;
+  const duplicates = draft.contacts.filter((c) => c.key !== rootKey && isDuplicate(c) && !isDone(results[c.key]));
+
+  /** The person this entry would merge into, including merges chosen for earlier entries. */
+  function targetFor(c: Contact, personId: string): MergeTarget | null {
+    const person = draft.matchedPeople?.[personId];
+    if (!person) return null;
+    const d = detailsFor(c);
+    const fromTree = Boolean(rootKey) && (!c.relationship || c.relationship === derived(c)) && d.relationship === derived(c);
+    const relatedTo = fromTree ? rootPersonId : selfId;
+    let existing = { ...person.details, relationship: person.relationships[relatedTo] ?? "" };
+    for (const other of draft.contacts) {
+      if (other.key === c.key) break;
+      const o = rows[other.key];
+      if (o.action === "merge" && o.merge?.targetId === personId && (o.selected || isDone(results[other.key]))) existing = applyMerge(existing, o.merge.changes);
+    }
+    const reason = matchesOf(c).find((m) => m.personId === personId)?.reason;
+    return {
+      id: personId,
+      name: person.name,
+      label: `${person.name}${reason ? ` (${MATCH_REASONS[reason]})` : ""}`,
+      existing,
+      rules: { lockEmail: person.household, directory: person.directory },
+      locked: person.canMerge
+        ? undefined
+        : person.self
+          ? "This looks like you. Update your own details from your profile."
+          : `${person.name} manages their own details, so they can't be changed by an import.`,
+    };
+  }
+
+  function repeatTarget(c: Contact): MergeTarget | null {
+    const repeat = repeatOf(c);
+    const first = repeat && byKey.get(repeat.key);
+    if (!first || isDone(results[first.key])) return null;
+    const name = contactName(detailsFor(first)) || repeat.name;
+    return {
+      id: first.key,
+      name,
+      label: name,
+      existing: detailsFor(first),
+      rules: { lockEmail: false, directory: rows[first.key].destination === "directory" },
+    };
+  }
+
+  function confirmMerge(c: Contact, targetId: string, changes: MergeChanges, mergeDraft: MergeDraft) {
+    setMerging("");
+    if (c.match) {
+      update(c.key, { action: "merge", selected: true, open: false, targetId, merge: { targetId, changes, draft: mergeDraft } });
+      return;
+    }
+    setRows((current) => {
+      const first = current[targetId];
+      const order = Math.max(0, ...Object.values(current).map((r) => r.fold?.order ?? 0)) + 1;
+      const merged = applyMerge(detailsFor(byKey.get(targetId)!), changes);
+      return {
+        ...current,
+        [targetId]: { ...first, selected: true, action: "add", edits: { ...first.edits, ...changes, addresses: merged.addresses } },
+        [c.key]: { ...current[c.key], selected: true, open: false, action: "skip", fold: { into: targetId, before: first.edits, order } },
+      };
+    });
+  }
+
+  function undoFold(key: string) {
+    setRows((current) => {
+      const fold = current[key].fold!;
+      return { ...current, [fold.into]: { ...current[fold.into], edits: fold.before }, [key]: { ...current[key], fold: undefined } };
+    });
+  }
+  const latestFold = new Map<string, number>();
+  for (const r of Object.values(rows)) if (r.fold) latestFold.set(r.fold.into, Math.max(latestFold.get(r.fold.into) ?? 0, r.fold.order));
+
   const query = search.trim().toLowerCase();
   const visible = draft.contacts.filter((c) => {
     if (c.key === rootKey) return false;
+    if (onlyDuplicates && duplicates.length && (!isDuplicate(c) || isDone(results[c.key]))) return false;
     if (group && !c.groups.includes(group)) return false;
     if (!query) return true;
     const d = { ...c, ...rows[c.key].edits };
     return `${contactName(d)} ${d.preferredName} ${d.email} ${d.phone}`.toLowerCase().includes(query);
   });
-  const chosen = draft.contacts.filter((c) => c.key !== rootKey && rows[c.key].selected && !isDone(results[c.key]));
+  const willSave = (key: string) => key !== rootKey && (isDone(results[key]) || (rows[key].selected && rows[key].action !== "skip"));
+  const chosen = draft.contacts.filter((c) => {
+    const r = rows[c.key];
+    if (c.key === rootKey || isDone(results[c.key])) return false;
+    return r.fold ? willSave(r.fold.into) : r.selected;
+  });
   const saving = chosen.filter((c) => rows[c.key].action !== "skip");
+  const addingAnyway = saving.filter((c) => rows[c.key].action === "add" && isDuplicate(c)).length;
   const savedCount = Object.values(results).filter(isDone).length;
   const remaining = IMPORT_MAX_PEOPLE - savedCount;
   const problems = new Map<string, string>();
   for (const c of saving) {
-    const checked = applyEdits(c, prepared(c));
+    const { action, merge } = rows[c.key];
+    const target = action === "merge" && merge ? targetFor(c, merge.targetId) : null;
+    const checked = target && merge ? validateMerge(target.existing, merge.changes, target.rules) : applyEdits(c, prepared(c));
     if (typeof checked === "string") problems.set(c.key, checked);
+  }
+
+  function mergeAllDefaults() {
+    setRows((current) => {
+      const next = { ...current };
+      for (const c of duplicates) {
+        const m = matchOf(c);
+        if (m?.canFill && next[c.key].action === "skip") next[c.key] = { ...next[c.key], action: "fill", selected: true };
+      }
+      return next;
+    });
   }
 
   function selectTree(key: string, depth: number) {
@@ -131,7 +251,11 @@ export function Review({
     setGenerations(depth);
     const subset = key ? treeSubset(draft.links, key, depth) : new Set<string>();
     setRows((current) =>
-      Object.fromEntries(draft.contacts.map((c) => [c.key, { ...current[c.key], selected: subset.has(c.key) && c.key !== key && !isDone(results[c.key]) }])),
+      Object.fromEntries(draft.contacts.map((c) => [c.key, {
+          ...current[c.key],
+          selected: subset.has(c.key) && c.key !== key && !isDone(results[c.key]),
+          action: c.match || !c.repeatOf || current[c.key].fold ? current[c.key].action : c.repeatOf.key === key ? "add" : current[c.key].action,
+        }])),
     );
   }
 
@@ -148,11 +272,13 @@ export function Review({
     setFinished(false);
     const payload: ImportRow[] = chosen.map((c) => {
       const r = rows[c.key];
+      if (r.fold) return { key: c.key, action: "skip", destination: r.destination, mergedIntoKey: r.fold.into };
+      if (r.action === "merge" && r.merge) return { key: c.key, action: "merge", destination: r.destination, matchPersonId: r.merge.targetId, details: r.merge.changes };
       return {
         key: c.key,
         action: r.action,
         destination: r.destination,
-        matchPersonId: c.match?.personId,
+        matchPersonId: matchOf(c)?.personId,
         sendInvite: r.sendInvite,
         details: r.action === "skip" ? undefined : prepared(c),
       };
@@ -203,6 +329,31 @@ export function Review({
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
+          {duplicates.length ? (
+            <div role="status" className={cn("flex gap-3 rounded-lg border p-3 text-sm", WARNING)}>
+              <TriangleAlert aria-hidden className={cn(WARNING_ICON, "mt-0.5")} />
+              <div className="flex flex-col gap-2">
+                <div>
+                  <p className="font-medium">
+                    {duplicates.length} possible {duplicates.length === 1 ? "duplicate" : "duplicates"} found
+                  </p>
+                  <p className="text-muted-foreground">
+                    {duplicates.length === 1 ? "This person looks" : "These people look"} like someone already saved or listed earlier in this import. Duplicates are skipped unless you merge them or add them anyway.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" aria-pressed={onlyDuplicates} onClick={() => (setOnlyDuplicates(!onlyDuplicates), setLimit(PAGE))}>
+                    {onlyDuplicates ? "Show everyone" : "Show only duplicates"}
+                  </Button>
+                  {duplicates.some((c) => matchOf(c)?.canFill && rows[c.key].action === "skip") ? (
+                    <Button type="button" variant="outline" size="sm" disabled={busy} onClick={mergeAllDefaults}>
+                      Fill empty fields for all
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : null}
           {draft.warnings.map((w) => (
             <p key={w} className="text-sm text-muted-foreground">
               {w}
@@ -286,23 +437,39 @@ export function Review({
             <Field label={label} type={type} value={d[key]} onValue={(v) => edit({ [key]: v })} />
           );
           const problem = problems.get(c.key);
+          const match = matchOf(c);
+          const repeat = repeatOf(c);
+          const duplicate = Boolean(match || repeat) && !done;
+          const folded = r.fold && !done;
+          const canMerge = match ? match.canFill : Boolean(repeat && !isDone(results[repeat.key]));
           return (
-            <li key={c.key} aria-label={name} className="flex flex-col gap-3 rounded-xl border bg-card p-3">
+            <li key={c.key} aria-label={name} className={cn("flex flex-col gap-3 rounded-xl border bg-card p-3", duplicate && "border-amber-500/50")}>
               <div className="flex flex-wrap items-center gap-3">
-                <input type="checkbox" className="size-4" aria-label={`Select ${name}`} checked={r.selected && !done} disabled={done || busy} onChange={(e) => update(c.key, { selected: e.target.checked })} />
+                <input type="checkbox" className="size-4" aria-label={`Select ${name}`} checked={r.fold ? !done && willSave(r.fold.into) : r.selected && !done} disabled={done || busy || Boolean(r.fold)} onChange={(e) => update(c.key, { selected: e.target.checked })} />
                 <div className="min-w-40 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     {name}
                     {d.relationship ? <Badge variant="outline">{d.relationship}</Badge> : null}
                     {d.deceased ? <Badge variant="outline">Deceased</Badge> : null}
-                    {done ? <Badge variant="secondary">{result.status === "added" ? "Added" : "Updated"}</Badge> : null}
+                    {duplicate ? <Badge variant="outline" className={WARNING}>Possible duplicate</Badge> : null}
+                    {done ? <Badge variant="secondary">{result.status === "added" ? "Added" : result.merged ? "Merged" : "Updated"}</Badge> : null}
                   </p>
                   <p className="text-sm break-words text-muted-foreground">{[d.email, d.phone, d.birthDate].filter(Boolean).join(" · ") || "No contact details"}</p>
                 </div>
-                {!done && c.match ? (
-                  <Select aria-label={`Duplicate action for ${name}`} value={r.action} disabled={busy} onChange={(e) => update(c.key, { action: e.target.value as ImportAction, selected: true })}>
+                {duplicate && !folded ? (
+                  <Select
+                    aria-label={`Duplicate action for ${name}`}
+                    value={r.action}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const action = e.target.value as ImportAction;
+                      if (action === "merge" && (!r.merge || r.merge.targetId !== match?.personId)) setMerging(c.key);
+                      else update(c.key, { action, selected: true });
+                    }}
+                  >
                     <option value="skip">Skip</option>
-                    {c.match.canFill ? <option value="fill">Fill in empty fields</option> : null}
+                    {canMerge ? <option value="merge">Merge fields</option> : null}
+                    {match?.canFill ? <option value="fill">Fill in empty fields</option> : null}
                     <option value="add">Add anyway</option>
                   </Select>
                 ) : null}
@@ -316,16 +483,44 @@ export function Review({
                     ))}
                   </Select>
                 ) : null}
-                {!done ? (
+                {!done && !folded && r.action !== "merge" ? (
                   <Button type="button" variant="ghost" size="sm" aria-expanded={r.open} aria-label={`Edit ${name}`} onClick={() => update(c.key, { open: !r.open })}>
                     {r.open ? "Close" : "Edit"}
                   </Button>
                 ) : null}
               </div>
-              {c.match && !done ? (
-                <p className="text-sm text-muted-foreground">
-                  Possible duplicate of {c.match.name} ({REASONS[c.match.reason]}).{c.match.canFill ? "" : " They manage their own details."}
-                </p>
+              {duplicate ? (
+                <div className={cn("flex flex-wrap items-center gap-2 rounded-lg border p-2.5 text-sm", WARNING)}>
+                  <TriangleAlert aria-hidden className={WARNING_ICON} />
+                  <p className="min-w-48 flex-1">
+                    {match ? (
+                      <>
+                        Possible duplicate of <strong className="font-medium">{match.name}</strong> ({MATCH_REASONS[match.reason]}).
+                        {matchesOf(c).length > 1 ? ` ${matchesOf(c).length - 1} other possible ${matchesOf(c).length === 2 ? "match" : "matches"}.` : ""}
+                        {match.canFill ? "" : draft.matchedPeople?.[match.personId]?.self ? " Update your own details from your profile." : " They manage their own details."}
+                        {r.action === "merge" && r.merge ? ` Ready to merge ${changeCount(r.merge.changes)} ${changeCount(r.merge.changes) === 1 ? "change" : "changes"}.` : ""}
+                      </>
+                    ) : repeat ? (
+                      <>
+                        {folded ? "Merged into " : "Repeats "}
+                        <strong className="font-medium">{repeat.name}</strong>
+                        {folded ? " earlier in this import." : ` earlier in this import (${MATCH_REASONS[repeat.reason]}).`}
+                      </>
+                    ) : null}
+                    {r.action === "add" ? " This will add a separate person." : ""}
+                  </p>
+                  {r.fold ? (
+                    latestFold.get(r.fold.into) === r.fold.order && !isDone(results[r.fold.into]) ? (
+                      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => undoFold(c.key)}>
+                        Undo merge
+                      </Button>
+                    ) : null
+                  ) : canMerge || match ? (
+                    <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`${canMerge ? "Merge" : "Compare"} ${name}`} onClick={() => setMerging(c.key)}>
+                      {!canMerge ? "Compare" : r.action === "merge" ? "Review merge" : "Merge fields"}
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
               {!done && r.action === "add" && r.destination !== "directory" ? (
                 <div className="flex flex-col gap-1.5">
@@ -338,7 +533,7 @@ export function Review({
               {c.dropped.length && !done ? <p className="text-xs text-muted-foreground">Left out: {c.dropped.join("; ")}</p> : null}
               {result?.message && result.status !== "failed" ? <p className="text-sm text-muted-foreground">{result.message}</p> : null}
               <ErrorText>{problem ?? (result?.status === "failed" ? result.message : "")}</ErrorText>
-              {r.open && !done ? (
+              {r.open && !done && !folded && r.action !== "merge" ? (
                 <div className="flex flex-col gap-3 border-t pt-3">
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {text("givenName", "First name")}
@@ -394,8 +589,36 @@ export function Review({
         </Button>
       ) : null}
 
+      {(() => {
+        const c = merging ? byKey.get(merging) : undefined;
+        if (!c) return null;
+        const r = rows[c.key];
+        const match = matchOf(c);
+        const targets = (match ? matchesOf(c).map((m) => targetFor(c, m.personId)) : [repeatTarget(c)]).filter((t): t is MergeTarget => Boolean(t));
+        if (!targets.length) return null;
+        const initial = targets.find((t) => t.id === match?.personId) ?? targets[0];
+        return (
+          <MergeDialog
+            incoming={prepared(c)}
+            targets={targets}
+            initialTargetId={initial.id}
+            initialDraft={r.merge?.targetId === initial.id ? r.merge.draft : undefined}
+            existingLabel={match ? "Saved" : "Earlier entry"}
+            note={match ? undefined : "These two entries in this import will be saved as one person."}
+            onConfirm={(targetId, changes, mergeDraft) => confirmMerge(c, targetId, changes, mergeDraft)}
+            onClose={() => setMerging("")}
+          />
+        );
+      })()}
+
       <div className="sticky bottom-0 z-10 flex flex-col gap-2 rounded-xl border bg-background p-3 shadow-lg">
         <ErrorText>{error}</ErrorText>
+        {addingAnyway && !busy ? (
+          <p className="flex items-center gap-2 text-sm">
+            <TriangleAlert aria-hidden className={WARNING_ICON} />
+            {addingAnyway} possible {addingAnyway === 1 ? "duplicate" : "duplicates"} will be added as {addingAnyway === 1 ? "a separate person" : "separate people"}.
+          </p>
+        ) : null}
         {saving.length > remaining ? <ErrorText>One import can save up to {IMPORT_MAX_PEOPLE} people. Select {plural(Math.max(remaining, 0))} or fewer.</ErrorText> : null}
         {problems.size ? <ErrorText>{plural(problems.size)} {problems.size === 1 ? "needs" : "need"} attention before saving.</ErrorText> : null}
         <div className="flex flex-wrap items-center justify-between gap-2">

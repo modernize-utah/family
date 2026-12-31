@@ -186,6 +186,8 @@ export function useAddMember(familyId: string) {
       givenName: string;
       middleName?: string;
       familyName: string;
+      suffix?: string;
+      maidenName?: string;
       email?: string;
       altEmail?: string;
       phone?: string;
@@ -216,6 +218,8 @@ export function useUpdateMember(familyId: string) {
       givenName?: string;
       middleName?: string;
       familyName?: string;
+      suffix?: string;
+      maidenName?: string;
       preferredName?: string;
       familyTitle?: string;
       altEmail?: string;
@@ -232,6 +236,8 @@ export function useUpdateMember(familyId: string) {
           givenName: input.givenName,
           middleName: input.middleName,
           familyName: input.familyName,
+          suffix: input.suffix,
+          maidenName: input.maidenName,
           preferredName: input.preferredName,
           familyTitle: input.familyTitle,
           altEmail: input.altEmail,

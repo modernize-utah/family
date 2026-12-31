@@ -105,7 +105,7 @@ export type TreeLinkType = "parent_child" | "couple";
 /** For parent_child, `from` is the parent. */
 export type TreeLink = { from: string; to: string; type: TreeLinkType };
 
-export type MatchReason = "email" | "phone" | "name-birthdate";
+export type MatchReason = "email" | "phone" | "name-birthdate" | "name";
 export type ContactMatch = {
   personId: string;
   name: string;
@@ -114,13 +114,33 @@ export type ContactMatch = {
   canFill: boolean;
 };
 
-export type ImportAction = "add" | "fill" | "skip";
+/** An earlier entry in the same import that looks like the same person. */
+export type RepeatMatch = { key: string; name: string; reason: MatchReason };
+
+/** The current details of a matched person, limited to what the importer may see. */
+export type MatchedPerson = {
+  personId: string;
+  name: string;
+  household: boolean;
+  /** Whether notes, relationship, and deceased status are stored for this person. */
+  directory: boolean;
+  canMerge: boolean;
+  self: boolean;
+  details: ContactDetails;
+  /** Relationships already recorded, by household member. */
+  relationships: Record<string, string>;
+};
+
+/** "merge" saves exactly the fields given in `details` onto the matched person. */
+export type ImportAction = "add" | "fill" | "merge" | "skip";
 
 export type ImportRow = {
   key: string;
   action: ImportAction;
   destination: ContactDestination;
   matchPersonId?: string;
+  /** With "skip": this entry was merged into another entry of the same import. */
+  mergedIntoKey?: string;
   sendInvite?: boolean;
   details?: Partial<ContactDetails>;
 };
@@ -129,6 +149,7 @@ export type ImportResult = {
   key: string;
   status: "added" | "updated" | "skipped" | "failed";
   personId?: string;
+  merged?: boolean;
   message?: string;
 };
 
@@ -138,7 +159,16 @@ export type DraftView = {
   id: string;
   source: ImportSource;
   expiresAt: string;
-  contacts: Array<DraftContact & { match: ContactMatch | null; result: ImportResult | null }>;
+  contacts: Array<
+    DraftContact & {
+      match: ContactMatch | null;
+      /** Every possible duplicate, strongest first. The first is `match`. */
+      matches: ContactMatch[];
+      repeatOf: RepeatMatch | null;
+      result: ImportResult | null;
+    }
+  >;
+  matchedPeople: Record<string, MatchedPerson>;
   links: TreeLink[];
   /** Set while a spreadsheet still needs its columns confirmed. */
   sheet: { sheets: string[]; index: number; headers: string[]; sample: string[][]; mapping: string[]; rowCount: number } | null;

@@ -331,6 +331,8 @@ export async function createPersonRecord(
     givenName: string;
     middleName?: string;
     familyName: string;
+    suffix?: string;
+    maidenName?: string;
     preferredName?: string;
     slug?: string;
     email?: string | null;
@@ -342,7 +344,8 @@ export async function createPersonRecord(
 ): Promise<Person> {
   const middleName = input.middleName ?? "";
   const preferredName = input.preferredName ?? "";
-  const displayName = preferredName || [input.givenName, middleName, input.familyName].filter(Boolean).join(" ").trim();
+  const suffix = input.suffix ?? "";
+  const displayName = preferredName || [input.givenName, middleName, input.familyName, suffix].filter(Boolean).join(" ").trim();
   const base = slugFromName(input.slug || personFullName({ ...input, middleName, displayName }), "member");
   let lastError: unknown;
   for (let attempt = 1; attempt <= 50; attempt += 1) {
@@ -358,6 +361,8 @@ export async function createPersonRecord(
             givenName: input.givenName,
             middleName,
             familyName: input.familyName,
+            suffix,
+            maidenName: input.maidenName ?? "",
             preferredName,
             displayName,
             birthDate: input.birthDate ? new Date(input.birthDate) : null,
@@ -414,6 +419,8 @@ export async function updatePersonDetailsRecord(
     givenName?: string;
     middleName?: string;
     familyName?: string;
+    suffix?: string;
+    maidenName?: string;
     preferredName?: string;
     familyTitle?: string;
     slug?: string;
@@ -434,18 +441,21 @@ export async function updatePersonDetailsRecord(
     const givenName = input.givenName ?? asString(current.givenName);
     const middleName = input.middleName ?? asString(current.middleName);
     const familyName = input.familyName ?? asString(current.familyName);
+    const suffix = input.suffix ?? asString(current.suffix);
     await db.person.updateMany({
       where: { id: personId },
       data: {
         givenName,
         middleName,
         familyName,
+        suffix,
+        ...(input.maidenName !== undefined ? { maidenName: input.maidenName } : {}),
         ...(input.preferredName !== undefined ? { preferredName: input.preferredName } : {}),
         ...(input.familyTitle !== undefined ? { familyTitle: input.familyTitle } : {}),
         displayName:
           input.displayName ??
           ((input.preferredName ?? asString(current.preferredName)) ||
-            [givenName, middleName, familyName].filter(Boolean).join(" ").trim()),
+            [givenName, middleName, familyName, suffix].filter(Boolean).join(" ").trim()),
         ...(input.slug !== undefined ? { slug: input.slug } : {}),
         ...(input.altEmail !== undefined ? { altEmail: input.altEmail } : {}),
         ...(input.phone !== undefined ? { phone: input.phone } : {}),

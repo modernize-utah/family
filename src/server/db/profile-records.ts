@@ -37,6 +37,8 @@ export function mapPerson(row: Record<string, unknown>): Person {
     givenName: asString(row.givenName),
     middleName: asString(row.middleName),
     familyName: asString(row.familyName),
+    suffix: asString(row.suffix),
+    maidenName: asString(row.maidenName),
     preferredName: asString(row.preferredName),
     familyTitle: asString(row.familyTitle),
     profileColor: asStringOrNull(row.profileColor),
@@ -48,6 +50,16 @@ export function mapPerson(row: Record<string, unknown>): Person {
   };
 }
 
+/** Profile fields stored only on the person row. */
+function personOnlyFields(person: Record<string, unknown> | null | undefined) {
+  return {
+    suffix: asString(person?.suffix),
+    maidenName: asString(person?.maidenName),
+    familyTitle: asString(person?.familyTitle),
+    profileColor: asStringOrNull(person?.profileColor),
+  };
+}
+
 export async function findProfile(userId: string): Promise<Profile | null> {
   return withScope({ type: "user", userId }, async (db) => {
     const row = await db.profile.findFirst({ where: { userId } });
@@ -55,7 +67,7 @@ export async function findProfile(userId: string): Promise<Profile | null> {
       return null;
     }
     const person = await db.person.findFirst({ where: { userId } });
-    return { ...mapProfile(row), familyTitle: asString(person?.familyTitle), profileColor: asStringOrNull(person?.profileColor) };
+    return { ...mapProfile(row), ...personOnlyFields(person) };
   });
 }
 
@@ -137,7 +149,7 @@ export async function ensureProfile(user: {
         updatedAt: new Date(),
       },
     });
-    return { ...mapProfile(created), familyTitle: asString(person?.familyTitle), profileColor: asStringOrNull(person?.profileColor) };
+    return { ...mapProfile(created), ...personOnlyFields(person) };
   });
 }
 
@@ -204,7 +216,7 @@ export async function updateProfileImage(userId: string, image: string | null): 
     await db.user.updateMany({ where: { id: userId }, data: { image } });
     const updated = await db.profile.findFirst({ where: { userId } });
     const person = await db.person.findFirst({ where: { userId } });
-    return { ...mapProfile(updated ?? current), familyTitle: asString(person?.familyTitle), profileColor: asStringOrNull(person?.profileColor) };
+    return { ...mapProfile(updated ?? current), ...personOnlyFields(person) };
   });
 }
 
@@ -214,6 +226,9 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
     if (!current) {
       throw new Error("Profile is missing");
     }
+    const person = await db.person.findFirst({ where: { userId } });
+    const suffix = input.suffix ?? asString(person?.suffix);
+    const maidenName = input.maidenName ?? asString(person?.maidenName);
     const next = {
       givenName: input.givenName ?? asString(current.givenName),
       middleName: input.middleName ?? asString(current.middleName),
@@ -226,6 +241,7 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
           givenName: input.givenName ?? asString(current.givenName),
           middleName: input.middleName ?? asString(current.middleName),
           familyName: input.familyName ?? asString(current.familyName),
+          suffix,
         }),
       bio: input.bio ?? asString(current.bio),
       birthDate: input.birthDate === undefined ? current.birthDate : input.birthDate ? new Date(input.birthDate) : null,
@@ -235,7 +251,6 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
       image: input.image === undefined ? current.image : input.image,
     };
     await db.profile.updateMany({ where: { userId }, data: next });
-    const person = await db.person.findFirst({ where: { userId } });
     const nextSlug =
       (input.slug ? slugFromName(input.slug, "member") : "") ||
       asString(person?.slug) ||
@@ -255,6 +270,8 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
         middleName: next.middleName,
         familyName: next.familyName,
         preferredName: next.preferredName,
+        suffix,
+        maidenName,
         ...(input.familyTitle !== undefined ? { familyTitle: input.familyTitle } : {}),
         ...(input.profileColor !== undefined ? { profileColor: input.profileColor } : {}),
         displayName: next.displayName,
@@ -272,6 +289,8 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
     const updated = await db.profile.findFirst({ where: { userId } });
     return {
       ...mapProfile(updated ?? current),
+      suffix,
+      maidenName,
       familyTitle: input.familyTitle ?? asString(person?.familyTitle),
       profileColor: input.profileColor !== undefined ? input.profileColor : asStringOrNull(person?.profileColor),
     };
@@ -287,6 +306,8 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
     const givenName = input.givenName ?? asString(person.givenName);
     const middleName = input.middleName ?? asString(person.middleName);
     const familyName = input.familyName ?? asString(person.familyName);
+    const suffix = input.suffix ?? asString(person.suffix);
+    const maidenName = input.maidenName ?? asString(person.maidenName);
     const preferredName = input.preferredName ?? asString(person.preferredName);
     const familyTitle = input.familyTitle ?? asString(person.familyTitle);
     const displayName =
@@ -296,6 +317,7 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
         givenName,
         middleName,
         familyName,
+        suffix,
       });
     const nextSlug =
       (input.slug ? slugFromName(input.slug, "member") : "") ||
@@ -307,6 +329,8 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
         givenName,
         middleName,
         familyName,
+        suffix,
+        maidenName,
         preferredName,
         familyTitle,
         ...(input.profileColor !== undefined ? { profileColor: input.profileColor } : {}),
@@ -326,6 +350,8 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
       givenName: mapped.givenName,
       middleName: mapped.middleName,
       familyName: mapped.familyName,
+      suffix: mapped.suffix ?? "",
+      maidenName: mapped.maidenName ?? "",
       preferredName: mapped.preferredName ?? "",
       familyTitle: mapped.familyTitle ?? "",
       profileColor: mapped.profileColor ?? null,
@@ -353,7 +379,7 @@ export async function completeOnboarding(userId: string, input: ProfileInput): P
       throw new Error("Profile is missing");
     }
     const person = await db.person.findFirst({ where: { userId } });
-    return { ...mapProfile(updated), familyTitle: asString(person?.familyTitle), profileColor: asStringOrNull(person?.profileColor) };
+    return { ...mapProfile(updated), ...personOnlyFields(person) };
   });
 }
 

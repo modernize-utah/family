@@ -1,16 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ADDRESS_MAX_PER_PERSON, type Address } from "@/lib/addresses";
+import { createDuplicateFinder, findRepeats } from "@/lib/contacts/duplicates";
 import { buildGedcom, looksLikeGedcom } from "@/lib/contacts/gedcom";
 import {
   addressKey,
   applyEdits,
   contactName,
-  createMatcher,
   directoryGroupFor,
   isUsableContact,
   line,
   normalizeContact,
 } from "@/lib/contacts/normalize";
+import { validateMerge } from "@/lib/contacts/merge";
 import { buildCsv, guessMapping, parseMapping, sheetToContacts } from "@/lib/contacts/spreadsheet";
 import { canonicalLink, describeRelation, linkKey, treeIndex } from "@/lib/contacts/tree";
 import {
@@ -21,6 +22,7 @@ import {
   IMPORT_MAX_PEOPLE,
   type ContactAddress,
   type ContactDetails,
+  type ContactMatch,
   type DraftContact,
   type DraftView,
   type EntrySubmission,
@@ -29,6 +31,7 @@ import {
   type ImportResult,
   type ImportRow,
   type ImportSource,
+  type MatchedPerson,
   type RawContact,
   type SheetData,
   type TransferStatus,
@@ -130,6 +133,7 @@ type Known = {
   middleName: string;
   familyName: string;
   preferredName: string;
+  maidenName?: string;
   email: string;
   altEmail: string;
   phone: string;
@@ -260,6 +264,7 @@ export function createContactTransferService(deps: TransferDeps) {
         middleName: p.middleName,
         familyName: p.familyName,
         preferredName: p.preferredName ?? "",
+        maidenName: p.maidenName ?? "",
         email: (p.email ?? "").toLowerCase(),
         altEmail: (p.altEmail ?? "").toLowerCase(),
         phone: p.phone ?? "",
@@ -294,7 +299,22 @@ export function createContactTransferService(deps: TransferDeps) {
   }
 
   async function view(ctx: Context, draft: records.DraftRecord, payload: Payload): Promise<DraftView> {
-    const match = payload.contacts.length ? createMatcher([...(await loadKnown(ctx)).known.values()]) : () => null;
+    const finder = createDuplicateFinder(payload.contacts.length ? [...(await loadKnown(ctx)).known.values()] : []);
+    const repeats = findRepeats(payload.contacts, payload.links.length > 0);
+    const matchedPeople: Record<string, MatchedPerson> = {};
+    const toMatch = (person: Known, reason: ContactMatch["reason"]): ContactMatch => {
+      matchedPeople[person.id] ??= {
+        personId: person.id,
+        name: person.name,
+        household: person.household,
+        directory: Boolean(person.entry),
+        canMerge: person.editable,
+        self: person.id === ctx.personId,
+        details: detailsOf({ ...person, notes: person.entry?.notes ?? "", relationship: "" }),
+        relationships: Object.fromEntries((person.entry?.relationships ?? []).map((r) => [r.memberPersonId, r.relationship])),
+      };
+      return { personId: person.id, name: person.name, reason, household: person.household, canFill: person.editable };
+    };
     const index = payload.sheetIndex ?? 0;
     const sheet = payload.sheets?.[index];
     return {
@@ -302,15 +322,12 @@ export function createContactTransferService(deps: TransferDeps) {
       source: draft.source,
       expiresAt: draft.expiresAt,
       contacts: payload.contacts.map((c) => {
-        const found = match(c);
-        return {
-          ...c,
-          match: found
-            ? { personId: found.person.id, name: found.person.name, reason: found.reason, household: found.person.household, canFill: found.person.editable }
-            : null,
-          result: draft.results[c.key] ?? null,
-        };
+        const result = draft.results[c.key] ?? null;
+        const done = result?.status === "added" || result?.status === "updated";
+        const matches = done ? [] : finder.find(c).map((m) => toMatch(m.person, m.reason));
+        return { ...c, match: matches[0] ?? null, matches, repeatOf: repeats.get(c.key) ?? null, result };
       }),
+      matchedPeople,
       links: payload.links,
       sheet: sheet
         ? {
@@ -388,13 +405,79 @@ export function createContactTransferService(deps: TransferDeps) {
         }
       };
 
+      const mergeRow = async (row: ImportRow, key: string, target: Known): Promise<ImportResult> => {
+        if (!target.editable) throw new ForbiddenError(`${target.name} manages their own details`);
+        const contact = byKey.get(key)!;
+        const described = root ? describeRelation(index, rootKey, key, contact.sex) : null;
+        const wanted = row.details?.relationship;
+        const fromTree = Boolean(root && described && (!contact.relationship || contact.relationship === described.label) && wanted === described.label);
+        const relatedTo = fromTree && root ? root.id : ctx.personId;
+        const current = (target.entry?.relationships ?? []).map(({ memberPersonId, relationship }) => ({ memberPersonId, relationship }));
+        const existing = detailsOf({
+          ...target,
+          notes: target.entry?.notes ?? "",
+          relationship: current.find((r) => r.memberPersonId === relatedTo)?.relationship ?? "",
+        });
+        const changes = validateMerge(existing, row.details, { lockEmail: target.household, directory: Boolean(target.entry) });
+        if (typeof changes === "string") throw new ValidationError(changes);
+
+        const { email, birthDate, sex, notes, relationship, deceased, addresses = [], ...plain } = changes;
+        const patch: Partial<NewPerson> = { ...plain };
+        if (birthDate !== undefined) patch.birthDate = birthDate || null;
+        if (sex !== undefined) patch.sex = sex || null;
+        const entryPatch: Parameters<TransferDeps["updateEntry"]>[3] = {};
+        if (email !== undefined) {
+          const holder = email ? [...known.values()].find((k) => k.id !== target.id && k.email === email) : undefined;
+          if (holder) throw new ConflictError(`${holder.name} already uses this email. Keep the current email or save it as the alternate.`);
+          if (target.entry?.contactEmail || (email && (await deps.emailTaken(email)))) {
+            entryPatch.contactEmail = email;
+            if (target.entry && !target.entry.contactEmail && target.email) patch.email = null;
+          } else patch.email = email || null;
+        }
+        if (Object.keys(patch).length) await deps.updatePerson(ctx.userId, ctx.familyId, target.id, patch);
+        Object.assign(target, plain, {
+          email: email ?? target.email,
+          birthDate: birthDate ?? target.birthDate,
+          sex: sex ?? target.sex,
+          deceased: deceased ?? target.deceased,
+        });
+        if (target.entry) {
+          if (notes !== undefined) entryPatch.notes = notes;
+          if (deceased !== undefined) entryPatch.deceased = deceased;
+          if (relationship !== undefined) {
+            entryPatch.relationships = [...current.filter((r) => r.memberPersonId !== relatedTo), ...(relationship ? [{ memberPersonId: relatedTo, relationship }] : [])];
+          }
+          if (Object.keys(entryPatch).length) await deps.updateEntry(ctx.userId, ctx.familyId, target.entry.id, entryPatch);
+          const { relationships, ...saved } = entryPatch;
+          target.entry = {
+            ...target.entry,
+            ...saved,
+            relationships: relationships ? relationships.map((r) => ({ id: "", memberName: "", label: "", ...r })) : target.entry.relationships,
+          };
+        }
+        await saveAddresses(target.id, addresses, target.addresses);
+        target.addresses = [...target.addresses, ...addresses];
+        return { key, status: "updated", personId: target.id, merged: true, message: `Merged into ${target.name}` };
+      };
+
       const saveRow = async (row: ImportRow, contact: DraftContact): Promise<ImportResult> => {
         const { key } = contact;
         const target = typeof row.matchPersonId === "string" ? known.get(row.matchPersonId) : undefined;
+        if (row.action === "skip" && typeof row.mergedIntoKey === "string") {
+          const into = results[row.mergedIntoKey];
+          if (row.mergedIntoKey === key || !into?.personId || (into.status !== "added" && into.status !== "updated")) {
+            throw new ValidationError("The entry this was merged into has not been saved");
+          }
+          return { key, status: "updated", personId: into.personId, merged: true, message: "Merged with another entry in this import" };
+        }
         if (row.action === "skip") return { key, status: "skipped", ...(target ? { personId: target.id } : {}) };
-        if (row.action !== "add" && row.action !== "fill") throw new ValidationError("Unknown action");
+        if (row.action !== "add" && row.action !== "fill" && row.action !== "merge") throw new ValidationError("Unknown action");
         if (saved() >= IMPORT_MAX_PEOPLE) throw new ValidationError(`One import can add up to ${IMPORT_MAX_PEOPLE} people`);
         if (contact.submissionId && !pending.has(contact.submissionId)) throw new ConflictError("This submission was already handled");
+        if (row.action === "merge") {
+          if (!target) throw new ValidationError("Choose the existing person to update");
+          return mergeRow(row, key, target);
+        }
         const d = applyEdits(contact, row.details);
         if (typeof d === "string") throw new ValidationError(d);
         const sameEmail = d.email ? [...known.values()].find((k) => k.email === d.email) : undefined;
@@ -439,7 +522,7 @@ export function createContactTransferService(deps: TransferDeps) {
           return { key, status: "updated", personId: target.id };
         }
 
-        if (sameEmail) throw new ConflictError(`${sameEmail.name} already uses this email. Fill in their details or remove the email.`);
+        if (sameEmail) throw new ConflictError(`${sameEmail.name} already uses this email. Merge their details or remove the email.`);
         const person: NewPerson = {
           givenName: d.givenName,
           middleName: d.middleName,

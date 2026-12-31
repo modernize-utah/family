@@ -131,6 +131,6 @@ Family owners and editors can import contacts from vCard, CSV, Excel, GEDCOM, AI
 | `npm run dev` | Next.js dev server |
 | `npm run build` | Generate Prisma Client and build Next.js. Production Vercel builds also run `prisma migrate deploy`. |
 | `npm test` | Jest |
-| `npm run test:db` | Important information tests against the local database in `MEMBER_INFO_TEST_DATABASE_URL` |
+| `npm run test:db` | Important information and add-member tests against the local database in `MEMBER_INFO_TEST_DATABASE_URL` |
 | `npm run db:migrate` | Apply SQL migrations |
 | `npm run db:seed` | Insert the demo tenant |

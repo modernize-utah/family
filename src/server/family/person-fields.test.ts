@@ -8,6 +8,20 @@ describe("person fields", () => {
     );
   });
 
+  it("adds a suffix to the display name but keeps a preferred name", () => {
+    expect(displayNameFrom({ givenName: "Byron", familyName: "Lovelace", suffix: "Jr." })).toBe("Byron Lovelace Jr.");
+    expect(displayNameFrom({ preferredName: "By", givenName: "Byron", suffix: "Jr." })).toBe("By");
+    expect(displayNameFrom({ suffix: "Jr." })).toBe("");
+  });
+
+  it("treats suffix and maiden name as optional", () => {
+    const blank = normalizePersonDetails({ givenName: "Ada" });
+    expect(blank.suffix).toBeUndefined();
+    expect(blank.maidenName).toBeUndefined();
+    expect(normalizePersonDetails({ suffix: " III ", maidenName: " Byron " })).toMatchObject({ suffix: "III", maidenName: "Byron" });
+    expect(() => normalizePersonDetails({ maidenName: "a".repeat(81) })).toThrow(ValidationError);
+  });
+
   it("accepts male and female and stores capital casing", () => {
     expect(canonicalGender("male")).toBe("Male");
     expect(canonicalGender("Female")).toBe("Female");

@@ -29,6 +29,8 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
     ["Given name", profile.givenName],
     ["Middle name", profile.middleName],
     ["Family name", profile.familyName],
+    ["Suffix", profile.suffix],
+    ["Maiden name", profile.maidenName],
     ["Birth date", profile.birthDate],
     ["Gender", profile.sex],
     ["Phone", profile.phone],
