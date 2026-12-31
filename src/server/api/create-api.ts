@@ -14,6 +14,8 @@ import type { MemberInfoService } from "@/server/member-info/member-info-service
 import { registerInterestsRoutes } from "@/server/api/interests-routes";
 import { registerContactsRoutes } from "@/server/api/contacts-routes";
 import { registerExtendedFamilyRoutes } from "@/server/api/extended-family-routes";
+import { registerPedigreeRoutes } from "@/server/api/pedigree-routes";
+import type { PedigreeService } from "@/server/pedigree/pedigree-service";
 import { registerContactTransferRoutes } from "@/server/api/contact-transfer-routes";
 import type { ContactTransferService } from "@/server/contacts-transfer/service";
 import type { ExtendedFamilyService } from "@/server/extended-family/extended-family-service";
@@ -315,6 +317,7 @@ export function createApi(deps: {
   memberInfo?: MemberInfoService;
   contacts?: ContactsService;
   extendedFamily?: ExtendedFamilyService;
+  pedigree?: PedigreeService;
   contactTransfer?: ContactTransferService;
   recipes?: RecipesService;
   turns?: TurnService;
@@ -1014,6 +1017,7 @@ export function createApi(deps: {
   registerMemberInfoRoutes(app, deps.memberInfo);
   registerContactsRoutes(app, deps.contacts);
   registerExtendedFamilyRoutes(app, deps.extendedFamily);
+  registerPedigreeRoutes(app, deps.pedigree);
   registerContactTransferRoutes(app, deps.contactTransfer);
   registerRecipesRoutes(app, deps.recipes);
   registerDashboardRoutes(app, deps.dashboard, deps.weather);

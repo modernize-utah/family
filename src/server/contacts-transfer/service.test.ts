@@ -318,7 +318,7 @@ describe("sources", () => {
     const content = "0 HEAD\n0 @1@ INDI\n1 NAME Ada /Ray/\n0 @2@ INDI\n1 NAME Old /Ray/\n1 SEX M\n1 DEAT Y\n0 @F@ FAM\n1 HUSB @2@\n1 CHIL @1@\n0 TRLR";
     const d = await service.preview(owner, "f1", { content });
     const { results } = await service.commit(owner, "f1", d.id, { rows: [add("c2")], rootKey: "c1", rootPersonId: "p1" });
-    expect(tree).toEqual([{ from: results[0].personId, to: "p1", type: "parent_child" }]);
+    expect(tree).toEqual([{ from: results[0].personId, to: "p1", type: "parent_child", subtype: "biological" }]);
     expect(deps.createDirectoryPerson.mock.calls[0][3]).toMatchObject({ relationship: "parents", deceased: true, relationships: [{ memberPersonId: "p1", relationship: "Dad" }] });
     expect((await service.export(owner, "f1", { format: "gedcom" })).content.match(/ FAM\r/g)).toHaveLength(2);
   });

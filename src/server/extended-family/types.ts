@@ -49,5 +49,6 @@ export type ExtendedFamilyContactInput = {
   relationship?: string;
   emergencyPriority?: string;
   notes?: string | null;
+  deceased?: boolean;
   relationships?: Array<{ memberPersonId: string; relationship: string; relatedThrough?: string }>;
 };

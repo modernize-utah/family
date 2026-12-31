@@ -1,5 +1,6 @@
-import type { EntryLink, ImportResult, ImportSource, TreeLink, TreeLinkType } from "@/lib/contacts/types";
-import { asIso, asString } from "@/server/db/map";
+import { canonicalLink, defaultSubtype } from "@/lib/contacts/tree";
+import type { EntryLink, ImportResult, ImportSource, TreeLink, TreeLinkSubtype, TreeLinkType } from "@/lib/contacts/types";
+import { asIso, asString, isUniqueConflict } from "@/server/db/map";
 import { createId, withScope, type ScopedClient } from "@/server/db/scoped";
 
 type Row = Record<string, unknown>;
@@ -117,21 +118,40 @@ export async function claimContactExtraction(userId: string, familyId: string, l
   });
 }
 
+function mapTreeLink(row: Record<string, unknown>): TreeLink {
+  const type = asString(row.type) as TreeLinkType;
+  const subtype = asString(row.subtype, defaultSubtype(type)) as TreeLinkSubtype;
+  return canonicalLink({
+    from: asString(row.fromPersonId),
+    to: asString(row.toPersonId),
+    type,
+    subtype,
+  });
+}
+
 export async function listTreeLinks(userId: string, familyId: string): Promise<TreeLink[]> {
-  return inFamily(userId, familyId, async (db) =>
-    (await db.familyTreeLink.findMany({ where: { familyId } })).map((r) => ({
-      from: asString(r.fromPersonId),
-      to: asString(r.toPersonId),
-      type: asString(r.type) as TreeLinkType,
-    })),
-  );
+  return inFamily(userId, familyId, async (db) => (await db.familyTreeLink.findMany({ where: { familyId } })).map(mapTreeLink));
 }
 
 export async function addTreeLinks(userId: string, familyId: string, links: TreeLink[]) {
   if (!links.length) return;
   await inFamily(userId, familyId, async (db) => {
-    for (const l of links) {
-      await db.familyTreeLink.create({ data: { id: createId("ftl"), familyId, fromPersonId: l.from, toPersonId: l.to, type: l.type } });
+    for (const raw of links) {
+      const link = canonicalLink(raw);
+      try {
+        await db.familyTreeLink.create({
+          data: {
+            id: createId("ftl"),
+            familyId,
+            fromPersonId: link.from,
+            toPersonId: link.to,
+            type: link.type,
+            subtype: link.subtype ?? defaultSubtype(link.type),
+          },
+        });
+      } catch (error) {
+        if (!isUniqueConflict(error)) throw error;
+      }
     }
   });
 }

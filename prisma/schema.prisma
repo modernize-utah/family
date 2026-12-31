@@ -1878,6 +1878,7 @@ model FamilyTreeLink {
   fromPersonId String   @map("from_person_id")
   toPersonId   String   @map("to_person_id")
   type         String
+  subtype      String   @default("biological")
   createdAt    DateTime @default(now()) @map("created_at")
   family       Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
   fromPerson   Person   @relation("FamilyTreeLinkFrom", fields: [fromPersonId], references: [id], onDelete: Cascade)

@@ -112,8 +112,9 @@ export type DraftContact = ContactDetails & {
 };
 
 export type TreeLinkType = "parent_child" | "couple";
+export type TreeLinkSubtype = "biological" | "adoptive" | "step" | "guardian" | "married" | "partnered";
 /** For parent_child, `from` is the parent. */
-export type TreeLink = { from: string; to: string; type: TreeLinkType };
+export type TreeLink = { from: string; to: string; type: TreeLinkType; subtype?: TreeLinkSubtype };
 
 export type MatchReason = "email" | "phone" | "name-birthdate" | "name";
 export type ContactMatch = {

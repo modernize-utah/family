@@ -19,6 +19,7 @@ import { createMemberInfoService } from "@/server/member-info/member-info-servic
 import { createInterestsService } from "@/server/interests/interests-service";
 import { createContactsService } from "@/server/contacts/contacts-service";
 import { createExtendedFamilyService } from "@/server/extended-family/extended-family-service";
+import { createPedigreeService } from "@/server/pedigree/pedigree-service";
 import { contactTransferService } from "@/server/contacts-transfer";
 import { createRecipesService } from "@/server/recipes/recipes-service";
 import { createTurnService } from "@/server/turns/turn-service";
@@ -145,6 +146,10 @@ export function getContactsService() {
 
 export function getExtendedFamilyService() {
   return createExtendedFamilyService(getFamilyService());
+}
+
+export function getPedigreeService() {
+  return createPedigreeService(getFamilyService(), getExtendedFamilyService());
 }
 
 export function getContactTransferService() {

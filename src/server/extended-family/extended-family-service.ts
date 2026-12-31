@@ -293,6 +293,7 @@ export function createExtendedFamilyService(families: FamilyService) {
         relationship,
         emergencyPriority,
         notes: normalizeNotes(input.notes),
+        deceased: input.deceased === true,
       });
       await replaceExtendedFamilyContactRelationships(userId, familyId, created.id, relationships);
       return (await findExtendedFamilyContact(userId, familyId, created.id)) ?? created;

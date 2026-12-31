@@ -1,90 +1,337 @@
 "use client";
 
-import Link from "next/link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CHILD_KINSHIPS, PARENT_KINSHIPS } from "@/server/family/constants";
-import { useFamilyTree } from "@/hooks/use-families";
-import { householdName } from "@/lib/person-name";
-import { OpenFamilyLink } from "@/components/open-family-link";
+import { HomeIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { AddRelativeModal } from "@/components/add-relative-modal";
+import { TreePersonCard } from "@/components/tree-person-card";
+import { Button } from "@/components/ui/button";
+import { useMe } from "@/hooks/use-me";
+import { useAddRelative, usePedigree } from "@/hooks/use-pedigree";
+import { readTreePrefs, toggleId, writeTreePrefs } from "@/lib/pedigree/collapse";
+import { layoutPedigree } from "@/lib/pedigree/layout";
+import type { AddRelativeInput, AddRelativeRelation, CollapseState } from "@/lib/pedigree/types";
+import { cn } from "@/lib/utils";
+
+const MIN_ZOOM = 0.35;
+const MAX_ZOOM = 2.2;
+
+type View = { x: number; y: number; zoom: number };
 
 export function FamilyTree({ familyId }: { familyId: string }) {
-  const tree = useFamilyTree(familyId);
+  const me = useMe();
+  const prefs = useMemo(() => readTreePrefs(familyId), [familyId]);
+  const [rootPersonId, setRootPersonId] = useState(prefs.rootPersonId ?? "");
+  const pedigree = usePedigree(familyId, rootPersonId || undefined);
+  const activeRoot = rootPersonId || pedigree.data?.rootPersonId || "";
+  const addRelative = useAddRelative(familyId);
+  const [collapse, setCollapse] = useState<CollapseState>(prefs.collapse);
+  const [view, setView] = useState<View>({ x: 24, y: 24, zoom: 1 });
+  const [modal, setModal] = useState<{
+    relation: AddRelativeRelation;
+    targetPersonId: string;
+    parentRole?: "father" | "mother" | "parent";
+    personId?: string;
+  } | null>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; viewX: number; viewY: number } | null>(null);
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
 
-  if (tree.isLoading) {
-    return <p className="text-sm text-muted-foreground">Loading tree…</p>;
-  }
-  if (tree.isError || !tree.data) {
-    return <p className="text-sm text-destructive">Tree could not be loaded.</p>;
+  const data = pedigree.data;
+  const homePersonId = me.data?.person.id ?? "";
+
+  useEffect(() => {
+    if (!data) return;
+    writeTreePrefs(familyId, { rootPersonId: data.rootPersonId, collapse });
+  }, [collapse, data, familyId]);
+
+  const layout = useMemo(() => {
+    if (!data) return null;
+    return layoutPedigree({
+      rootPersonId: data.rootPersonId,
+      people: data.people.filter((person) => !data.unplacedPersonIds.includes(person.personId) || person.personId === data.rootPersonId),
+      links: data.links,
+      collapse,
+      canEdit: data.canEdit,
+      mode: "portrait",
+    });
+  }, [collapse, data]);
+
+  const people = useMemo(() => new Map(data?.people.map((person) => [person.personId, person]) ?? []), [data]);
+
+  const fit = useCallback(() => {
+    const box = viewport.current?.getBoundingClientRect();
+    if (!box || !layout) return;
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((box.width - 32) / layout.width, (box.height - 32) / layout.height)));
+    setView({
+      zoom,
+      x: (box.width - layout.width * zoom) / 2,
+      y: (box.height - layout.height * zoom) / 2,
+    });
+  }, [layout]);
+
+  useEffect(() => {
+    fit();
+  }, [fit, data?.rootPersonId]);
+
+  function zoomAt(nextZoom: number, clientX: number, clientY: number) {
+    const box = viewport.current?.getBoundingClientRect();
+    if (!box) return;
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+    const px = clientX - box.left;
+    const py = clientY - box.top;
+    setView((current) => ({
+      zoom,
+      x: px - ((px - current.x) / current.zoom) * zoom,
+      y: py - ((py - current.y) / current.zoom) * zoom,
+    }));
   }
 
-  const parents = tree.data.members.filter((member) => PARENT_KINSHIPS.has(member.kinship));
-  const children = tree.data.members.filter((member) => CHILD_KINSHIPS.has(member.kinship));
-  const others = tree.data.members.filter(
-    (member) => !PARENT_KINSHIPS.has(member.kinship) && !CHILD_KINSHIPS.has(member.kinship),
-  );
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    function onWheel(event: globalThis.WheelEvent) {
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? 1.08 : 0.92;
+      zoomAt(view.zoom * factor, event.clientX, event.clientY);
+    }
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [layout, view.zoom]);
+
+  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    (event.currentTarget as HTMLDivElement).setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 1) {
+      drag.current = { x: event.clientX, y: event.clientY, viewX: view.x, viewY: view.y };
+    }
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      if (a && b) pinch.current = { distance: Math.hypot(a.x - b.x, a.y - b.y), zoom: view.zoom };
+      drag.current = null;
+    }
+  }
+
+  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!pointers.current.has(event.pointerId)) return;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 2 && pinch.current) {
+      const [a, b] = [...pointers.current.values()];
+      if (!a || !b) return;
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      zoomAt(pinch.current.zoom * (distance / pinch.current.distance), (a.x + b.x) / 2, (a.y + b.y) / 2);
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      setView((current) => ({ ...current, x: current.x + (event.clientX - midX) * 0, y: current.y + (event.clientY - midY) * 0 }));
+      return;
+    }
+    if (!drag.current) return;
+    setView((current) => ({
+      ...current,
+      x: drag.current!.viewX + (event.clientX - drag.current!.x),
+      y: drag.current!.viewY + (event.clientY - drag.current!.y),
+    }));
+  }
+
+  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    pointers.current.delete(event.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+    if (pointers.current.size === 0) drag.current = null;
+  }
+
+  async function submitRelative(input: AddRelativeInput) {
+    await addRelative.mutateAsync(input);
+    setModal(null);
+  }
+
+  if (pedigree.isLoading) {
+    return <p className="p-6 text-sm text-muted-foreground">Loading tree…</p>;
+  }
+  if (pedigree.isError || !data || !layout) {
+    return <p className="p-6 text-sm text-destructive">Tree could not be loaded.</p>;
+  }
+
+  const unplaced = data.people.filter((person) => data.unplacedPersonIds.includes(person.personId));
+  const modalTarget = modal ? people.get(modal.targetPersonId) ?? null : null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">{tree.data.family.name} tree</h1>
-        <p className="text-sm text-muted-foreground">
-          Immediate family members and attached extended families.
-        </p>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+        <div>
+          <h1 className="text-lg font-semibold">Family tree</h1>
+          <p className="text-xs text-muted-foreground">Portrait view. Click a person to center the tree on them.</p>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            aria-label="Zoom out"
+            onClick={() => {
+              const box = viewport.current?.getBoundingClientRect();
+              zoomAt(view.zoom * 0.9, (box?.left ?? 0) + (box?.width ?? 0) / 2, (box?.top ?? 0) + (box?.height ?? 0) / 2);
+            }}
+          >
+            <MinusIcon />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            aria-label="Zoom in"
+            onClick={() => {
+              const box = viewport.current?.getBoundingClientRect();
+              zoomAt(view.zoom * 1.1, (box?.left ?? 0) + (box?.width ?? 0) / 2, (box?.top ?? 0) + (box?.height ?? 0) / 2);
+            }}
+          >
+            <PlusIcon />
+          </Button>
+          <Button type="button" size="icon" variant="outline" aria-label="Fit tree" onClick={fit}>
+            <MaximizeIcon />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            aria-label="Return to home person"
+            onClick={() => setRootPersonId(homePersonId || activeRoot)}
+          >
+            <HomeIcon />
+          </Button>
+        </div>
       </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle>Parents</CardTitle>
-            <CardDescription>Partners in this household.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            {parents.map((member) => (
-              <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
-                {householdName(member.person)} · {member.kinship}
-              </Link>
+      <div className="flex min-h-0 flex-1">
+        <div
+          ref={viewport}
+          className="relative min-h-0 flex-1 touch-none overflow-hidden bg-muted/40"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <div
+            className="absolute origin-top-left"
+            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, width: layout.width, height: layout.height }}
+          >
+            <svg className="absolute inset-0" width={layout.width} height={layout.height} aria-hidden>
+              {layout.edges.map((edge) => (
+                <polyline
+                  key={edge.id}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  className="text-border"
+                  points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")}
+                />
+              ))}
+            </svg>
+            {layout.nodes.map((node) => {
+              if (node.kind === "add") {
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    className="absolute rounded-md border border-dashed border-muted-foreground/50 bg-background/80 text-xs text-muted-foreground hover:bg-background"
+                    style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() =>
+                      setModal({
+                        relation: node.slot ?? "child",
+                        targetPersonId: node.targetPersonId ?? data.rootPersonId,
+                        parentRole: node.parentRole,
+                      })
+                    }
+                  >
+                    {node.label}
+                  </button>
+                );
+              }
+              const person = node.personId ? people.get(node.personId) : null;
+              if (!person) return null;
+              return (
+                <div
+                  key={node.id}
+                  className="absolute"
+                  style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  <TreePersonCard
+                    person={person}
+                    selected={person.personId === data.rootPersonId}
+                    onSelect={() => setRootPersonId(person.personId)}
+                  />
+                </div>
+              );
+            })}
+            {layout.ancestorToggles.map((toggle) => (
+              <button
+                key={`anc-${toggle.personId}`}
+                type="button"
+                aria-label={toggle.collapsed ? "Expand ancestors" : "Collapse ancestors"}
+                className="absolute flex size-5 -translate-x-1/2 items-center justify-center rounded-full border bg-background text-[10px]"
+                style={{ left: toggle.x, top: toggle.y }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setCollapse((current) => ({ ...current, ancestors: toggleId(current.ancestors, toggle.personId) }))}
+              >
+                {toggle.collapsed ? "+" : "−"}
+              </button>
             ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Children</CardTitle>
-            <CardDescription>Children in this household.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            {children.map((member) => (
-              <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
-                {householdName(member.person)} · {member.kinship}
-              </Link>
+            {layout.descendantToggles.map((toggle) => (
+              <button
+                key={`des-${toggle.coupleId}`}
+                type="button"
+                aria-label={toggle.collapsed ? "Expand descendants" : "Collapse descendants"}
+                className="absolute flex size-5 -translate-x-1/2 items-center justify-center rounded-full border bg-background text-[10px]"
+                style={{ left: toggle.x, top: toggle.y }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setCollapse((current) => ({ ...current, descendants: toggleId(current.descendants, toggle.coupleId) }))}
+              >
+                {toggle.collapsed ? "+" : "−"}
+              </button>
             ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Others</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            {others.map((member) => (
-              <Link key={member.id} href={`/people/${member.personId}`} className="hover:underline">
-                {householdName(member.person)} · {member.kinship}
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
+        {unplaced.length ? (
+          <aside className="hidden w-56 shrink-0 overflow-y-auto border-l p-3 md:block">
+            <h2 className="text-sm font-medium">Unplaced</h2>
+            <p className="mt-1 text-xs text-muted-foreground">These people are in the family but not yet linked to the home person.</p>
+            <ul className="mt-3 flex flex-col gap-2">
+              {unplaced.map((person) => (
+                <li key={person.personId}>
+                  <button
+                    type="button"
+                    className={cn("w-full rounded-md border px-2 py-1.5 text-left text-sm hover:bg-muted")}
+                    onClick={() =>
+                      data.canEdit
+                        ? setModal({ relation: "parent", targetPersonId: data.rootPersonId, personId: person.personId })
+                        : setRootPersonId(person.personId)
+                    }
+                  >
+                    {person.displayName} {person.familyName}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        ) : null}
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Extended families</CardTitle>
-          <CardDescription>Households attached to this immediate family.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {tree.data.linkedFamilies.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No extended families yet.</p>
-          ) : null}
-          {tree.data.linkedFamilies.map((family) => (
-            <OpenFamilyLink key={family.id} family={family} />
-          ))}
-        </CardContent>
-      </Card>
+      {modal && modalTarget ? (
+        <AddRelativeModal
+          key={`${modal.targetPersonId}-${modal.relation}-${modal.parentRole ?? ""}-${modal.personId ?? ""}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setModal(null);
+          }}
+          target={modalTarget}
+          people={data.people}
+          initialRelation={modal.relation}
+          initialPersonId={modal.personId}
+          parentRole={modal.parentRole}
+          saving={addRelative.isPending}
+          error={addRelative.error instanceof Error ? addRelative.error.message : null}
+          onSubmit={submitRelative}
+        />
+      ) : null}
     </div>
   );
 }

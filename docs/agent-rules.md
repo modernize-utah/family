@@ -29,6 +29,10 @@ When someone wants to suggest a meal:
 
 `calendar_event_create` adds appointments and events whether or not Google Calendar is connected, so there is no need to check `calendar_status` first. Send times with an offset and include the person's `timeZone`. Use `calendar_export` when someone asks for an `.ics` file.
 
+## Family tree
+
+Use `pedigree_get` to read the portrait family tree, including household members, extended family, and parent, child, and spouse links. Pass `rootPersonId` to center the tree on someone other than the signed-in person. Use `pedigree_relation` to describe how any two people on the tree are related. To add a parent, spouse, child, or sibling, call `pedigree_relative_add`. A partner or child of this household can join Members when `destination` is `spouse`, `partner`, `child`, `son`, or `daughter`; otherwise the person is saved to Extended Family. Link two existing people with `pedigree_link_add`. A sibling can be added only when the target already has a parent. Do not invent parent or spouse links from directory labels such as Aunt.
+
 ## Extended family, emergency contacts, and addresses
 
 Family owners and editors keep an extended family directory with as many people as needed. A directory person can be marked as the primary emergency contact, the secondary emergency contact, or an alternate. A person can be a family member or someone who is not a member yet. Relationships are stored from a member to the directory person, such as Mom's Dad. Include `relatedThrough` when the connection goes through another relative, such as a niece related to Jason through his sister. Directory people can have a suffix and maiden name. Invite a directory person to connect their household; do not add them as a member of this family. Members can have several labeled addresses, share one address with other members or directory people, and mark one of them as primary. Do not share addresses or emergency contact details with anyone outside the family.

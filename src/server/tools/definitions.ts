@@ -574,6 +574,45 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
   ),
   extended("connection_accept", "confirm", "POST /connections/:connectionId/accept", "Accept an extended family connection."),
   extended("connection_decline", "destroy", "POST /connections/:connectionId/decline", "Decline or remove an extended family connection."),
+  extended("pedigree_get", "read", `GET ${F}/pedigree`, "Return the family pedigree graph, including household members, extended family, and parent, child, and spouse links.", {
+    rootPersonId: opt("Home person for the tree. Defaults to the signed-in member."),
+  }),
+  extended("pedigree_relation", "read", `GET ${F}/pedigree/relation`, "Describe how one person is related to another on the family tree.", {
+    fromPersonId: str("The person the relationship is described from."),
+    toPersonId: str("The other person."),
+  }),
+  extended(
+    "pedigree_relative_add",
+    "confirm",
+    `POST ${F}/pedigree/relatives`,
+    "Add a parent, spouse, child, or sibling on the family tree. A partner or child of this household can join Members; everyone else is saved to Extended Family.",
+    {
+      targetPersonId: str("The person the new relative is added to."),
+      relation: z.enum(["parent", "spouse", "child", "sibling"]),
+      personId: opt("Existing household or directory person to link instead of creating someone new."),
+      destination: z.enum(["directory", "spouse", "partner", "child", "son", "daughter"]).optional(),
+      givenName: opt(),
+      familyName: opt(),
+      middleName: opt(),
+      sex,
+      birthDate: date("Birth date").nullable().optional(),
+      living: flag(),
+      parentRole: z.enum(["father", "mother", "parent"]).optional(),
+      otherParentId: opt("The other parent when adding a child."),
+    },
+  ),
+  extended(
+    "pedigree_link_add",
+    "confirm",
+    `POST ${F}/pedigree/links`,
+    "Link two existing people on the family tree as parent and child, or as spouses.",
+    {
+      fromPersonId: str("The parent, or one spouse."),
+      toPersonId: str("The child, or the other spouse."),
+      type: z.enum(["parent_child", "couple"]),
+      subtype: z.enum(["biological", "adoptive", "step", "guardian", "married", "partnered"]).optional(),
+    },
+  ),
   extended("family_tree", "read", `GET ${F}/tree`, "Return a family, its members, and linked families.", {}, {
     // The tree route returns unredacted members, so use the redacted member list.
     output: async (result, input, context) => {

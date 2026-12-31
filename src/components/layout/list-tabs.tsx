@@ -1,10 +1,12 @@
 "use client";
 
 import {
+  AwardIcon,
   BellIcon,
   BookOpenIcon,
   ClipboardListIcon,
   EyeIcon,
+  GitBranchIcon,
   HashIcon,
   HeartIcon,
   KeyRoundIcon,
@@ -24,10 +26,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const listTabIcons = {
+  award: AwardIcon,
   bell: BellIcon,
   "book-open": BookOpenIcon,
   "clipboard-list": ClipboardListIcon,
   eye: EyeIcon,
+  "git-branch": GitBranchIcon,
   hash: HashIcon,
   heart: HeartIcon,
   "key-round": KeyRoundIcon,
@@ -55,11 +59,13 @@ export function ListTabs({
   label,
   tabs,
   activeId,
+  canvas = false,
   children,
 }: {
   label: string;
   tabs: ListTabItem[];
   activeId: string;
+  canvas?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -87,8 +93,15 @@ export function ListTabs({
             );
           })}
         </nav>
-        <div key={activeId} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-y-contain")}>
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-6">{children}</div>
+        <div
+          key={activeId}
+          className={cn("min-h-0 flex-1", canvas ? "overflow-hidden" : "overflow-y-auto overscroll-y-contain")}
+        >
+          {canvas ? (
+            <div className="flex h-full min-h-0 w-full flex-col">{children}</div>
+          ) : (
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-6">{children}</div>
+          )}
         </div>
       </div>
     </div>

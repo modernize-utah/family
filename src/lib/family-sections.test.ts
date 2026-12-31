@@ -4,6 +4,7 @@ describe("family sections", () => {
   it("builds the family master-detail tabs", () => {
     expect(familySectionTabs("jason-and-naomi-baddley").map((tab) => tab.label)).toEqual([
       "Members",
+      "Tree",
       "Important Info",
       "Extended Family",
       "Inherited Child Fields",
@@ -15,6 +16,7 @@ describe("family sections", () => {
     expect(familySectionFromPath("/families/jason-and-naomi-baddley/ada")).toBe("members");
     expect(familySectionFromPath("/families/jason-and-naomi-baddley/inherited-fields")).toBe("inherited-fields");
     expect(familySectionFromPath("/families/jason-and-naomi-baddley/extensions")).toBe("extensions");
+    expect(familySectionFromPath("/families/jason-and-naomi-baddley/tree")).toBe("tree");
     expect(familySectionFromPath("/families/jason-and-naomi-baddley/identity")).toBe("settings");
   });
 
