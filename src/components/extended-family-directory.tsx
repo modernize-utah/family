@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { AddressesPanel } from "@/components/addresses-panel";
 import { ContactCardLink, TransferActions } from "@/components/contacts/transfer-actions";
 import { Badge } from "@/components/ui/badge";
@@ -87,6 +88,10 @@ function draftFrom(contact: ExtendedFamilyContact): ContactDraft {
   };
 }
 
+function contactSummary(contact: ExtendedFamilyContact) {
+  return [contact.relationship.replaceAll("_", " "), contact.relationships[0]?.label].filter(Boolean).join(" · ");
+}
+
 function ContactCard({
   contact,
   canEdit,
@@ -98,85 +103,117 @@ function ContactCard({
   familyId: string;
   onEdit: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const invite = useInviteExtendedFamilyContact(familyId);
   const remove = useDeleteExtendedFamilyContact(familyId);
+  const name = directoryName(contact);
+  const detailsId = `directory-details-${contact.id}`;
   const canInvite = !contact.deceased && !contact.member && !contact.connected && Boolean(contact.person.email || contact.otherFamilyId);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          {directoryName(contact)}
-          {contact.emergencyPriority !== "none" ? (
-            <Badge variant="secondary">{EMERGENCY_PRIORITY_LABELS[contact.emergencyPriority]} emergency contact</Badge>
-          ) : null}
-          {contact.member ? <Badge variant="secondary">Household member</Badge> : null}
-          {contact.connected ? <Badge variant="secondary">Connected</Badge> : null}
-          {contact.deceased ? <Badge variant="outline">Deceased</Badge> : null}
-          {!contact.member && !contact.connected && !contact.deceased ? <Badge variant="outline">Not connected</Badge> : null}
-          {contact.pendingInvite ? <Badge variant="secondary">Invite pending</Badge> : null}
-        </CardTitle>
-        <CardDescription>{contact.relationship.replaceAll("_", " ")}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <p className="text-sm">
-          {[contact.person.phone, contact.person.email, contact.person.altEmail].filter(Boolean).join(" · ") ||
-            "No phone or email yet"}
-        </p>
-        {contact.person.maidenName ? <p className="text-sm text-muted-foreground">Maiden name: {contact.person.maidenName}</p> : null}
-        {contact.relationships.length > 0 ? (
-          <ul className="text-sm text-muted-foreground">
-            {contact.relationships.map((relationship) => (
-              <li key={relationship.id}>{relationship.label}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">No family relationships added yet.</p>
-        )}
-        {contact.notes ? <p className="text-sm">{contact.notes}</p> : null}
-        {contact.addresses.length > 0 ? (
-          <ul className="text-sm text-muted-foreground">
-            {contact.addresses.map((address) => (
-              <li key={address.id}>
-                {address.label}
-                {address.isPrimary ? " · Primary" : ""}: {address.line1}, {address.city}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {canEdit ? (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" onClick={onEdit}>
-              Edit
-            </Button>
-            <ContactCardLink familyId={familyId} personId={contact.personId} />
-            {canInvite ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={invite.isPending || (!contact.person.email && !contact.otherFamilyId)}
-                onClick={() => invite.mutate(contact.id)}
-              >
-                {contact.pendingInvite ? "Resend invite" : "Invite to connect"}
-              </Button>
-            ) : null}
-            <Button type="button" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(contact.id)}>
-              Remove
-            </Button>
+    <Card size="sm" className={expanded ? "sm:col-span-2 xl:col-span-3" : undefined}>
+      <CardHeader className="flex flex-row items-start gap-1">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-start gap-2 text-left"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          aria-label={expanded ? `Hide details for ${name}` : `Show details for ${name}`}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          <div className="min-w-0 flex-1">
+            <CardTitle className="flex flex-wrap items-center gap-1.5">
+              <span className="truncate">{name}</span>
+              {contact.emergencyPriority !== "none" ? (
+                <Badge variant="secondary">{EMERGENCY_PRIORITY_LABELS[contact.emergencyPriority]}</Badge>
+              ) : null}
+              {contact.deceased ? <Badge variant="outline">Deceased</Badge> : null}
+            </CardTitle>
+            <CardDescription className="truncate">{contactSummary(contact)}</CardDescription>
           </div>
-        ) : null}
-        {invite.isError ? <p className="text-sm text-destructive">{invite.error.message}</p> : null}
-        {remove.isError ? <p className="text-sm text-destructive">{remove.error.message}</p> : null}
-        {canEdit ? (
-          <AddressesPanel
-            familyId={familyId}
-            personId={contact.personId}
-            canEdit={!contact.person.userId}
-            title="Addresses"
+          <ChevronDown
+            aria-hidden
+            className={`mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`}
           />
-        ) : contact.addresses.length > 0 ? (
-          <AddressesPanel familyId={familyId} personId={contact.personId} canEdit={false} title="Addresses" />
-        ) : null}
-      </CardContent>
+        </button>
+      </CardHeader>
+      {expanded ? (
+        <CardContent id={detailsId} className="flex flex-col gap-2">
+          {contact.emergencyPriority !== "none" ||
+          contact.member ||
+          contact.connected ||
+          contact.pendingInvite ||
+          (!contact.member && !contact.connected && !contact.deceased) ? (
+            <div className="flex flex-wrap gap-1.5">
+              {contact.emergencyPriority !== "none" ? (
+                <Badge variant="secondary">{EMERGENCY_PRIORITY_LABELS[contact.emergencyPriority]} emergency contact</Badge>
+              ) : null}
+              {contact.member ? <Badge variant="secondary">Household member</Badge> : null}
+              {contact.connected ? <Badge variant="secondary">Connected</Badge> : null}
+              {!contact.member && !contact.connected && !contact.deceased ? <Badge variant="outline">Not connected</Badge> : null}
+              {contact.pendingInvite ? <Badge variant="secondary">Invite pending</Badge> : null}
+            </div>
+          ) : null}
+          <p className="text-sm">
+            {[contact.person.phone, contact.person.email, contact.person.altEmail].filter(Boolean).join(" · ") ||
+              "No phone or email yet"}
+          </p>
+          {contact.person.maidenName ? <p className="text-sm text-muted-foreground">Maiden name: {contact.person.maidenName}</p> : null}
+          {contact.relationships.length > 0 ? (
+            <ul className="text-sm text-muted-foreground">
+              {contact.relationships.map((relationship) => (
+                <li key={relationship.id}>{relationship.label}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No family relationships added yet.</p>
+          )}
+          {contact.notes ? <p className="text-sm">{contact.notes}</p> : null}
+          {contact.addresses.length > 0 ? (
+            <ul className="text-sm text-muted-foreground">
+              {contact.addresses.map((address) => (
+                <li key={address.id}>
+                  {address.label}
+                  {address.isPrimary ? " · Primary" : ""}: {address.line1}, {address.city}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {canEdit ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" size="sm" onClick={onEdit}>
+                Edit
+              </Button>
+              <ContactCardLink familyId={familyId} personId={contact.personId} size="sm" />
+              {canInvite ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={invite.isPending || (!contact.person.email && !contact.otherFamilyId)}
+                  onClick={() => invite.mutate(contact.id)}
+                >
+                  {contact.pendingInvite ? "Resend invite" : "Invite to connect"}
+                </Button>
+              ) : null}
+              <Button type="button" variant="destructive" size="sm" disabled={remove.isPending} onClick={() => remove.mutate(contact.id)}>
+                Remove
+              </Button>
+            </div>
+          ) : null}
+          {invite.isError ? <p className="text-sm text-destructive">{invite.error.message}</p> : null}
+          {remove.isError ? <p className="text-sm text-destructive">{remove.error.message}</p> : null}
+          {canEdit ? (
+            <AddressesPanel
+              familyId={familyId}
+              personId={contact.personId}
+              canEdit={!contact.person.userId}
+              title="Addresses"
+            />
+          ) : contact.addresses.length > 0 ? (
+            <AddressesPanel familyId={familyId} personId={contact.personId} canEdit={false} title="Addresses" />
+          ) : null}
+        </CardContent>
+      ) : null}
     </Card>
   );
 }
@@ -576,17 +613,19 @@ export function ExtendedFamilyDirectory({ familyId }: { familyId: string }) {
           onDone={() => setEditing(null)}
         />
       ) : null}
-      {contacts.data.map((contact) =>
-        editing && editing !== "new" && editing.id === contact.id ? null : (
-          <ContactCard
-            key={contact.id}
-            contact={contact}
-            canEdit={canEdit}
-            familyId={familyId}
-            onEdit={() => setEditing(contact)}
-          />
-        ),
-      )}
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {contacts.data.map((contact) =>
+          editing && editing !== "new" && editing.id === contact.id ? null : (
+            <ContactCard
+              key={contact.id}
+              contact={contact}
+              canEdit={canEdit}
+              familyId={familyId}
+              onEdit={() => setEditing(contact)}
+            />
+          ),
+        )}
+      </div>
     </div>
   );
 }

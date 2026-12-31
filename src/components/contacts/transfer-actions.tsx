@@ -23,9 +23,17 @@ export function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export function ContactCardLink({ familyId, personId }: { familyId: string; personId: string }) {
+export function ContactCardLink({
+  familyId,
+  personId,
+  size,
+}: {
+  familyId: string;
+  personId: string;
+  size?: "default" | "sm";
+}) {
   return (
-    <Button asChild variant="outline">
+    <Button asChild variant="outline" size={size}>
       <a href={exportHref(familyId, { people: [personId] })} download>
         <Download aria-hidden />
         Download contact card
