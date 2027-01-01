@@ -17,7 +17,7 @@ import { useExtendedFamilyContacts } from "@/hooks/use-extended-family";
 import { useDefaultFamily, useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { ADDRESS_LABELS, formatAddress, type Address, type AddressInput } from "@/lib/addresses";
-import { householdName } from "@/lib/person-name";
+import { memberDropdownLabel } from "@/lib/person-name";
 
 function emptyDraft(): AddressInput {
   return {
@@ -87,15 +87,15 @@ export function AddressesPanel({
   const shareable = useMemo(() => {
     const people = new Map<string, string>();
     for (const member of members.data ?? []) {
-      people.set(member.personId, householdName(member.person));
+      people.set(member.personId, memberDropdownLabel(member.person));
     }
     for (const contact of contacts.data ?? []) {
       if (!people.has(contact.personId)) {
         people.set(
           contact.personId,
           contact.member
-            ? householdName(contact.person)
-            : contact.person.displayName || householdName(contact.person, "Extended family"),
+            ? memberDropdownLabel(contact.person)
+            : contact.person.displayName || memberDropdownLabel(contact.person, "Extended family"),
         );
       }
     }

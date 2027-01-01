@@ -10,7 +10,7 @@ import { exportHref } from "@/hooks/use-contact-transfer";
 import { useExtendedFamilyContacts } from "@/hooks/use-extended-family";
 import { useFamilyMembers } from "@/hooks/use-families";
 import { EXPORT_FILES, EXPORT_FORMATS, type ExportFormat } from "@/lib/contacts/types";
-import { householdName } from "@/lib/person-name";
+import { memberDropdownLabel } from "@/lib/person-name";
 
 export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -54,7 +54,7 @@ function ExportDialog({ familyId, initialScope, onClose }: { familyId: string; i
   const [error, setError] = useState("");
 
   const people = new Map<string, { name: string; household: boolean; listed: boolean }>();
-  for (const m of members.data ?? []) people.set(m.personId, { name: householdName(m.person), household: true, listed: false });
+  for (const m of members.data ?? []) people.set(m.personId, { name: memberDropdownLabel(m.person), household: true, listed: false });
   for (const c of directory.data ?? []) {
     const known = people.get(c.personId);
     people.set(c.personId, { name: known?.name ?? (c.person.displayName || "Unnamed"), household: Boolean(known), listed: true });

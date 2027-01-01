@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Field, SelectField } from "@/components/contacts/fields";
 import { Button } from "@/components/ui/button";
 import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
+import { householdName, withSuffix } from "@/lib/person-name";
 import type { AddRelativeDestination, AddRelativeInput, AddRelativeRelation, PedigreePerson } from "@/lib/pedigree/types";
 
 const RELATIONS: Array<{ id: AddRelativeRelation; label: string }> = [
@@ -12,6 +13,11 @@ const RELATIONS: Array<{ id: AddRelativeRelation; label: string }> = [
   { id: "child", label: "Child" },
   { id: "sibling", label: "Sibling" },
 ];
+
+function existingPersonLabel(person: PedigreePerson) {
+  const name = [householdName(person, person.displayName), person.familyName].filter(Boolean).join(" ");
+  return withSuffix(name, person.suffix);
+}
 
 export function AddRelativeModal({
   open,
@@ -40,7 +46,10 @@ export function AddRelativeModal({
   const [mode, setMode] = useState<"new" | "existing">(initialPersonId ? "existing" : "new");
   const [personId, setPersonId] = useState(initialPersonId ?? "");
   const [givenName, setGivenName] = useState("");
+  const [middleName, setMiddleName] = useState("");
   const [familyName, setFamilyName] = useState(target?.familyName ?? "");
+  const [suffix, setSuffix] = useState("");
+  const [maidenName, setMaidenName] = useState("");
   const [sex, setSex] = useState(parentRole === "father" ? "Male" : parentRole === "mother" ? "Female" : "");
   const [birthDate, setBirthDate] = useState("");
   const [living, setLiving] = useState(true);
@@ -60,7 +69,10 @@ export function AddRelativeModal({
       personId: mode === "existing" ? personId : undefined,
       destination: householdEligible ? destination : "directory",
       givenName: mode === "new" ? givenName : undefined,
+      middleName: mode === "new" ? middleName : undefined,
       familyName: mode === "new" ? familyName : undefined,
+      suffix: mode === "new" ? suffix : undefined,
+      maidenName: mode === "new" ? maidenName : undefined,
       sex: mode === "new" ? sex || null : undefined,
       birthDate: mode === "new" ? birthDate || null : undefined,
       living,
@@ -96,15 +108,17 @@ export function AddRelativeModal({
               <option value="">Choose a person</option>
               {others.map((person) => (
                 <option key={person.personId} value={person.personId}>
-                  {person.displayName}
-                  {person.familyName ? ` ${person.familyName}` : ""}
+                  {existingPersonLabel(person)}
                 </option>
               ))}
             </SelectField>
           ) : (
             <>
               <Field label="Given name" value={givenName} onValue={setGivenName} required />
+              <Field label="Middle name" value={middleName} onValue={setMiddleName} />
               <Field label="Family name" value={familyName} onValue={setFamilyName} />
+              <Field label="Suffix" value={suffix} onValue={setSuffix} placeholder="Jr., III" />
+              <Field label="Maiden name" value={maidenName} onValue={setMaidenName} />
               <SelectField label="Gender" value={sex} onChange={(event) => setSex(event.target.value)}>
                 <option value="">Not specified</option>
                 <option value="Male">Male</option>

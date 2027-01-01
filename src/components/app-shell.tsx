@@ -27,6 +27,7 @@ import { OPEN_AGENT_EVENT, useAgentStatus } from "@/hooks/use-agent";
 import { useConversations } from "@/hooks/use-chat";
 import { useFamilies } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
+import { usePanelCollapsed } from "@/hooks/use-panel-collapsed";
 import { useSharedWithMe } from "@/hooks/use-member-info";
 import { isFamilyWorkspacePath } from "@/lib/family-sections";
 import { pageTitle } from "@/lib/page-title";
@@ -54,21 +55,23 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
   const acting = me.data?.proxy?.active ? me.data.proxy.actingPerson : null;
   const displayName = householdName(acting ?? me.data?.person, "") || householdName({ displayName: user.name }, "");
   const displayImage = acting ? me.data?.profile.image : (me.data?.profile.image ?? user.image);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = usePanelCollapsed("Sidebar");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [agentOpen, setAgentOpen] = useState(false);
-  const [agentLoaded, setAgentLoaded] = useState(false);
+  const [agentCollapsed, setAgentCollapsed] = usePanelCollapsed("Assistant", true);
+  const agentOpen = !agentCollapsed;
+  const [agentOpenedOnce, setAgentOpenedOnce] = useState(false);
+  const agentLoaded = agentOpenedOnce || agentOpen;
   const agent = useAgentStatus(me.data?.person?.id).data;
   const agentReady = Boolean(agent?.available);
   const hasShared = Boolean(useSharedWithMe().data?.length);
   useEffect(() => {
     const open = () => {
-      setAgentLoaded(true);
-      setAgentOpen(true);
+      setAgentOpenedOnce(true);
+      setAgentCollapsed(false);
     };
     window.addEventListener(OPEN_AGENT_EVENT, open);
     return () => window.removeEventListener(OPEN_AGENT_EVENT, open);
-  }, []);
+  }, [setAgentCollapsed]);
   const defaultFamily = families.data?.find((family) => family.default) ?? families.data?.[0] ?? null;
   const unread = conversations.data?.unreadCount ?? 0;
   const currentFamily =
@@ -189,8 +192,8 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
                 aria-expanded={agentOpen}
                 aria-controls="agent-panel"
                 onClick={() => {
-                  setAgentLoaded(true);
-                  setAgentOpen((value) => !value);
+                  setAgentOpenedOnce(true);
+                  setAgentCollapsed((value) => !value);
                 }}
               >
                 <Sparkles aria-hidden />
@@ -273,7 +276,7 @@ export function AppShell({ user, children }: { user: AppShellUser; children: Rea
           key={agent.personId}
           status={agent}
           open={agentOpen}
-          onClose={() => setAgentOpen(false)}
+          onClose={() => setAgentCollapsed(true)}
           familyId={currentFamily?.id ?? null}
           familyName={currentFamily?.name ?? ""}
           page={pathname}

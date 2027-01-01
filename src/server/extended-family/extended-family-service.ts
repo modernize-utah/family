@@ -333,6 +333,7 @@ export function createExtendedFamilyService(families: FamilyService) {
         relationship,
         emergencyPriority,
         notes: input.notes === undefined ? undefined : normalizeNotes(input.notes),
+        ...(input.deceased !== undefined ? { deceased: input.deceased } : {}),
         ...(contact.contactEmail && input.email !== undefined && !contact.person.userId
           ? { contactEmail: normalizeEmail(input.email) ?? "" }
           : {}),

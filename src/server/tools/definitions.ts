@@ -600,6 +600,8 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       givenName: opt(),
       familyName: opt(),
       middleName: opt(),
+      suffix: opt('Name suffix, such as "Jr." or "III".'),
+      maidenName: opt("Family name before marriage."),
       sex,
       birthDate: date("Birth date").nullable().optional(),
       living: flag(),

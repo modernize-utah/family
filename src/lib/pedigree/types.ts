@@ -5,7 +5,12 @@ export type PedigreeLayoutMode = "portrait" | "landscape" | "fan";
 export type PedigreePerson = {
   personId: string;
   givenName: string;
+  middleName?: string;
   familyName: string;
+  suffix?: string;
+  maidenName?: string;
+  preferredName?: string;
+  familyTitle?: string;
   displayName: string;
   sex: string | null;
   birthDate: string | null;
@@ -44,6 +49,8 @@ export type AddRelativeInput = {
   givenName?: string;
   familyName?: string;
   middleName?: string;
+  suffix?: string;
+  maidenName?: string;
   sex?: string | null;
   birthDate?: string | null;
   living?: boolean;

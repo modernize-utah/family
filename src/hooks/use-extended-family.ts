@@ -21,6 +21,8 @@ function useRefreshExtendedFamily(familyId: string) {
       queryClient.invalidateQueries({ queryKey: ["families", familyId, "connections"] }),
       queryClient.invalidateQueries({ queryKey: ["families", familyId, "addresses"] }),
       queryClient.invalidateQueries({ queryKey: ["families", familyId, "members"] }),
+      queryClient.invalidateQueries({ queryKey: ["families", familyId, "pedigree"] }),
+      queryClient.invalidateQueries({ queryKey: ["people"] }),
     ]);
   };
 }

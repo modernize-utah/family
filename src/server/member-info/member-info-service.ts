@@ -32,7 +32,7 @@ import {
   type SharedInfoView,
 } from "@/lib/member-info/types";
 import { formatInfoValue, normalizeEmailValue, normalizePhone, normalizeValues, normalizeWebsite, type InfoValues } from "@/lib/member-info/values";
-import { householdName } from "@/lib/person-name";
+import { householdName, memberDropdownLabel } from "@/lib/person-name";
 import type { Actor } from "@/server/auth/actor";
 import { findFamilyForUser, listFamilyMembers } from "@/server/db/family-records";
 import { isUniqueConflict } from "@/server/db/map";
@@ -146,7 +146,7 @@ async function contextFor(viewer: Viewer, personId: string): Promise<InfoContext
 
 async function familyMembers(viewer: Viewer): Promise<InfoPerson[]> {
   if (!viewer.self.familyId) return [];
-  return (await listFamilyMembers(viewer.userId, viewer.self.familyId)).map((m) => ({ personId: m.personId, name: householdName(m.person) }));
+  return (await listFamilyMembers(viewer.userId, viewer.self.familyId)).map((m) => ({ personId: m.personId, name: memberDropdownLabel(m.person) }));
 }
 
 const globalType = (key: string, versions: readonly InfoDefinition[]): InfoType => ({

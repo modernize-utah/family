@@ -39,7 +39,7 @@ import { useFamilies, useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { nextMatchingDate, reminderOptionsFor } from "@/lib/responsibility-schedule";
 import { recordedCompletion, recordedTaskCheck, responsibilityTaskCards, currentHolderNames, checklistOverrideKey, checklistItemDone, taskChecklistComplete } from "@/lib/responsibility-status";
-import { householdName } from "@/lib/person-name";
+import { memberDropdownLabel } from "@/lib/person-name";
 import { canManageFamilyMembers } from "@/server/family/constants";
 import {
   DAILY_WHEN_LABELS,
@@ -60,7 +60,7 @@ const selectClass = "h-8 w-full rounded-lg border border-input bg-transparent px
 type TurnsView = "turns" | "responsibilities";
 
 function memberName(member: FamilyMember) {
-  return householdName(member.person);
+  return memberDropdownLabel(member.person);
 }
 
 function taskHasDetails(task: Turn["tasks"][number]) {

@@ -27,7 +27,7 @@ import {
   EMERGENCY_PRIORITY_LABELS,
   type DirectoryEmergencyPriority,
 } from "@/lib/emergency-contacts";
-import { householdName } from "@/lib/person-name";
+import { householdName, memberDropdownLabel } from "@/lib/person-name";
 import { CONNECTION_RELATIONSHIPS, canManageFamilyMembers } from "@/server/family/constants";
 import type { ExtendedFamilyContact, ExtendedFamilyContactInput } from "@/server/extended-family/types";
 import type { FamilyMember } from "@/server/family/types";
@@ -330,7 +330,7 @@ function ContactForm({
                 <option value="">Create a new person</option>
                 {members.map((member) => (
                   <option key={member.personId} value={member.personId}>
-                    {householdName(member.person)}
+                    {memberDropdownLabel(member.person)}
                   </option>
                 ))}
               </select>
@@ -462,7 +462,7 @@ function ContactForm({
                   <option value="">Related to</option>
                   {members.map((member) => (
                     <option key={member.personId} value={member.personId}>
-                      {householdName(member.person)}
+                      {memberDropdownLabel(member.person)}
                     </option>
                   ))}
                 </select>

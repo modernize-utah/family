@@ -43,6 +43,44 @@ async function resolveFamily(userId: string, idOrSlug: string) {
   return family;
 }
 
+function pedigreePersonFrom(
+  person: {
+    id: string;
+    givenName: string;
+    middleName?: string;
+    familyName: string;
+    suffix?: string;
+    maidenName?: string;
+    preferredName?: string;
+    familyTitle?: string;
+    displayName?: string;
+    sex: string | null;
+    birthDate: string | null;
+    profileColor?: string | null;
+  },
+  extra: { household: boolean; living: boolean; displayName?: string },
+): PedigreePerson {
+  return {
+    personId: person.id,
+    givenName: person.givenName,
+    middleName: person.middleName ?? "",
+    familyName: person.familyName,
+    suffix: person.suffix ?? "",
+    maidenName: person.maidenName ?? "",
+    preferredName: person.preferredName ?? "",
+    familyTitle: person.familyTitle ?? "",
+    displayName: extra.displayName ?? householdName(person),
+    sex: person.sex,
+    birthDate: person.birthDate,
+    living: extra.living,
+    image: null,
+    profileColor: person.profileColor ?? null,
+    household: extra.household,
+    relation: "",
+    relationGroup: "other",
+  };
+}
+
 function householdLinks(rows: Array<{ fromPersonId: string; toPersonId: string; type: string; subtype: string }>): TreeLink[] {
   return rows
     .filter((row) => row.type === "parent_child" || row.type === "couple")
@@ -81,37 +119,18 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
     const links = unionLinks(household, stored);
     const people = new Map<string, PedigreePerson>();
     for (const member of members) {
-      people.set(member.personId, {
-        personId: member.personId,
-        givenName: member.person.givenName,
-        familyName: member.person.familyName,
-        displayName: householdName(member.person),
-        sex: member.person.sex,
-        birthDate: member.person.birthDate,
-        living: member.person.living,
-        image: null,
-        profileColor: member.person.profileColor ?? null,
-        household: true,
-        relation: "",
-        relationGroup: "other",
-      });
+      people.set(member.personId, pedigreePersonFrom(member.person, { household: true, living: member.person.living }));
     }
     for (const contact of contacts) {
       if (people.has(contact.personId)) continue;
-      people.set(contact.personId, {
-        personId: contact.personId,
-        givenName: contact.person.givenName,
-        familyName: contact.person.familyName,
-        displayName: householdName(contact.person, contact.person.displayName || "Family member"),
-        sex: contact.person.sex,
-        birthDate: contact.person.birthDate,
-        living: contact.person.living && !contact.deceased,
-        image: null,
-        profileColor: contact.person.profileColor ?? null,
-        household: contact.member,
-        relation: "",
-        relationGroup: "other",
-      });
+      people.set(
+        contact.personId,
+        pedigreePersonFrom(contact.person, {
+          household: contact.member,
+          living: contact.person.living && !contact.deceased,
+          displayName: householdName(contact.person, contact.person.displayName || "Family member"),
+        }),
+      );
     }
     const ids = [...people.keys()];
     const [images, colors] = await Promise.all([fields.visibleImages(actor, ids), fields.profileColors(actor, ids)]);
@@ -225,31 +244,22 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
               givenName,
               familyName: input.familyName ?? "",
               middleName: input.middleName,
+              suffix: input.suffix,
+              maidenName: input.maidenName,
               kinship: destination,
               birthDate: input.birthDate,
               sex: input.sex,
             });
             personId = member.personId;
             household = true;
-            graph.people.set(personId, {
-              personId,
-              givenName: member.person.givenName,
-              familyName: member.person.familyName,
-              displayName: householdName(member.person),
-              sex: member.person.sex,
-              birthDate: member.person.birthDate,
-              living: member.person.living,
-              image: null,
-              profileColor: member.person.profileColor ?? null,
-              household: true,
-              relation: "",
-              relationGroup: "other",
-            });
+            graph.people.set(personId, pedigreePersonFrom(member.person, { household: true, living: member.person.living }));
           } else {
             const contact = await extendedFamily.createContact(actor, family.id, {
               givenName,
               familyName: input.familyName,
               middleName: input.middleName,
+              suffix: input.suffix,
+              maidenName: input.maidenName,
               birthDate: input.birthDate,
               sex: input.sex,
               relationship: "other",
@@ -257,20 +267,14 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
             });
             personId = contact.personId;
             contactId = contact.id;
-            graph.people.set(personId, {
+            graph.people.set(
               personId,
-              givenName: contact.person.givenName,
-              familyName: contact.person.familyName,
-              displayName: householdName(contact.person, contact.person.displayName || "Family member"),
-              sex: contact.person.sex,
-              birthDate: contact.person.birthDate,
-              living: contact.person.living && !contact.deceased,
-              image: null,
-              profileColor: contact.person.profileColor ?? null,
-              household: false,
-              relation: "",
-              relationGroup: "other",
-            });
+              pedigreePersonFrom(contact.person, {
+                household: false,
+                living: contact.person.living && !contact.deceased,
+                displayName: householdName(contact.person, contact.person.displayName || "Family member"),
+              }),
+            );
           }
         }
 

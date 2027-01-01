@@ -30,7 +30,7 @@ import {
   type ImportRow,
 } from "@/lib/contacts/types";
 import { CONTACT_RELATIONSHIPS, relationshipLabel } from "@/lib/emergency-contacts";
-import { householdName } from "@/lib/person-name";
+import { memberDropdownLabel } from "@/lib/person-name";
 import { cn } from "@/lib/utils";
 import type { FamilyMember } from "@/server/family/types";
 
@@ -137,7 +137,7 @@ export function Review({
     const addresses = d.addresses.map((a) => withCountry(a, country)).filter((a) => !skipIncomplete || !missingAddressFields(a).length);
     return { ...d, addresses };
   };
-  const relatedName = (id: string) => householdName(members.find((m) => m.personId === id)?.person, id);
+  const relatedName = (id: string) => memberDropdownLabel(members.find((m) => m.personId === id)?.person, id);
   const forMerge = (d: ContactDetails): ContactDetails => ({ ...d, relatedTo: relatedName(d.relatedTo) });
 
   const matchesOf = (c: Contact) => c.matches ?? (c.match ? [c.match] : []);
@@ -381,7 +381,7 @@ export function Review({
               <SelectField label="This person in your household is" value={rootPersonId} onChange={(e) => setRootPersonId(e.target.value)}>
                 {members.map((m) => (
                   <option key={m.personId} value={m.personId}>
-                    {householdName(m.person)}
+                    {memberDropdownLabel(m.person)}
                   </option>
                 ))}
               </SelectField>
@@ -446,7 +446,7 @@ export function Review({
           const relatedName = members.find((m) => m.personId === d.relatedTo);
           const relationBadge = d.relationship
             ? relatedName
-              ? relationshipLabel(householdName(relatedName.person), d.relationship, d.relatedThrough)
+              ? relationshipLabel(memberDropdownLabel(relatedName.person), d.relationship, d.relatedThrough)
               : d.relationship
             : "";
           const problem = problems.get(c.key);
@@ -569,7 +569,7 @@ export function Review({
                         <SelectField label="Related to" value={d.relatedTo} onChange={(e) => edit({ relatedTo: e.target.value })}>
                           {members.map((m) => (
                             <option key={m.personId} value={m.personId}>
-                              {householdName(m.person)}
+                              {memberDropdownLabel(m.person)}
                             </option>
                           ))}
                         </SelectField>

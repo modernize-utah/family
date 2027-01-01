@@ -3,14 +3,16 @@
 import { HomeIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AddRelativeModal } from "@/components/add-relative-modal";
+import { TreeMemberPanel } from "@/components/tree-member-panel";
 import { TreePersonCard } from "@/components/tree-person-card";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
+import { emitPanelCollapse } from "@/hooks/use-panel-collapsed";
 import { useFamilyTreeState } from "@/hooks/use-pedigree";
+import { writePanelCollapsed } from "@/lib/panel-collapse";
 import { toggleId } from "@/lib/pedigree/collapse";
 import { layoutPedigree } from "@/lib/pedigree/layout";
 import type { AddRelativeInput, AddRelativeRelation } from "@/lib/pedigree/types";
-import { cn } from "@/lib/utils";
 
 const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 2.2;
@@ -28,6 +30,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
     personId?: string;
   } | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; viewX: number; viewY: number } | null>(null);
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
@@ -52,7 +55,10 @@ export function FamilyTree({ familyId }: { familyId: string }) {
 
   const people = useMemo(() => new Map(data?.people.map((person) => [person.personId, person]) ?? []), [data]);
   const layoutRef = useRef(layout);
-  layoutRef.current = layout;
+
+  useEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
 
   const fit = useCallback(() => {
     const box = viewport.current?.getBoundingClientRect();
@@ -155,7 +161,6 @@ export function FamilyTree({ familyId }: { familyId: string }) {
     return <p className="p-6 text-sm text-destructive">Tree could not be loaded.</p>;
   }
 
-  const unplaced = data.people.filter((person) => data.unplacedPersonIds.includes(person.personId));
   const modalTarget = modal ? people.get(modal.targetPersonId) ?? null : null;
   const syncLabel = tree.syncError
     ? tree.syncError
@@ -168,7 +173,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
         <div>
           <h1 className="text-lg font-semibold">Family tree</h1>
-          <p className="text-xs text-muted-foreground">Portrait view. Click a person to center the tree on them.</p>
+          <p className="text-xs text-muted-foreground">Portrait view. Click a person to see their details.</p>
           {syncLabel ? <p className="text-xs text-muted-foreground">{syncLabel}</p> : null}
         </div>
         <div className="flex items-center gap-1">
@@ -210,7 +215,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           </Button>
         </div>
       </div>
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div
           ref={viewport}
           className="relative min-h-0 flex-1 touch-none overflow-hidden bg-muted/40"
@@ -267,8 +272,15 @@ export function FamilyTree({ familyId }: { familyId: string }) {
                 >
                   <TreePersonCard
                     person={person}
-                    selected={person.personId === data.rootPersonId}
-                    onSelect={() => tree.setRootPersonId(person.personId)}
+                    selected={person.personId === selectedPersonId}
+                    onSelect={() => {
+                      const userId = me.data?.userId || me.data?.person.id;
+                      if (userId) {
+                        writePanelCollapsed(userId, "Tree member", false);
+                        emitPanelCollapse();
+                      }
+                      setSelectedPersonId(person.personId);
+                    }}
                   />
                 </div>
               );
@@ -301,28 +313,13 @@ export function FamilyTree({ familyId }: { familyId: string }) {
             ))}
           </div>
         </div>
-        {unplaced.length ? (
-          <aside className="hidden w-56 shrink-0 overflow-y-auto border-l p-3 md:block">
-            <h2 className="text-sm font-medium">Unplaced</h2>
-            <p className="mt-1 text-xs text-muted-foreground">These people are in the family but not yet linked to the home person.</p>
-            <ul className="mt-3 flex flex-col gap-2">
-              {unplaced.map((person) => (
-                <li key={person.personId}>
-                  <button
-                    type="button"
-                    className={cn("w-full rounded-md border px-2 py-1.5 text-left text-sm hover:bg-muted")}
-                    onClick={() =>
-                      data.canEdit
-                        ? setModal({ relation: "parent", targetPersonId: data.rootPersonId, personId: person.personId })
-                        : tree.setRootPersonId(person.personId)
-                    }
-                  >
-                    {person.displayName} {person.familyName}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </aside>
+        {selectedPersonId && people.get(selectedPersonId) ? (
+          <TreeMemberPanel
+            familyId={familyId}
+            person={people.get(selectedPersonId)!}
+            canEdit={data.canEdit}
+            onClose={() => setSelectedPersonId(null)}
+          />
         ) : null}
       </div>
       {modal && modalTarget ? (

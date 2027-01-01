@@ -10,7 +10,7 @@ import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/m
 import { Textarea } from "@/components/ui/textarea";
 import { useCloseMealRequest, useCreateMealRequest } from "@/hooks/use-meals";
 import { formatMealDate, MEAL_REQUEST_NOTE_MAX_LENGTH, mealRequestSummary } from "@/lib/meal-rules";
-import { householdName } from "@/lib/person-name";
+import { memberDropdownLabel } from "@/lib/person-name";
 import type { FamilyMember } from "@/server/family/types";
 import type { MealSuggestionRequest } from "@/server/meals/types";
 
@@ -67,7 +67,7 @@ export function MealRequestDialog({
               <option value="">Choose a member</option>
               {choices.map((member) => (
                 <option key={member.personId} value={member.personId}>
-                  {householdName(member.person)}
+                  {memberDropdownLabel(member.person)}
                 </option>
               ))}
             </select>

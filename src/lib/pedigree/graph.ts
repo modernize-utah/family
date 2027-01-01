@@ -133,13 +133,19 @@ export function applyAddRelative(view: PedigreeView, input: AddRelativeInput, pe
       throw new PedigreeEditError("Given name is required");
     }
     const familyName = input.familyName?.trim() ?? "";
+    const middleName = input.middleName?.trim() ?? "";
+    const suffix = input.suffix?.trim() ?? "";
+    const maidenName = input.maidenName?.trim() ?? "";
     const household = householdDestination(input, target);
     people = [
       ...people,
       {
         personId,
         givenName,
+        middleName,
         familyName,
+        suffix,
+        maidenName,
         displayName: householdName({ givenName, familyName }),
         sex: input.sex ?? null,
         birthDate: input.birthDate ?? null,

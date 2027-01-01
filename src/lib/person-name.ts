@@ -45,3 +45,23 @@ export function visiblePersonName(person: NamedPerson, fallback = "Family member
     fallback
   );
 }
+
+/** Append a suffix when the name does not already include it. */
+export function withSuffix(name: string, suffix?: string | null): string {
+  const next = suffix?.trim();
+  if (!next) {
+    return name;
+  }
+  if (!name) {
+    return next;
+  }
+  if (name === next || name.endsWith(` ${next}`)) {
+    return name;
+  }
+  return `${name} ${next}`;
+}
+
+/** Household name plus suffix, for member dropdowns that need to tell Sr. and Jr. apart. */
+export function memberDropdownLabel(person: NamedPerson | null | undefined, fallback = "Family member"): string {
+  return withSuffix(householdName(person, fallback), person?.suffix);
+}

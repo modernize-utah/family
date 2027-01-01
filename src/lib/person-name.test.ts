@@ -1,4 +1,4 @@
-import { fullNameWithSuffix, householdName, visiblePersonName } from "./person-name";
+import { fullNameWithSuffix, householdName, memberDropdownLabel, visiblePersonName, withSuffix } from "./person-name";
 
 const person = { givenName: "Augusta", familyName: "Lovelace", displayName: "Augusta Lovelace" };
 
@@ -37,5 +37,17 @@ describe("visiblePersonName", () => {
 
   it("uses the household name inside the immediate family", () => {
     expect(visiblePersonName({ ...person, householdName: "Mom" })).toBe("Mom");
+  });
+});
+
+describe("memberDropdownLabel", () => {
+  it("appends a suffix so Sr. and Jr. stay distinct", () => {
+    expect(memberDropdownLabel({ ...person, suffix: "Jr." })).toBe("Augusta Jr.");
+    expect(memberDropdownLabel({ givenName: "Byron", familyTitle: "Dad", suffix: "Sr." })).toBe("Dad Sr.");
+  });
+
+  it("does not repeat a suffix that is already in the name", () => {
+    expect(withSuffix("Byron Lovelace Jr.", "Jr.")).toBe("Byron Lovelace Jr.");
+    expect(memberDropdownLabel(person)).toBe("Augusta");
   });
 });

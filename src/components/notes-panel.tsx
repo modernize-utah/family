@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { PanelLeftIcon, Plus, Trash2 } from "lucide-react";
 import { NotesEditor } from "@/components/notes-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateNote, useDeleteNote, useNote, useNotes, useSaveNote, useUploadNoteImage } from "@/hooks/use-notes";
+import { usePanelCollapsed } from "@/hooks/use-panel-collapsed";
 import { notePath, notePreviewText, noteTitle, type Note } from "@/lib/notes";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,7 @@ export function NotesPanel({ noteId }: { noteId?: string }) {
 
   const selected = current.data;
   const list = notes.data ?? [];
+  const [collapsed, setCollapsed] = usePanelCollapsed("Notes");
   const selectedId = selected?.id ?? null;
   const [draftId, setDraftId] = useState<string | null>(null);
 
@@ -97,17 +99,32 @@ export function NotesPanel({ noteId }: { noteId?: string }) {
     <div className="flex h-full min-h-0 flex-col md:flex-row">
       <aside
         className={cn(
-          "flex min-h-0 w-full flex-col border-border md:w-72 md:border-r",
+          "flex min-h-0 w-full flex-col border-border md:border-r",
+          collapsed ? "md:w-12" : "md:w-72",
           showEditor ? "hidden md:flex" : "flex",
         )}
       >
+        {collapsed ? (
+          <div className="flex items-center justify-center border-b px-2 py-3">
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Expand Notes panel" onClick={() => setCollapsed(false)}>
+              <PanelLeftIcon aria-hidden />
+            </Button>
+          </div>
+        ) : (
         <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
           <h1 className="text-lg font-semibold">Notes</h1>
-          <Button type="button" size="sm" onClick={() => void onCreate()} disabled={createNote.isPending}>
-            <Plus aria-hidden />
-            New
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button type="button" size="sm" onClick={() => void onCreate()} disabled={createNote.isPending}>
+              <Plus aria-hidden />
+              New
+            </Button>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Collapse Notes panel" onClick={() => setCollapsed(true)}>
+              <PanelLeftIcon aria-hidden />
+            </Button>
+          </div>
         </div>
+        )}
+        {collapsed ? null : (
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {notes.isLoading ? <p className="px-2 py-3 text-sm text-muted-foreground">Loading notes…</p> : null}
           {notes.isError ? <p className="px-2 py-3 text-sm text-destructive">Notes could not be loaded.</p> : null}
@@ -116,6 +133,7 @@ export function NotesPanel({ noteId }: { noteId?: string }) {
             <NoteRow key={note.id} note={note} active={note.id === noteId} />
           ))}
         </div>
+        )}
       </aside>
       <section className={cn("flex min-h-0 min-w-0 flex-1 flex-col", showEditor ? "flex" : "hidden md:flex")}>
         {noteId && current.isLoading ? (

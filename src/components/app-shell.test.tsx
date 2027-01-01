@@ -73,6 +73,7 @@ describe("AppShell sidebar brand", () => {
     meState.data.profile.image = null;
     meState.data.profile.profileColor = null;
     delete meState.data.proxy;
+    window.localStorage.clear();
   });
 
   it("keeps the small icon when collapsed and shows Family is Life when open", () => {

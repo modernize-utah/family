@@ -47,6 +47,7 @@ const pedigree = {
       givenName: "Stephen",
       familyName: "Baddley",
       displayName: "Stephen",
+      suffix: "Sr.",
       sex: "Male",
       birthDate: null,
       living: true,
@@ -60,11 +61,72 @@ const pedigree = {
 };
 
 jest.mock("../hooks/use-me", () => ({
-  useMe: () => ({ data: { person: { id: "jason" } } }),
+  useMe: () => ({ data: { userId: "user_jason", person: { id: "jason" } } }),
+}));
+
+jest.mock("../hooks/use-families", () => ({
+  useFamilyMembers: () => ({
+    isLoading: false,
+    data: [
+      {
+        personId: "jason",
+        kinship: "spouse",
+        person: {
+          id: "jason",
+          userId: "user_jason",
+          givenName: "Jason",
+          middleName: "",
+          familyName: "Baddley",
+          displayName: "Jason Baddley",
+          slug: "jason",
+          altEmail: "",
+          phone: "",
+          living: true,
+          email: null,
+          username: null,
+          birthDate: null,
+          sex: "Male",
+        },
+      },
+    ],
+  }),
+  useUpdateMember: () => ({ mutateAsync: jest.fn(), isPending: false }),
+}));
+
+jest.mock("../hooks/use-extended-family", () => ({
+  useExtendedFamilyContacts: () => ({
+    isLoading: false,
+    data: [
+      {
+        id: "efc_stephen",
+        personId: "stephen",
+        deceased: false,
+        person: {
+          id: "stephen",
+          userId: null,
+          givenName: "Stephen",
+          middleName: "Ray",
+          familyName: "Baddley",
+          suffix: "Sr.",
+          maidenName: "",
+          displayName: "Stephen Baddley Sr.",
+          slug: "stephen",
+          altEmail: "",
+          phone: "",
+          living: true,
+          email: null,
+          username: null,
+          birthDate: null,
+          sex: "Male",
+        },
+      },
+    ],
+  }),
+  useSaveExtendedFamilyContact: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 
 jest.mock("../hooks/use-pedigree", () => {
-  const React = require("react") as typeof import("react");
+  const React = jest.requireActual<typeof import("react")>("react");
   return {
     useFamilyTreeState: () => {
       const [collapse, setCollapse] = React.useState({ ancestors: [] as string[], descendants: [] as string[] });
@@ -84,6 +146,10 @@ jest.mock("../hooks/use-pedigree", () => {
 });
 
 describe("family tree", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it("shows minimal cards, zoom controls, and the add modal", () => {
     render(<FamilyTree familyId="lovelace" />);
     expect(screen.getByRole("heading", { name: "Family tree" })).toBeInTheDocument();
@@ -94,6 +160,22 @@ describe("family tree", () => {
     expect(screen.getByLabelText("Fit tree")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add child" }));
     expect(screen.getByText("Add a relative for Jason")).toBeInTheDocument();
+    expect(screen.getByLabelText("Middle name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Maiden name")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Person"), { target: { value: "existing" } });
+    expect(screen.getByRole("option", { name: "Stephen Baddley Sr." })).toBeInTheDocument();
+  });
+
+  it("opens a member panel instead of re-rooting the tree", () => {
+    render(<FamilyTree familyId="lovelace" />);
+    fireEvent.click(screen.getByRole("button", { name: "Stephen Baddley" }));
+    expect(screen.getByRole("heading", { name: "Family tree" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Stephen Ray Baddley Sr." })).toBeInTheDocument();
+    expect(screen.getByText("Middle name:")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit member" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit member" }));
+    expect(screen.getByText("Edit Stephen Baddley Sr.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Maiden name")).toBeInTheDocument();
   });
 
   it("collapses an ancestor branch", () => {
