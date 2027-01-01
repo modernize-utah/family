@@ -95,6 +95,34 @@ describe("portrait pedigree layout", () => {
     expect(claire.x).toBeLessThan(cambry.x);
   });
 
+  it("places an older sister left of a younger brother and matches the child-bar dots", () => {
+    const siblings = [
+      person("stephen", "Stephen"),
+      person("shellie", "Shellie", "Baddley", "Female"),
+      { ...person("jana", "Jana", "Baddley", "Female"), birthDate: "1984" },
+      { ...person("aaron", "Aaron"), birthDate: "1988-08-25" },
+    ];
+    const siblingLinks: TreeLink[] = [
+      { from: "stephen", to: "shellie", type: "couple" },
+      { from: "stephen", to: "jana", type: "parent_child" },
+      { from: "shellie", to: "jana", type: "parent_child" },
+      { from: "stephen", to: "aaron", type: "parent_child" },
+      { from: "shellie", to: "aaron", type: "parent_child" },
+    ];
+    const layout = layoutPedigree({
+      rootPersonId: "stephen",
+      people: siblings,
+      links: siblingLinks,
+      canEdit: false,
+      mode: "portrait",
+    });
+    const jana = layout.nodes.find((node) => node.personId === "jana")!;
+    const aaron = layout.nodes.find((node) => node.personId === "aaron")!;
+    const bar = layout.childBars.find((item) => item.id === "shellie|stephen");
+    expect(jana.x).toBeLessThan(aaron.x);
+    expect(bar!.dots.map((dot) => dot.personId)).toEqual(["jana", "aaron"]);
+  });
+
   it("reserves space and connectors for empty parent slots", () => {
     const layout = layoutPedigree({
       rootPersonId: "jason",

@@ -373,6 +373,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
                 parentRole: relation === "parent" ? "parent" : undefined,
               });
             }}
+            onSaved={(person) => tree.patchPerson(person.personId, person)}
             onClose={() => setSelectedPersonId(null)}
           />
         ) : null}

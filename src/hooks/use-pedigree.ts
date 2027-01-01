@@ -19,7 +19,7 @@ import {
   type PendingTreeMutation,
   type TreeStore,
 } from "@/lib/pedigree/tree-store";
-import type { AddRelativeInput, CollapseState, LinkExistingInput, PedigreeRelation, PedigreeView } from "@/lib/pedigree/types";
+import type { AddRelativeInput, CollapseState, LinkExistingInput, PedigreePerson, PedigreeRelation, PedigreeView } from "@/lib/pedigree/types";
 
 function pendingLocalIds(store: TreeStore) {
   return new Set(store.pending.flatMap((item) => (item.tempPersonId ? [item.tempPersonId] : [])));
@@ -44,6 +44,7 @@ export function useFamilyTreeState(familyId: string) {
   const storeRef = useRef(store);
   const draining = useRef(false);
   const syncAttempts = useRef(0);
+  const personPatches = useRef<Record<string, Partial<PedigreePerson>>>({});
 
   const persist = useCallback(
     (next: TreeStore) => {
@@ -57,6 +58,7 @@ export function useFamilyTreeState(familyId: string) {
   useLayoutEffect(() => {
     const loaded = readTreeStore(familyId);
     storeRef.current = loaded;
+    personPatches.current = {};
     setStore(loaded);
     setHydrated(true);
   }, [familyId]);
@@ -71,14 +73,24 @@ export function useFamilyTreeState(familyId: string) {
     if (!server.data) return;
     const current = storeRef.current;
     const merged = mergeServerPedigree(current.view, server.data, pendingLocalIds(current));
+    const people = merged.people.map((person) => {
+      const patch = personPatches.current[person.personId];
+      if (!patch) return person;
+      const caughtUp = Object.entries(patch).every(([key, value]) => person[key as keyof PedigreePerson] === value);
+      if (caughtUp) {
+        delete personPatches.current[person.personId];
+        return person;
+      }
+      return { ...person, ...patch, personId: person.personId };
+    });
     const rootPersonId =
-      current.rootPersonId && merged.people.some((person) => person.personId === current.rootPersonId)
+      current.rootPersonId && people.some((person) => person.personId === current.rootPersonId)
         ? current.rootPersonId
         : merged.rootPersonId;
     persist({
       ...current,
       rootPersonId,
-      view: presentPedigree(merged, rootPersonId),
+      view: presentPedigree({ ...merged, people }, rootPersonId),
     });
   }, [persist, server.data]);
 
@@ -173,6 +185,25 @@ export function useFamilyTreeState(familyId: string) {
     [persist],
   );
 
+  const patchPerson = useCallback(
+    (personId: string, patch: Partial<PedigreePerson>) => {
+      const current = storeRef.current;
+      if (!current.view) return;
+      personPatches.current[personId] = { ...personPatches.current[personId], ...patch, personId };
+      persist({
+        ...current,
+        view: presentPedigree(
+          {
+            ...current.view,
+            people: current.view.people.map((person) => (person.personId === personId ? { ...person, ...patch, personId } : person)),
+          },
+          current.rootPersonId || current.view.rootPersonId,
+        ),
+      });
+    },
+    [persist],
+  );
+
   const addRelative = useCallback(
     (input: AddRelativeInput) => {
       const current = storeRef.current;
@@ -213,6 +244,7 @@ export function useFamilyTreeState(familyId: string) {
     setRootPersonId,
     setCollapse,
     addRelative,
+    patchPerson,
   };
 }
 

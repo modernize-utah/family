@@ -6,6 +6,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.body && !(init.body instanceof FormData) ? { "content-type": "application/json" } : {}),
       ...init?.headers,
     },
+    cache: "no-store",
   });
   if (response.status === 204) {
     return undefined as T;

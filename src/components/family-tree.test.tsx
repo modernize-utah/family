@@ -141,6 +141,7 @@ jest.mock("../hooks/use-pedigree", () => {
         setRootPersonId,
         setCollapse,
         addRelative: jest.fn(),
+        patchPerson: jest.fn(),
       };
     },
   };

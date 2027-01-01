@@ -17,6 +17,7 @@ import { useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { usePanelCollapsed } from "@/hooks/use-panel-collapsed";
 import { isLocalPersonId } from "@/lib/pedigree/graph";
+import type { SavedTreeMember } from "@/components/edit-tree-member-modal";
 import type { AddRelativeRelation, PedigreePerson } from "@/lib/pedigree/types";
 import { formatBirthDate } from "@/lib/birth-date";
 import { fullNameWithSuffix, householdName } from "@/lib/person-name";
@@ -63,6 +64,7 @@ export function TreeMemberPanel({
   isRoot,
   onViewTree,
   onAddRelative,
+  onSaved,
   onClose,
 }: {
   familyId: string;
@@ -71,6 +73,7 @@ export function TreeMemberPanel({
   isRoot: boolean;
   onViewTree: () => void;
   onAddRelative: (relation: AddRelativeRelation) => void;
+  onSaved?: (person: SavedTreeMember) => void;
   onClose: () => void;
 }) {
   const me = useMe();
@@ -86,7 +89,8 @@ export function TreeMemberPanel({
   const local = isLocalPersonId(person.personId);
   const claimed = Boolean(record.userId);
   const isSelf = record.id === me.data?.person.id;
-  const canEditDetails = canEdit && !local && (isSelf || !claimed);
+  const detailsReady = Boolean(member || contact);
+  const canEditDetails = canEdit && !local && detailsReady && (isSelf || !claimed);
   const loading = !local && (members.isLoading || contacts.isLoading);
 
   if (collapsed) {
@@ -193,6 +197,7 @@ export function TreeMemberPanel({
           contact={member ? null : contact}
           open
           onOpenChange={setEditing}
+          onSaved={onSaved}
         />
       ) : null}
     </aside>

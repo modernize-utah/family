@@ -127,4 +127,70 @@ describe("family tree state", () => {
     await waitFor(() => expect(result.current.pendingCount).toBe(0));
     expect(result.current.view?.people.some((person) => person.personId === "person_maya")).toBe(true);
   });
+
+  it("replaces cached birth dates when the server pedigree refreshes", async () => {
+    const cached: PedigreeView = {
+      ...pedigree,
+      people: pedigree.people.map((person) => (person.personId === "jason" ? { ...person, birthDate: null } : person)),
+    };
+    window.localStorage.setItem(
+      "family-tree:lovelace",
+      JSON.stringify({ rootPersonId: "jason", collapse: { ancestors: [], descendants: [] }, view: cached, pending: [], idMap: {} }),
+    );
+    apiMock.mockResolvedValue({
+      pedigree: {
+        ...pedigree,
+        people: pedigree.people.map((person) => (person.personId === "jason" ? { ...person, birthDate: "1978" } : person)),
+      },
+    });
+
+    const { result } = renderHook(() => useFamilyTreeState("lovelace"), { wrapper });
+    await waitFor(() => expect(result.current.view?.people.find((person) => person.personId === "jason")?.birthDate).toBe("1978"));
+  });
+
+  it("applies a saved birth year to the cached tree immediately", async () => {
+    window.localStorage.setItem(
+      "family-tree:lovelace",
+      JSON.stringify({ rootPersonId: "jason", collapse: { ancestors: [], descendants: [] }, view: pedigree, pending: [], idMap: {} }),
+    );
+    apiMock.mockResolvedValue({ pedigree });
+
+    const { result } = renderHook(() => useFamilyTreeState("lovelace"), { wrapper });
+    await waitFor(() => expect(apiMock).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.view?.people).toHaveLength(2));
+
+    act(() => {
+      result.current.patchPerson("jason", { birthDate: "1978" });
+    });
+
+    expect(result.current.view?.people.find((person) => person.personId === "jason")?.birthDate).toBe("1978");
+    expect(window.localStorage.getItem("family-tree:lovelace")).toContain("1978");
+  });
+
+  it("keeps a saved birth year when an older pedigree snapshot arrives", async () => {
+    window.localStorage.setItem(
+      "family-tree:lovelace",
+      JSON.stringify({ rootPersonId: "jason", collapse: { ancestors: [], descendants: [] }, view: pedigree, pending: [], idMap: {} }),
+    );
+    let resolvePedigree: ((value: { pedigree: PedigreeView }) => void) | undefined;
+    apiMock.mockImplementation(
+      async () =>
+        await new Promise((resolve) => {
+          resolvePedigree = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() => useFamilyTreeState("lovelace"), { wrapper });
+    await waitFor(() => expect(result.current.view?.people).toHaveLength(2));
+
+    act(() => {
+      result.current.patchPerson("jason", { birthDate: "1978" });
+    });
+    expect(result.current.view?.people.find((person) => person.personId === "jason")?.birthDate).toBe("1978");
+
+    await act(async () => {
+      resolvePedigree?.({ pedigree });
+    });
+    expect(result.current.view?.people.find((person) => person.personId === "jason")?.birthDate).toBe("1978");
+  });
 });

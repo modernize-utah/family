@@ -8,9 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { useSaveExtendedFamilyContact } from "@/hooks/use-extended-family";
 import { useUpdateMember } from "@/hooks/use-families";
+import type { PedigreePerson } from "@/lib/pedigree/types";
 import type { ExtendedFamilyContact } from "@/server/extended-family/types";
 import type { FamilyMember } from "@/server/family/types";
 import type { Person } from "@/server/profile/types";
+
+export type SavedTreeMember = Pick<PedigreePerson, "personId" | "givenName" | "familyName" | "displayName" | "birthDate" | "sex" | "living">;
 
 export function EditTreeMemberModal({
   familyId,
@@ -19,6 +22,7 @@ export function EditTreeMemberModal({
   contact,
   open,
   onOpenChange,
+  onSaved,
 }: {
   familyId: string;
   person: Person;
@@ -26,6 +30,7 @@ export function EditTreeMemberModal({
   contact: ExtendedFamilyContact | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onSaved?: (person: SavedTreeMember) => void;
 }) {
   const updateMember = useUpdateMember(familyId);
   const saveContact = useSaveExtendedFamilyContact(familyId);
@@ -50,6 +55,11 @@ export function EditTreeMemberModal({
   async function submit() {
     setError(null);
     try {
+      if (!member && !contact) {
+        throw new Error("This person's details are still loading");
+      }
+      const nextBirthDate = birthDate || null;
+      const nextSex = sex || null;
       if (member) {
         await updateMember.mutateAsync({
           personId: member.personId,
@@ -63,8 +73,8 @@ export function EditTreeMemberModal({
           slug,
           phone,
           altEmail,
-          birthDate: birthDate || null,
-          sex: sex || null,
+          birthDate: nextBirthDate,
+          sex: nextSex,
         });
       } else if (contact) {
         await saveContact.mutateAsync({
@@ -79,12 +89,21 @@ export function EditTreeMemberModal({
             email: email || null,
             altEmail: altEmail || null,
             phone: phone || null,
-            birthDate: birthDate || null,
-            sex: sex || null,
+            birthDate: nextBirthDate,
+            sex: nextSex,
             deceased: !living,
           },
         });
       }
+      onSaved?.({
+        personId: person.id,
+        givenName,
+        familyName,
+        displayName: preferredName.trim() || [givenName, familyName].filter(Boolean).join(" "),
+        birthDate: nextBirthDate,
+        sex: nextSex,
+        living,
+      });
       onOpenChange(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "This person could not be saved");
