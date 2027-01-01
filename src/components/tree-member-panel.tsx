@@ -1,11 +1,17 @@
 "use client";
 
-import { BabyIcon, GitBranchIcon, PanelRightIcon, PencilIcon, PlusIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
+import { BabyIcon, GitBranchIcon, PanelRightIcon, PencilIcon, UserPlusIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EditTreeMemberModal } from "@/components/edit-tree-member-modal";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useExtendedFamilyContacts } from "@/hooks/use-extended-family";
 import { useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
@@ -144,25 +150,28 @@ export function TreeMemberPanel({
           </Button>
         )}
         {canEdit ? (
-          <div className="flex gap-1.5 pt-1">
-            <Button type="button" variant="outline" size="icon" aria-label="Add Child" title="Add Child" onClick={() => onAddRelative("child")}>
-              <span className="relative">
-                <BabyIcon />
-                <PlusIcon className="absolute -right-1.5 -bottom-1 size-2.5" />
-              </span>
-            </Button>
-            <Button type="button" variant="outline" size="icon" aria-label="Add Sibling" title="Add Sibling" onClick={() => onAddRelative("sibling")}>
-              <span className="relative">
-                <UsersIcon />
-                <PlusIcon className="absolute -right-1.5 -bottom-1 size-2.5" />
-              </span>
-            </Button>
-            <Button type="button" variant="outline" size="icon" aria-label="Add Parent" title="Add Parent" onClick={() => onAddRelative("parent")}>
-              <span className="relative">
-                <UserRoundIcon />
-                <PlusIcon className="absolute -right-1.5 -bottom-1 size-2.5" />
-              </span>
-            </Button>
+          <div className="pt-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="icon" aria-label="Add relationship" title="Add relationship">
+                  <UserPlusIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onSelect={() => onAddRelative("child")}>
+                  <BabyIcon className="size-4" />
+                  Child
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onAddRelative("sibling")}>
+                  <UsersIcon className="size-4" />
+                  Sibling
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onAddRelative("parent")}>
+                  <UserRoundIcon className="size-4" />
+                  Parent
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         ) : null}
         {local ? <p className="text-sm text-muted-foreground">Saving…</p> : (

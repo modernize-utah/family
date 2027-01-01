@@ -187,14 +187,17 @@ describe("family tree", () => {
   it("opens the add-relative modal from the member panel", () => {
     render(<FamilyTree familyId="lovelace" />);
     fireEvent.click(screen.getByRole("button", { name: "Stephen Baddley" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add Child" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Add relationship" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Child" }));
     expect(screen.getByText("Add a relative for Stephen")).toBeInTheDocument();
     expect(screen.getByLabelText("Relationship")).toHaveValue("child");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add Sibling" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Add relationship" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sibling" }));
     expect(screen.getByLabelText("Relationship")).toHaveValue("sibling");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add Parent" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Add relationship" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Parent" }));
     expect(screen.getByLabelText("Relationship")).toHaveValue("parent");
   });
 
