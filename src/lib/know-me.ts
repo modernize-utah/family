@@ -21,11 +21,21 @@ export const KNOW_ME_ANSWER_SECONDS_MAX = 900;
 export const KNOW_ME_GUESS_SECONDS_MIN = 10;
 export const KNOW_ME_GUESS_SECONDS_MAX = 120;
 export const KNOW_ME_ROUND2_FORMATS = ["a", "b", "c"] as const;
+export const KNOW_ME_DECOY_SOURCES = ["generated", "player"] as const;
+export const KNOW_ME_DECOY_COUNT = 3;
 
 export type KnowMePhase = "lobby" | "answer" | "prepare" | "guess" | "reveal" | "finished";
 export type KnowMeStatus = "lobby" | "playing" | "finished" | "expired";
 export type KnowMeRound2Format = (typeof KNOW_ME_ROUND2_FORMATS)[number];
+export type KnowMeDecoySource = (typeof KNOW_ME_DECOY_SOURCES)[number];
 export type KnowMePromptKind = "obscure" | "most-likely" | "scale" | "who-wrote";
+
+export type KnowMeAnswerDraft = {
+  text: string;
+  scale: number;
+  picked: string;
+  decoys: [string, string, string];
+};
 
 export { isGameCode, normalizeGameCode };
 
@@ -43,6 +53,97 @@ export function answersMatch(left: string, right: string): boolean {
 
 export function isRound2Format(value: string): value is KnowMeRound2Format {
   return KNOW_ME_ROUND2_FORMATS.includes(value as KnowMeRound2Format);
+}
+
+export function isDecoySource(value: string): value is KnowMeDecoySource {
+  return KNOW_ME_DECOY_SOURCES.includes(value as KnowMeDecoySource);
+}
+
+export function knowMeDraftStorageKey(code: string, round: number): string {
+  return `know-me:${normalizeGameCode(code)}:round:${round}`;
+}
+
+const ANSWER_STOP_WORDS = new Set([
+  "a",
+  "an",
+  "the",
+  "to",
+  "of",
+  "and",
+  "or",
+  "in",
+  "on",
+  "at",
+  "for",
+  "with",
+  "my",
+  "i",
+  "me",
+  "is",
+  "it",
+  "be",
+  "as",
+  "by",
+  "from",
+  "that",
+  "this",
+]);
+
+export function answerWords(value: string): string[] {
+  return cleanAnswer(value)
+    .toLowerCase()
+    .split(/[^a-z0-9']+/i)
+    .map((word) => word.replace(/^'+|'+$/g, ""))
+    .filter(Boolean);
+}
+
+export function distinctiveAnswerWords(value: string): string[] {
+  return answerWords(value).filter((word) => !ANSWER_STOP_WORDS.has(word));
+}
+
+export function decoyUsesAnswerWord(answer: string, decoy: string): boolean {
+  const banned = new Set(distinctiveAnswerWords(answer));
+  if (banned.size === 0) {
+    return false;
+  }
+  return answerWords(decoy).some((word) => banned.has(word));
+}
+
+export function matchAnswerStyle(answer: string, decoy: string): string {
+  const source = cleanAnswer(answer);
+  let next = cleanAnswer(decoy);
+  if (!source || !next) {
+    return next;
+  }
+  const letters = source.replace(/[^A-Za-z]/g, "");
+  if (letters && letters === letters.toLowerCase()) {
+    next = next.toLowerCase();
+  } else if (letters && letters === letters.toUpperCase()) {
+    next = next.toUpperCase();
+  } else if (source[0] === source[0]?.toLowerCase()) {
+    next = next.charAt(0).toLowerCase() + next.slice(1);
+  } else if (source[0] === source[0]?.toUpperCase()) {
+    next = next.charAt(0).toUpperCase() + next.slice(1);
+  }
+  const sourceEnd = source.slice(-1);
+  if (/[.!?]/.test(sourceEnd) && !/[.!?]$/.test(next)) {
+    next = `${next}${sourceEnd}`;
+  } else if (!/[.!?]$/.test(source) && /[.!?]$/.test(next)) {
+    next = next.replace(/[.!?]+$/, "");
+  }
+  return cleanAnswer(next);
+}
+
+export function emptyAnswerDraft(): KnowMeAnswerDraft {
+  return { text: "", scale: 5, picked: "", decoys: ["", "", ""] };
+}
+
+export function playerDecoysReady(answer: string, decoys: readonly string[]): boolean {
+  const cleaned = [cleanAnswer(answer), ...decoys.map((item) => cleanAnswer(item))];
+  if (cleaned.length !== 4 || cleaned.some((item) => !item)) {
+    return false;
+  }
+  return new Set(cleaned.map((item) => item.toLowerCase())).size === 4;
 }
 
 export function clampScale(value: number): number {
@@ -90,32 +191,42 @@ const FALLBACK_SPARES = [
   "A homemade version",
   "A lucky guess",
   "Something from last year",
+  "A nearby town",
+  "A family recipe",
+  "A rainy afternoon",
+  "A handwritten note",
+  "A second helping",
+  "A borrowed jacket",
 ];
 
-export function fallbackDecoys(promptKey: string, answer: string): [string, string, string] {
-  const prompt = obscureByKey(promptKey);
-  const pool = [...(prompt?.fallbacks ?? FALLBACK_SPARES), ...FALLBACK_SPARES].filter(
-    (item, index, items) =>
-      !answersMatch(item, answer) && items.findIndex((other) => answersMatch(other, item)) === index,
-  );
-  return [pool[0] as string, pool[1] as string, pool[2] as string];
-}
-
-export function uniqueDecoys(answer: string, decoys: readonly string[], fallbacks: readonly string[]): [string, string, string] {
+function styledDecoyPool(answer: string, items: readonly string[], avoidAnswerWords: boolean): string[] {
   const seen = new Set([cleanAnswer(answer).toLowerCase()]);
   const picked: string[] = [];
-  for (const item of [...decoys, ...fallbacks, "A surprising answer", "A quiet favorite", "An unexpected pick"]) {
-    const cleaned = cleanAnswer(item);
+  for (const item of items) {
+    const cleaned = matchAnswerStyle(answer, item);
     const key = cleaned.toLowerCase();
-    if (!cleaned || seen.has(key)) {
+    if (!cleaned || seen.has(key) || (avoidAnswerWords && decoyUsesAnswerWord(answer, cleaned))) {
       continue;
     }
     seen.add(key);
     picked.push(cleaned);
-    if (picked.length === 3) {
-      break;
-    }
   }
+  return picked;
+}
+
+export function fallbackDecoys(promptKey: string, answer: string): [string, string, string] {
+  const prompt = obscureByKey(promptKey);
+  const pool = [...(prompt?.fallbacks ?? FALLBACK_SPARES), ...FALLBACK_SPARES];
+  const preferred = styledDecoyPool(answer, pool, true);
+  const filled = preferred.length >= 3 ? preferred : [...preferred, ...styledDecoyPool(answer, pool, false)];
+  return uniqueDecoys(answer, filled, FALLBACK_SPARES);
+}
+
+export function uniqueDecoys(answer: string, decoys: readonly string[], fallbacks: readonly string[]): [string, string, string] {
+  const extras = ["A surprising answer", "A quiet favorite", "An unexpected pick", ...FALLBACK_SPARES];
+  const preferred = styledDecoyPool(answer, [...decoys, ...fallbacks, ...extras], true);
+  const picked =
+    preferred.length >= 3 ? preferred : [...preferred, ...styledDecoyPool(answer, [...decoys, ...fallbacks, ...extras], false)];
   return [picked[0] as string, picked[1] as string, picked[2] as string];
 }
 

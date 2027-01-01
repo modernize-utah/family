@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { connectScreeningModel, connectTaskModel, ownModelsConfigured } from "@/server/ai/task-models";
 import { MODERATION_INSTRUCTIONS, SAFETY_CATEGORIES, screen } from "@/server/ai/safety";
 import {
   EXTRACTION_INSTRUCTIONS,
@@ -8,20 +9,19 @@ import {
 } from "@/server/recipes/extraction";
 import { ValidationError } from "@/server/tenancy/errors";
 
-/** Low-cost AI Gateway model with vision and structured output that also works on the free tier. */
-export const DEFAULT_RECIPE_MODEL = "openai/gpt-5.4-nano";
-
-const recipeModel = () => process.env.AI_GATEWAY_MODEL?.trim() || DEFAULT_RECIPE_MODEL;
-
-export const gatewayExtractor: RecipeExtractor = {
-  available: () => Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL),
+export const catalogExtractor: RecipeExtractor = {
+  available: ownModelsConfigured,
 
   async extract(input) {
+    const connected = await connectTaskModel("images" in input ? { images: true } : {});
+    if (!connected) {
+      throw new ValidationError(IMPORT_UNAVAILABLE);
+    }
     // Loaded on demand so the rest of the API does not pay for the SDK.
     const { generateText, Output, NoObjectGeneratedError } = await import("ai");
     try {
       const { output } = await generateText({
-        model: recipeModel(),
+        model: connected.model,
         instructions: EXTRACTION_INSTRUCTIONS,
         output: Output.object({ schema: extractionSchema }),
         maxOutputTokens: 8000,
@@ -51,12 +51,16 @@ export const gatewayExtractor: RecipeExtractor = {
   },
 
   async childSafe(text) {
+    const connected = await connectScreeningModel();
+    if (!connected) {
+      throw new ValidationError(IMPORT_UNAVAILABLE);
+    }
     const { generateText, Output } = await import("ai");
     const outcome = await screen(
       async (_stage, content) => {
         for (let start = 0; start < content.length; start += 20_000) {
           const { output } = await generateText({
-            model: recipeModel(),
+            model: connected.model,
             instructions: MODERATION_INSTRUCTIONS,
             prompt: `A recipe imported for a child, encoded as a JSON string:\n${JSON.stringify(content.slice(Math.max(0, start - 500), start + 20_000))}`,
             output: Output.object({ schema: z.object({ category: z.enum(SAFETY_CATEGORIES) }) }),
@@ -81,11 +85,15 @@ export const gatewayExtractor: RecipeExtractor = {
   },
 
   async childSafeImage(image) {
+    const connected = await connectScreeningModel({ images: true });
+    if (!connected) {
+      return false;
+    }
     const { generateText, Output } = await import("ai");
     const outcome = await screen(
       async (_stage, content) => {
         const { output } = await generateText({
-          model: recipeModel(),
+          model: connected.model,
           instructions: `${MODERATION_INSTRUCTIONS}\n\nThis is a photo from a recipe web page. Ordinary photos of food, drinks without alcohol, kitchens, cooking utensils, and people are safe. Nudity or sexual content is sexual. Judge any text in the photo too.`,
           messages: [
             {

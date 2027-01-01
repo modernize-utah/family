@@ -41,7 +41,7 @@ Files are stored privately in the database. Only the uploader can open an unsent
 
 Apply the `20261229220000_ai_agent_and_mcp_oauth` and `20261229231000_ai_openrouter` migrations. They seed a starter model catalog.
 
-Set at least one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, or `OPENROUTER_API_KEY`. `CHATGPT_API_KEY` also works for OpenAI, and `CLAUDE_API_KEY` also works for Anthropic. These keys are shared by everyone in the app. The assistant is hidden when no key is set. A model is offered only when it is enabled and its provider key is set.
+Set at least one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, or `OPENROUTER_API_KEY`. `CHATGPT_API_KEY` also works for OpenAI, and `CLAUDE_API_KEY` also works for Anthropic. These keys are shared by everyone in the app. The assistant is hidden when no key is set. A model is offered only when it is enabled and its provider key is set. Recipe import, contact AI import, Know Me? decoys, and color suggestions use the same keys and enabled models.
 
 OpenRouter model IDs use the `vendor/model` form, such as `mistralai/mistral-large-4-0`. Requests go only to hosts that offer zero data retention, do not collect data, and charge no more than twice the model's stored rates. A model with no such host fails when used.
 
@@ -101,7 +101,7 @@ Apply the `20261231000000_contact_import_export` migration. Family owners and ed
 
 - **Files.** vCard 2.1, 3.0, and 4.0, CSV, `.xlsx`, and GEDCOM 5.5.1 and 7. Exports are vCard 3.0, CSV, and GEDCOM 5.5.1. Any member can download their own card from their profile.
 - **Drafts.** Drafts and form submissions are encrypted with `FIELD_ENCRYPTION_KEY` (or `AUTH_SECRET`). Drafts expire after 24 hours, and the daily `/api/cron/contact-drafts-cleanup` job removes them. It needs `CRON_SECRET`.
-- **AI extraction.** Uses the same Vercel AI Gateway settings as recipes. `CONTACT_AI_DAILY_LIMIT` caps requests per family in 24 hours and defaults to 20. Extraction fills suffix, maiden name, related to, relationship, and related through when the source supports them, and may set gender from a name or other clear clues.
+- **AI extraction.** Uses the same provider keys and enabled models as the assistant. `CONTACT_AI_DAILY_LIMIT` caps requests per family in 24 hours and defaults to 20. Extraction fills suffix, maiden name, related to, relationship, and related through when the source supports them, and may set gender from a name or other clear clues.
 - **Phones.** The contact picker appears in browsers that support it, such as Chrome on Android. The installed app accepts shared `.vcf` files and text at `/api/contacts/share` where the browser supports share targets.
 - **Self-entry links.** Editors create expiring links on the Import screen. Visitors fill in `/contact-form/:token`, and submissions wait for review.
 
@@ -141,9 +141,9 @@ MEMBER_INFO_TEST_DATABASE_URL="postgresql://USER:PASSWORD@127.0.0.1:5432/family"
 
 ## Games
 
-Apply the `20261231150000_games_mindreader`, `20261231151000_mindreader_score_rls`, `20261231160000_know_me`, `20261231170000_fitword`, and `20261231190000_mindreader_reveal` migrations. Signed-in members open Games and Host a Mindreader, Know Me?, or Fitword lobby. Each game also has Join, which accepts the case-insensitive 4-letter code. Guests open `/games/join`, type that code, and join with a display name and no login. Each lobby also has a QR code for `/games/mindreader/[code]`, `/games/know-me/[code]`, or `/games/fitword/[code]`. The host starts the game once at least one other player has joined, up to ten players. Mindreader is three rounds of clue writing and guessing. Each player keeps one color for the whole game. Clues stay anonymous and appear in a shuffled order. The host can turn on a lobby setting so everyone sees the same result while the host moves from result to result. Know Me? is three rounds of personal questions: obscure answers with AI decoys, a host-chosen Round 2 format, and Who wrote it? Fitword is three rounds of adjective triples and fitting words, with anonymous voting and a host-chosen Round 3 variant. Finished games keep scores for signed-in members on Games, separately for each title. Guest scores stay with that game only.
+Apply the `20261231150000_games_mindreader`, `20261231151000_mindreader_score_rls`, `20261231160000_know_me`, `20261231170000_fitword`, `20261231190000_mindreader_reveal`, and `20261231200000_know_me_decoy_source` migrations. Signed-in members open Games and Host a Mindreader, Know Me?, or Fitword lobby. Each game also has Join, which accepts the case-insensitive 4-letter code. Guests open `/games/join`, type that code, and join with a display name and no login. Each lobby also has a QR code for `/games/mindreader/[code]`, `/games/know-me/[code]`, or `/games/fitword/[code]`. The host starts the game once at least one other player has joined, up to ten players. Mindreader is three rounds of clue writing and guessing. Each player keeps one color for the whole game. Clues stay anonymous and appear in a shuffled order. The host can turn on a lobby setting so everyone sees the same result while the host moves from result to result. Know Me? is three rounds of personal questions: obscure answers with either generated decoys or player-written wrong answers, a host-chosen Round 2 format, and Who wrote it? Fitword is three rounds of adjective triples and fitting words, with anonymous voting and a host-chosen Round 3 variant. Finished games keep scores for signed-in members on Games, separately for each title. Guest scores stay with that game only.
 
-Know Me? decoys use the same Vercel AI Gateway settings as recipes. `KNOW_ME_AI_DAILY_LIMIT` caps generated decoy answers per game in 24 hours and defaults to 200. If the model is missing, over the cap, or fails, the game uses stored fallback decoys.
+Know Me? decoys use the same provider keys and enabled models as the assistant. The host chooses whether wrong answers are generated or written by the player. Generated decoys avoid distinctive words from the true answer and follow that player's capitalization, grammar, and prose. `KNOW_ME_AI_DAILY_LIMIT` caps generated decoy answers per game in 24 hours and defaults to 200. If the model is missing, over the cap, or fails, the game uses stored fallback decoys. Players keep in-progress answers in the browser until they send the whole round in one save.
 
 ## Notes
 
@@ -161,9 +161,8 @@ Apply the `20261230070000_interests` migration. Members can add Interested In an
 
 Apply the `20261229230000_recipes` migration. Manual recipe entry needs no other setup.
 
-Recipe import from photos and web pages calls a model through Vercel AI Gateway. Deployments on Vercel authenticate with OIDC. For local development, run `vercel env pull .env.local --yes` to get a `VERCEL_OIDC_TOKEN`, which expires after about 12 hours, or set `AI_GATEWAY_API_KEY`. Without either, the import options are disabled.
+Recipe import from photos and web pages uses the same provider keys and enabled models as the assistant. App admins choose those models in Settings → App. Photo import needs an enabled model that can read images. Without a provider key, the import options are disabled.
 
-- `AI_GATEWAY_MODEL` overrides the default model, `openai/gpt-5.4-nano`. Choose a model from the [AI Gateway catalog](https://vercel.com/ai-gateway/models) that supports images and structured output. Some models require paid AI Gateway credits.
 - `RECIPE_DAILY_IMPORT_LIMIT` caps imports per family in any 24 hours. The default is 30.
 
 Recipe photos use the same Vercel Blob store as profile photos. Photos uploaded for an import, and the main photo taken from an imported web page, are stored under `recipe-imports/` and expire after one day. Saving the recipe copies them to `recipes/`. Import tokens and photo upload links are signed with `AUTH_SECRET`, and upload links use `AUTH_URL` as their origin.

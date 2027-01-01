@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { PersonAvatar } from "@/components/person-avatar";
+import { isLocalPersonId } from "@/lib/pedigree/graph";
 import type { PedigreePerson } from "@/lib/pedigree/types";
 import { cn } from "@/lib/utils";
 
@@ -38,9 +39,13 @@ export function TreePersonCard({
         <span className="w-full truncate text-[11px] leading-tight font-medium">{given}</span>
         <span className="w-full truncate text-[10px] leading-tight text-muted-foreground">{surname || "\u00a0"}</span>
       </button>
-      <Link href={`/people/${person.personId}`} className="text-[10px] text-muted-foreground underline-offset-2 hover:underline">
-        Profile
-      </Link>
+      {isLocalPersonId(person.personId) ? (
+        <span className="text-[10px] text-muted-foreground">Saving…</span>
+      ) : (
+        <Link href={`/people/${person.personId}`} className="text-[10px] text-muted-foreground underline-offset-2 hover:underline">
+          Profile
+        </Link>
+      )}
     </div>
   );
 }

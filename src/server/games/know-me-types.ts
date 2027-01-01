@@ -1,4 +1,4 @@
-import type { KnowMePhase, KnowMePromptKind, KnowMeRound2Format, KnowMeStatus } from "@/lib/know-me";
+import type { KnowMeDecoySource, KnowMePhase, KnowMePromptKind, KnowMeRound2Format, KnowMeStatus } from "@/lib/know-me";
 import type { PlayerRow } from "@/server/games/types";
 
 export type KnowMeGameRow = {
@@ -11,6 +11,7 @@ export type KnowMeGameRow = {
   clueSeconds: number;
   guessSeconds: number;
   round2Format: KnowMeRound2Format;
+  decoySource: KnowMeDecoySource;
   round: number;
   phase: KnowMePhase;
   phaseEndsAt: string | null;
@@ -90,6 +91,7 @@ export type KnowMeAnswerPromptView = {
   answerText: string;
   scaleValue: number | null;
   pickedPlayerId: string | null;
+  decoys: string[];
 };
 
 export type KnowMeGuessPromptView = {
@@ -128,6 +130,7 @@ export type KnowMeState = {
   answerSeconds: number;
   guessSeconds: number;
   round2Format: KnowMeRound2Format;
+  decoySource: KnowMeDecoySource;
   phaseEndsAt: string | null;
   rematchCode: string;
   playerCount: number;

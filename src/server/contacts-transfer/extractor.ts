@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { RawContact } from "@/lib/contacts/types";
+import { connectTaskModel, ownModelsConfigured } from "@/server/ai/task-models";
 import { ValidationError } from "@/server/tenancy/errors";
 
 export const CONTACT_AI_UNAVAILABLE = "AI import is unavailable right now. You can still import a contact or spreadsheet file.";
@@ -61,14 +62,28 @@ function householdHint(household: string[] | undefined) {
   return names.length ? `Household members: ${names.join(", ")}. Use these names in relatedTo when the source refers to them.\n\n` : "";
 }
 
-export const gatewayContactExtractor: ContactExtractor = {
-  available: () => Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL),
+function contactNeeds(input: ContactExtractionInput) {
+  if (!("files" in input)) {
+    return {};
+  }
+  return {
+    images: input.files.some((file) => file.mediaType.startsWith("image/")),
+    documents: input.files.some((file) => file.mediaType === "application/pdf"),
+  };
+}
+
+export const catalogContactExtractor: ContactExtractor = {
+  available: ownModelsConfigured,
   async extract(input) {
+    const connected = await connectTaskModel(contactNeeds(input));
+    if (!connected) {
+      throw new ValidationError(CONTACT_AI_UNAVAILABLE);
+    }
     const { generateText, Output, NoObjectGeneratedError } = await import("ai");
     try {
       const hint = householdHint(input.household);
       const { output } = await generateText({
-        model: process.env.AI_GATEWAY_MODEL?.trim() || "openai/gpt-5.4-nano",
+        model: connected.model,
         instructions: INSTRUCTIONS,
         output: Output.object({ schema: contactExtractionSchema }),
         maxOutputTokens: 16_000,

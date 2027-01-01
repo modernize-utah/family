@@ -87,19 +87,26 @@ export async function POST(request: Request, context: Context) {
         answerSeconds: typeof body.answerSeconds === "number" ? body.answerSeconds : undefined,
         guessSeconds: typeof body.guessSeconds === "number" ? body.guessSeconds : undefined,
         round2Format: typeof body.round2Format === "string" ? body.round2Format : undefined,
+        decoySource: typeof body.decoySource === "string" ? body.decoySource : undefined,
       });
       return json({ state });
     }
     if (action === "start") {
       return json({ state: await games.start(code, token) });
     }
-    if (action === "answer") {
-      const state = await games.submitAnswer(code, token, {
-        promptId: typeof body.promptId === "string" ? body.promptId : "",
-        text: typeof body.text === "string" ? body.text : undefined,
-        scaleValue: typeof body.scaleValue === "number" ? body.scaleValue : undefined,
-        pickedPlayerId: typeof body.pickedPlayerId === "string" ? body.pickedPlayerId : undefined,
+    if (action === "answer" || action === "answers") {
+      const rawAnswers = Array.isArray(body.answers) ? body.answers : [body];
+      const answers = rawAnswers.map((item) => {
+        const row = item && typeof item === "object" && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+        return {
+          promptId: typeof row.promptId === "string" ? row.promptId : "",
+          text: typeof row.text === "string" ? row.text : undefined,
+          decoys: Array.isArray(row.decoys) ? row.decoys.filter((decoy): decoy is string => typeof decoy === "string") : undefined,
+          scaleValue: typeof row.scaleValue === "number" ? row.scaleValue : undefined,
+          pickedPlayerId: typeof row.pickedPlayerId === "string" ? row.pickedPlayerId : undefined,
+        };
       });
+      const state = await games.submitAnswers(code, token, answers);
       return json({ state });
     }
     if (action === "guess") {

@@ -63,10 +63,25 @@ jest.mock("../hooks/use-me", () => ({
   useMe: () => ({ data: { person: { id: "jason" } } }),
 }));
 
-jest.mock("../hooks/use-pedigree", () => ({
-  usePedigree: () => ({ data: pedigree, isLoading: false, isError: false }),
-  useAddRelative: () => ({ mutateAsync: jest.fn(), isPending: false, error: null }),
-}));
+jest.mock("../hooks/use-pedigree", () => {
+  const React = require("react") as typeof import("react");
+  return {
+    useFamilyTreeState: () => {
+      const [collapse, setCollapse] = React.useState({ ancestors: [] as string[], descendants: [] as string[] });
+      return {
+        view: pedigree,
+        collapse,
+        pendingCount: 0,
+        syncError: null,
+        isLoading: false,
+        isError: false,
+        setRootPersonId: jest.fn(),
+        setCollapse,
+        addRelative: jest.fn(),
+      };
+    },
+  };
+});
 
 describe("family tree", () => {
   it("shows minimal cards, zoom controls, and the add modal", () => {

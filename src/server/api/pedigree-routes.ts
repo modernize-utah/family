@@ -54,7 +54,7 @@ export function registerPedigreeRoutes(app: Hono<Env>, pedigree: PedigreeService
     "/families/:familyId/pedigree/relatives",
     handle(async (service, actor, c) => {
       const body = (await readObject(c)) as AddRelativeInput;
-      return c.json({ pedigree: await service.addRelative(actor, familyId(c), body) }, 201);
+      return c.json(await service.addRelative(actor, familyId(c), body), 201);
     }),
   );
 

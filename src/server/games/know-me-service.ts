@@ -20,10 +20,12 @@ import {
   drawWhoWrote,
   fallbackDecoys,
   guessSecondsTotal,
+  isDecoySource,
   isGameCode,
   isRound2Format,
   knowMePath,
   normalizeGameCode,
+  playerDecoysReady,
   round2PromptPlan,
   scoreHighestPick,
   scoreMajorityPick,
@@ -50,7 +52,7 @@ import { withScope } from "@/server/db/scoped";
 import { asString } from "@/server/db/map";
 import { hashGameCode, hashGameSecret, hashIp, newGameCode, newPlayerToken } from "@/server/games/crypto";
 import { looksLikeSelfHarm } from "@/server/ai/safety";
-import { gatewayKnowMeAi, knowMeDailyLimit, type KnowMeAi } from "@/server/games/know-me-ai";
+import { catalogKnowMeAi, knowMeDailyLimit, type KnowMeAi } from "@/server/games/know-me-ai";
 import type {
   KnowMeAnswerRow,
   KnowMeGuessRow,
@@ -123,7 +125,7 @@ const defaultDeps: KnowMeDeps = {
   },
   now: () => new Date(),
   random: () => Math.random(),
-  ai: gatewayKnowMeAi,
+  ai: catalogKnowMeAi,
 };
 
 function record(name: string, outcome: "success" | "error", startedAt: number) {
@@ -197,10 +199,33 @@ function winnersOf(snapshot: KnowMeSnapshot): string[] {
   return snapshot.players.filter((player) => player.score === best).map((player) => player.displayName);
 }
 
+function playerPromptRows(snapshot: KnowMeSnapshot, playerId: string): KnowMePromptRow[] {
+  return roundPrompts(snapshot)
+    .filter((prompt) => snapshot.game.round !== 1 || prompt.authorId === playerId)
+    .sort((a, b) => a.slot - b.slot);
+}
+
+function cleanPlayerDecoys(answer: string, decoys: readonly string[] | undefined): [string, string, string] {
+  const cleaned = (decoys ?? []).map((item) => cleanAnswer(item));
+  if (!playerDecoysReady(answer, cleaned)) {
+    throw new ValidationError("Enter the true answer and three different wrong answers");
+  }
+  return [cleaned[0] as string, cleaned[1] as string, cleaned[2] as string];
+}
+
 function answerReady(snapshot: KnowMeSnapshot): boolean {
   const prompts = roundPrompts(snapshot);
   if (snapshot.game.round === 1) {
-    return prompts.every((prompt) => Boolean(answerFor(snapshot, prompt.id, prompt.authorId ?? "")?.text));
+    return prompts.every((prompt) => {
+      const answer = answerFor(snapshot, prompt.id, prompt.authorId ?? "");
+      if (!answer?.text) {
+        return false;
+      }
+      if (snapshot.game.decoySource === "player") {
+        return playerDecoysReady(answer.text, answer.decoys);
+      }
+      return true;
+    });
   }
   if (snapshot.game.round === 2) {
     return prompts.every((prompt) =>
@@ -479,17 +504,23 @@ async function prepareDecoys(snapshot: KnowMeSnapshot, hash: string, deps: KnowM
   const startedAt = Date.now();
   const since = new Date(deps.now().getTime() - 24 * 3600_000);
   const used = await store.countRecentDecoys(hash, since);
-  const allowAi = deps.ai.available() && used < knowMeDailyLimit();
+  const playerWroteDecoys = snapshot.game.decoySource === "player";
+  const allowAi = !playerWroteDecoys && deps.ai.available() && used < knowMeDailyLimit();
   try {
     for (const prompt of roundPrompts(snapshot, 1)) {
       const answer = answerFor(snapshot, prompt.id, prompt.authorId ?? "");
       if (!answer?.text) {
         continue;
       }
+      const fallbacks = fallbackDecoys(prompt.promptKey, answer.text);
+      if (playerWroteDecoys && playerDecoysReady(answer.text, answer.decoys)) {
+        answer.choices = buildChoices(answer.text, answer.decoys as [string, string, string], deps.random);
+        continue;
+      }
       const generated = allowAi
         ? await deps.ai.generateDecoys({ prompt: prompt.text, answer: answer.text, promptKey: prompt.promptKey })
-        : fallbackDecoys(prompt.promptKey, answer.text);
-      const decoys = uniqueDecoys(answer.text, generated, fallbackDecoys(prompt.promptKey, answer.text));
+        : fallbacks;
+      const decoys = uniqueDecoys(answer.text, generated, fallbacks);
       answer.decoys = [...decoys];
       answer.choices = buildChoices(answer.text, answer.decoys as [string, string, string], deps.random);
     }
@@ -548,6 +579,7 @@ export function presentKnowMeState(snapshot: KnowMeSnapshot, code: string, playe
               answerText: answer?.text ?? "",
               scaleValue: answer?.scaleValue ?? null,
               pickedPlayerId: answer?.pickedPlayerId ?? null,
+              decoys: answer?.decoys ?? [],
             };
           })
       : [];
@@ -567,6 +599,7 @@ export function presentKnowMeState(snapshot: KnowMeSnapshot, code: string, playe
     answerSeconds: snapshot.game.clueSeconds,
     guessSeconds: snapshot.game.guessSeconds,
     round2Format: snapshot.game.round2Format,
+    decoySource: snapshot.game.decoySource,
     phaseEndsAt: snapshot.game.phaseEndsAt,
     rematchCode: snapshot.game.rematchCode,
     playerCount: snapshot.players.length,
@@ -973,7 +1006,7 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
     async updateSettings(
       code: string,
       token: string | null,
-      input: { answerSeconds?: number; guessSeconds?: number; round2Format?: string },
+      input: { answerSeconds?: number; guessSeconds?: number; round2Format?: string; decoySource?: string },
     ) {
       const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
@@ -1000,6 +1033,12 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
         }
         snapshot.game.round2Format = input.round2Format;
       }
+      if (input.decoySource != null) {
+        if (!isDecoySource(input.decoySource)) {
+          throw new ValidationError("Choose generated or player-written wrong answers");
+        }
+        snapshot.game.decoySource = input.decoySource;
+      }
       bump(snapshot);
       await persist(hash, snapshot, expectedVersion);
       return presentKnowMeState(snapshot, normalized, player);
@@ -1025,7 +1064,15 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
     async submitAnswer(
       code: string,
       token: string | null,
-      input: { promptId: string; text?: string; scaleValue?: number; pickedPlayerId?: string },
+      input: { promptId: string; text?: string; decoys?: string[]; scaleValue?: number; pickedPlayerId?: string },
+    ) {
+      return api.submitAnswers(code, token, [input]);
+    },
+
+    async submitAnswers(
+      code: string,
+      token: string | null,
+      inputs: Array<{ promptId: string; text?: string; decoys?: string[]; scaleValue?: number; pickedPlayerId?: string }>,
     ) {
       const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player) {
@@ -1034,53 +1081,83 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
       if (snapshot.game.phase !== "answer") {
         throw new ConflictError("Answers are closed");
       }
-      const prompt = snapshot.prompts.find((row) => row.id === input.promptId && row.round === snapshot.game.round);
-      if (!prompt) {
+      const expected = playerPromptRows(snapshot, player.id);
+      if (expected.length === 0) {
         throw new NotFoundError("Prompt not found");
       }
-      if (snapshot.game.round === 1 && prompt.authorId !== player.id) {
-        throw new ForbiddenError("Answer your own questions");
+      if (inputs.length !== expected.length) {
+        throw new ValidationError("Answer every question before sending");
       }
-      const answer = ensureAnswer(snapshot, prompt, player.id);
-      if (prompt.kind === "obscure" || prompt.kind === "who-wrote") {
-        const text = cleanAnswer(input.text ?? "");
-        if (!text) {
-          throw new ValidationError("Enter an answer");
+      const byPrompt = new Map(inputs.map((input) => [input.promptId, input]));
+      if (expected.some((prompt) => !byPrompt.has(prompt.id))) {
+        throw new ValidationError("Answer every question before sending");
+      }
+
+      const screened: string[] = [];
+      for (const prompt of expected) {
+        const input = byPrompt.get(prompt.id);
+        if (!input) {
+          throw new ValidationError("Answer every question before sending");
         }
-        if (looksLikeSelfHarm(text)) {
-          throw new ValidationError("Please rewrite that answer");
+        if (snapshot.game.round === 1 && prompt.authorId !== player.id) {
+          throw new ForbiddenError("Answer your own questions");
         }
-        let safety = await deps.ai.safeForPlayers(text);
+        const answer = ensureAnswer(snapshot, prompt, player.id);
+        if (prompt.kind === "obscure" || prompt.kind === "who-wrote") {
+          const text = cleanAnswer(input.text ?? "");
+          if (!text) {
+            throw new ValidationError("Enter an answer");
+          }
+          if (looksLikeSelfHarm(text)) {
+            throw new ValidationError("Please rewrite that answer");
+          }
+          screened.push(text);
+          if (prompt.kind === "who-wrote") {
+            const duplicate = snapshot.answers.some(
+              (row) => row.promptId === prompt.id && row.playerId !== player.id && answersMatch(row.text, text),
+            );
+            if (duplicate) {
+              throw new ValidationError("Someone already used that answer. Try a different one.");
+            }
+          }
+          answer.text = text;
+          if (prompt.kind === "obscure" && snapshot.game.decoySource === "player") {
+            const decoys = cleanPlayerDecoys(text, input.decoys);
+            for (const decoy of decoys) {
+              if (looksLikeSelfHarm(decoy)) {
+                throw new ValidationError("Please rewrite that answer");
+              }
+              screened.push(decoy);
+            }
+            answer.decoys = [...decoys];
+          }
+        }
+        if (prompt.kind === "scale") {
+          if (input.scaleValue == null) {
+            throw new ValidationError("Choose a number from 1 to 10");
+          }
+          answer.scaleValue = clampScale(input.scaleValue);
+        }
+        if (prompt.kind === "most-likely") {
+          const picked = input.pickedPlayerId ?? "";
+          if (!snapshot.players.some((row) => row.id === picked)) {
+            throw new ValidationError("Pick a player");
+          }
+          answer.pickedPlayerId = picked;
+        }
+        answer.locked = true;
+      }
+
+      if (screened.length > 0) {
+        let safety = await deps.ai.safeForPlayers(screened.join("\n"));
         if (safety === "unavailable") {
-          safety = await deps.ai.safeForPlayers(text);
+          safety = await deps.ai.safeForPlayers(screened.join("\n"));
         }
         if (safety === "unsafe") {
           throw new ValidationError("Please rewrite that answer");
         }
-        if (prompt.kind === "who-wrote") {
-          const duplicate = snapshot.answers.some(
-            (row) => row.promptId === prompt.id && row.playerId !== player.id && answersMatch(row.text, text),
-          );
-          if (duplicate) {
-            throw new ValidationError("Someone already used that answer. Try a different one.");
-          }
-        }
-        answer.text = text;
       }
-      if (prompt.kind === "scale") {
-        if (input.scaleValue == null) {
-          throw new ValidationError("Choose a number from 1 to 10");
-        }
-        answer.scaleValue = clampScale(input.scaleValue);
-      }
-      if (prompt.kind === "most-likely") {
-        const picked = input.pickedPlayerId ?? "";
-        if (!snapshot.players.some((row) => row.id === picked)) {
-          throw new ValidationError("Pick a player");
-        }
-        answer.pickedPlayerId = picked;
-      }
-      answer.locked = true;
+
       bump(snapshot);
       tick(snapshot, deps.now());
       await persist(hash, snapshot, expectedVersion);
@@ -1196,14 +1273,19 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
     updateSettings: (
       code: string,
       token: string | null,
-      input: { answerSeconds?: number; guessSeconds?: number; round2Format?: string },
+      input: { answerSeconds?: number; guessSeconds?: number; round2Format?: string; decoySource?: string },
     ) => withRetry(() => api.updateSettings(code, token, input)),
     start: (code: string, token: string | null) => withRetry(() => api.start(code, token)),
     submitAnswer: (
       code: string,
       token: string | null,
-      input: { promptId: string; text?: string; scaleValue?: number; pickedPlayerId?: string },
+      input: { promptId: string; text?: string; decoys?: string[]; scaleValue?: number; pickedPlayerId?: string },
     ) => withRetry(() => api.submitAnswer(code, token, input)),
+    submitAnswers: (
+      code: string,
+      token: string | null,
+      inputs: Array<{ promptId: string; text?: string; decoys?: string[]; scaleValue?: number; pickedPlayerId?: string }>,
+    ) => withRetry(() => api.submitAnswers(code, token, inputs)),
     submitGuess: (
       code: string,
       token: string | null,

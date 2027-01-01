@@ -31,6 +31,7 @@ function memoryStore(): KnowMeRepository & { scores: MemberScoreRow[]; snapshot:
           clueSeconds: 300,
           guessSeconds: 20,
           round2Format: "a",
+          decoySource: "generated",
           round: 0,
           phase: "lobby",
           phaseEndsAt: null,
@@ -115,12 +116,16 @@ describe("Know Me service", () => {
     expect(guestStart.answerPrompts).toHaveLength(3);
     expect(guestStart.answerPrompts[0]?.text).not.toBe(started.answerPrompts[0]?.text);
 
-    for (const prompt of started.answerPrompts) {
-      await games.submitAnswer(created.code, created.token, { promptId: prompt.id, text: `Ada ${prompt.slot}` });
-    }
-    for (const prompt of guestStart.answerPrompts) {
-      await games.submitAnswer(created.code, guest.token, { promptId: prompt.id, text: `Sam ${prompt.slot}` });
-    }
+    await games.submitAnswers(
+      created.code,
+      created.token,
+      started.answerPrompts.map((prompt) => ({ promptId: prompt.id, text: `Ada ${prompt.slot}` })),
+    );
+    await games.submitAnswers(
+      created.code,
+      guest.token,
+      guestStart.answerPrompts.map((prompt) => ({ promptId: prompt.id, text: `Sam ${prompt.slot}` })),
+    );
 
     let guessing = await games.publicState(created.code, guest.token);
     expect(guessing.phase).toBe("guess");
@@ -157,15 +162,24 @@ describe("Know Me service", () => {
     expect(round2Host.answerPrompts).toHaveLength(2);
     const guestId = round2Host.players.find((player) => player.displayName === "Sam")?.id ?? "";
     const hostId = round2Host.you?.id ?? "";
-    for (const prompt of round2Host.answerPrompts) {
-      if (prompt.kind === "most-likely") {
-        await games.submitAnswer(created.code, created.token, { promptId: prompt.id, pickedPlayerId: guestId });
-        await games.submitAnswer(created.code, guest.token, { promptId: prompt.id, pickedPlayerId: guestId });
-      } else {
-        await games.submitAnswer(created.code, created.token, { promptId: prompt.id, scaleValue: 4 });
-        await games.submitAnswer(created.code, guest.token, { promptId: prompt.id, scaleValue: 9 });
-      }
-    }
+    await games.submitAnswers(
+      created.code,
+      created.token,
+      round2Host.answerPrompts.map((prompt) =>
+        prompt.kind === "most-likely"
+          ? { promptId: prompt.id, pickedPlayerId: guestId }
+          : { promptId: prompt.id, scaleValue: 4 },
+      ),
+    );
+    await games.submitAnswers(
+      created.code,
+      guest.token,
+      round2Host.answerPrompts.map((prompt) =>
+        prompt.kind === "most-likely"
+          ? { promptId: prompt.id, pickedPlayerId: guestId }
+          : { promptId: prompt.id, scaleValue: 9 },
+      ),
+    );
     let scaleGuess = await games.publicState(created.code, created.token);
     expect(scaleGuess.phase).toBe("guess");
     expect(scaleGuess.guessPrompt?.kind).toBe("scale");
@@ -187,11 +201,12 @@ describe("Know Me service", () => {
     await games.advance(created.code, created.token);
     const round3 = await games.publicState(created.code, created.token);
     expect(round3.round).toBe(3);
-    await games.submitAnswer(created.code, created.token, { promptId: round3.answerPrompts[0]?.id ?? "", text: "Ada Saturday" });
-    await games.submitAnswer(created.code, guest.token, {
-      promptId: round3.answerPrompts[0]?.id ?? "",
-      text: "Sam Saturday",
-    });
+    await games.submitAnswers(created.code, created.token, [
+      { promptId: round3.answerPrompts[0]?.id ?? "", text: "Ada Saturday" },
+    ]);
+    await games.submitAnswers(created.code, guest.token, [
+      { promptId: round3.answerPrompts[0]?.id ?? "", text: "Sam Saturday" },
+    ]);
     let who = await games.publicState(created.code, created.token);
     expect(who.phase).toBe("guess");
     while (who.guessPrompt) {
@@ -247,7 +262,11 @@ describe("Know Me service", () => {
     expect(prompt).toBeTruthy();
 
     const stale = structuredClone(store.snapshot);
-    await games.submitAnswer(created.code, created.token, { promptId: prompt?.id ?? "", text: "A brass key" });
+    await games.submitAnswers(
+      created.code,
+      created.token,
+      started.answerPrompts.map((row) => ({ promptId: row.id, text: row.id === prompt?.id ? "A brass key" : `Ada ${row.slot}` })),
+    );
     await expect(store.save(stale?.game.codeHash ?? "", stale as KnowMeSnapshot, stale?.game.version ?? 0)).rejects.toThrow(
       "The game changed. Try again.",
     );
@@ -264,11 +283,13 @@ describe("Know Me service", () => {
       await originalSave(hash, next, expectedVersion);
     };
     const guestStart = await games.publicState(created.code, guest.token);
-    const saved = await games.submitAnswer(created.code, guest.token, {
-      promptId: guestStart.answerPrompts[0]?.id ?? "",
-      text: "A paper boat",
-    });
-    expect(saved.answerPrompts[0]?.answerText).toBe("A paper boat");
+    const saved = await games.submitAnswers(
+      created.code,
+      guest.token,
+      guestStart.answerPrompts.map((row, index) => ({ promptId: row.id, text: index === 0 ? "A paper boat" : `Sam ${row.slot}` })),
+    );
+    expect(saved.phase).toBe("guess");
+    expect(store.snapshot?.answers.some((answer) => answer.text === "A paper boat")).toBe(true);
   });
 
   it("asks to rewrite only unsafe answers and still saves when screening is unavailable", async () => {
@@ -283,10 +304,11 @@ describe("Know Me service", () => {
     await unsafe.start(created.code, created.token);
     const started = await unsafe.publicState(created.code, created.token);
     await expect(
-      unsafe.submitAnswer(created.code, created.token, {
-        promptId: started.answerPrompts[0]?.id ?? "",
-        text: "Soccer",
-      }),
+      unsafe.submitAnswers(
+        created.code,
+        created.token,
+        started.answerPrompts.map((prompt) => ({ promptId: prompt.id, text: "Soccer" })),
+      ),
     ).rejects.toThrow("Please rewrite that answer");
 
     const unavailableStore = memoryStore();
@@ -298,11 +320,56 @@ describe("Know Me service", () => {
     await unavailable.join(second.code, { displayName: "Sam" });
     await unavailable.start(second.code, second.token);
     const secondStart = await unavailable.publicState(second.code, second.token);
-    const saved = await unavailable.submitAnswer(second.code, second.token, {
-      promptId: secondStart.answerPrompts[0]?.id ?? "",
-      text: "Soccer",
-    });
-    expect(saved.answerPrompts[0]?.answerText).toBe("Soccer");
+    const saved = await unavailable.submitAnswers(
+      second.code,
+      second.token,
+      secondStart.answerPrompts.map((prompt) => ({ promptId: prompt.id, text: `Soccer ${prompt.slot}` })),
+    );
+    expect(saved.answerPrompts[0]?.answerText).toBe("Soccer 1");
+  });
+
+  it("lets the host require player-written wrong answers and uses them as choices", async () => {
+    const store = memoryStore();
+    const now = new Date("2026-12-31T12:00:00Z");
+    const games = createKnowMeService(store, deps(now));
+    const created = await games.createKnowMe(actor);
+    const guest = await games.join(created.code, { displayName: "Sam" });
+    await expect(games.updateSettings(created.code, guest.token, { decoySource: "player" })).rejects.toThrow(
+      "Only the host can change settings",
+    );
+    await games.updateSettings(created.code, created.token, { decoySource: "player" });
+    await games.start(created.code, created.token);
+    const started = await games.publicState(created.code, created.token);
+    expect(started.decoySource).toBe("player");
+    await expect(
+      games.submitAnswers(
+        created.code,
+        created.token,
+        started.answerPrompts.map((prompt) => ({ promptId: prompt.id, text: `Ada ${prompt.slot}` })),
+      ),
+    ).rejects.toThrow("Enter the true answer and three different wrong answers");
+    await games.submitAnswers(
+      created.code,
+      created.token,
+      started.answerPrompts.map((prompt) => ({
+        promptId: prompt.id,
+        text: `kyoto ${prompt.slot}`,
+        decoys: [`osaka ${prompt.slot}`, `nara ${prompt.slot}`, `kobe ${prompt.slot}`],
+      })),
+    );
+    const guestStart = await games.publicState(created.code, guest.token);
+    await games.submitAnswers(
+      created.code,
+      guest.token,
+      guestStart.answerPrompts.map((prompt) => ({
+        promptId: prompt.id,
+        text: `busan ${prompt.slot}`,
+        decoys: [`seoul ${prompt.slot}`, `incheon ${prompt.slot}`, `daegu ${prompt.slot}`],
+      })),
+    );
+    const guessing = await games.publicState(created.code, guest.token);
+    expect(guessing.phase).toBe("guess");
+    expect(guessing.guessPrompt?.choices).toEqual(expect.arrayContaining(["kyoto 1", "osaka 1", "nara 1", "kobe 1"]));
   });
 
   it("does not play a Mindreader code as Know Me?", async () => {

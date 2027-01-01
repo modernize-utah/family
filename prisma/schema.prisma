@@ -2006,6 +2006,7 @@ model Game {
   clueSeconds      Int       @default(300) @map("clue_seconds")
   guessSeconds     Int       @default(30) @map("guess_seconds")
   round2Format     String    @default("a") @map("round2_format")
+  decoySource      String    @default("generated") @map("decoy_source")
   round3Variant    String    @default("judge") @map("round3_variant")
   round            Int       @default(0)
   phase            String    @default("lobby")

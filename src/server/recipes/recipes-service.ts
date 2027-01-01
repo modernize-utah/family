@@ -27,7 +27,7 @@ import type { FamilyMember } from "@/server/family/types";
 import { downloadPage, parsePageUrl } from "@/server/favorites/image-download";
 import { canEditRecipe, loadRecipeAudience } from "@/server/recipes/access";
 import { IMPORT_UNAVAILABLE, toPreviewDraft, type ExtractionInput, type RecipeExtractor } from "@/server/recipes/extraction";
-import { gatewayExtractor } from "@/server/recipes/extractor";
+import { catalogExtractor } from "@/server/recipes/extractor";
 import { downloadPageImage, processRecipeImage, readRecipeImage, type RecipeImageSource } from "@/server/recipes/image";
 import {
   deleteRecipeImages,
@@ -149,7 +149,7 @@ async function findPageImage(page: { html: string; url: URL }): Promise<Buffer |
 export type ImportPolicy = (actor: Actor) => Promise<{ child: boolean; enabled: boolean }>;
 
 export function createRecipesService(
-  extractor: RecipeExtractor = gatewayExtractor,
+  extractor: RecipeExtractor = catalogExtractor,
   policy: ImportPolicy = async () => ({ child: false, enabled: true }),
 ) {
   async function requireImport(actor: Actor) {

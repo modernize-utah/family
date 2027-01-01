@@ -1,5 +1,5 @@
 import { normalizeAddress } from "@/lib/addresses";
-import { gatewayContactExtractor } from "@/server/contacts-transfer/extractor";
+import { catalogContactExtractor } from "@/server/contacts-transfer/extractor";
 import { fetchProviderContacts } from "@/server/contacts-transfer/providers";
 import { createContactTransferService } from "@/server/contacts-transfer/service";
 import { createAddress, linkAddress, listFamilyAddresses } from "@/server/db/contact-records";
@@ -28,7 +28,7 @@ import { redactPeople } from "@/server/privacy/fields-service";
 export function contactTransferService(families: FamilyService) {
   return createContactTransferService({
     store,
-    extractor: gatewayContactExtractor,
+    extractor: catalogContactExtractor,
     fetchContacts: (state, code) => fetchProviderContacts(state, code),
     findFamily: async (userId, ref) => (await findFamilyForUser(userId, ref)) ?? (await getFamilyForUser(userId, ref)),
     defaultFamily: getDefaultFamilyForUser,

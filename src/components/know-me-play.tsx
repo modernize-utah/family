@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
@@ -10,7 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { useNow } from "@/hooks/use-now";
-import { knowMePath, normalizeGameCode } from "@/lib/know-me";
+import {
+  emptyAnswerDraft,
+  knowMeDraftStorageKey,
+  knowMePath,
+  normalizeGameCode,
+  playerDecoysReady,
+  type KnowMeAnswerDraft,
+} from "@/lib/know-me";
 import type { KnowMeState } from "@/server/games/know-me-types";
 
 async function playRequest(code: string, init?: RequestInit): Promise<KnowMeState> {
@@ -38,27 +45,97 @@ function remainingLabel(phaseEndsAt: string | null, now: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function promptSaved(prompt: KnowMeState["answerPrompts"][number]): boolean {
+function promptSaved(prompt: KnowMeState["answerPrompts"][number], decoySource: KnowMeState["decoySource"]): boolean {
   if (prompt.kind === "scale") {
     return prompt.scaleValue != null;
   }
   if (prompt.kind === "most-likely") {
     return Boolean(prompt.pickedPlayerId);
   }
+  if (prompt.kind === "obscure" && decoySource === "player") {
+    return playerDecoysReady(prompt.answerText, prompt.decoys);
+  }
   return Boolean(prompt.answerText);
 }
 
-function draftMatchesSaved(
+function draftFromPrompt(prompt: KnowMeState["answerPrompts"][number]): KnowMeAnswerDraft {
+  return {
+    text: prompt.answerText,
+    scale: prompt.scaleValue ?? 5,
+    picked: prompt.pickedPlayerId ?? "",
+    decoys: [prompt.decoys[0] ?? "", prompt.decoys[1] ?? "", prompt.decoys[2] ?? ""],
+  };
+}
+
+function draftComplete(
   prompt: KnowMeState["answerPrompts"][number],
-  draft: { text: string; scale: number; picked: string },
+  draft: KnowMeAnswerDraft,
+  decoySource: KnowMeState["decoySource"],
 ): boolean {
   if (prompt.kind === "scale") {
-    return prompt.scaleValue === draft.scale;
+    return draft.scale >= 1 && draft.scale <= 10;
   }
   if (prompt.kind === "most-likely") {
-    return prompt.pickedPlayerId === draft.picked;
+    return Boolean(draft.picked);
   }
-  return prompt.answerText === draft.text.trim();
+  if (prompt.kind === "obscure" && decoySource === "player") {
+    return playerDecoysReady(draft.text, draft.decoys);
+  }
+  return Boolean(draft.text.trim());
+}
+
+function readStoredDrafts(code: string, round: number, playerId: string): Record<string, KnowMeAnswerDraft> | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(knowMeDraftStorageKey(code, round));
+    if (!raw) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    const record = parsed as { playerId?: unknown; drafts?: unknown };
+    if (record.playerId !== playerId || !record.drafts || typeof record.drafts !== "object" || Array.isArray(record.drafts)) {
+      return null;
+    }
+    const drafts: Record<string, KnowMeAnswerDraft> = {};
+    for (const [promptId, value] of Object.entries(record.drafts as Record<string, unknown>)) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        continue;
+      }
+      const row = value as Partial<KnowMeAnswerDraft>;
+      drafts[promptId] = {
+        text: typeof row.text === "string" ? row.text : "",
+        scale: typeof row.scale === "number" ? row.scale : 5,
+        picked: typeof row.picked === "string" ? row.picked : "",
+        decoys: [
+          Array.isArray(row.decoys) && typeof row.decoys[0] === "string" ? row.decoys[0] : "",
+          Array.isArray(row.decoys) && typeof row.decoys[1] === "string" ? row.decoys[1] : "",
+          Array.isArray(row.decoys) && typeof row.decoys[2] === "string" ? row.decoys[2] : "",
+        ],
+      };
+    }
+    return drafts;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredDrafts(code: string, round: number, playerId: string, drafts: Record<string, KnowMeAnswerDraft>) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.localStorage.setItem(knowMeDraftStorageKey(code, round), JSON.stringify({ playerId, drafts }));
+}
+
+function clearStoredDrafts(code: string, round: number) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.localStorage.removeItem(knowMeDraftStorageKey(code, round));
 }
 
 export function KnowMePlay({ code }: { code: string }) {
@@ -68,8 +145,9 @@ export function KnowMePlay({ code }: { code: string }) {
   const now = useNow(500).getTime();
   const [error, setError] = useState("");
   const [name, setName] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, { text: string; scale: number; picked: string }>>({});
-  const [savingPromptId, setSavingPromptId] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, KnowMeAnswerDraft>>({});
+  const [draftRound, setDraftRound] = useState(0);
+  const [submittingAnswers, setSubmittingAnswers] = useState(false);
   const joinUrl = useMemo(() => {
     if (typeof window === "undefined") {
       return knowMePath(normalized);
@@ -111,6 +189,39 @@ export function KnowMePlay({ code }: { code: string }) {
       router.push(knowMePath(state.rematchCode));
     }
   }, [normalized, router, state?.rematchCode]);
+
+  const storedDraftsRaw = useSyncExternalStore(
+    () => () => undefined,
+    () => (state?.you && state.phase === "answer" ? window.localStorage.getItem(knowMeDraftStorageKey(normalized, state.round)) : null),
+    () => null,
+  );
+  const hydratedDrafts = useMemo(() => {
+    if (!state?.you || state.phase !== "answer" || state.answerPrompts.length === 0) {
+      return {};
+    }
+    const stored = storedDraftsRaw ? readStoredDrafts(normalized, state.round, state.you.id) : null;
+    const next: Record<string, KnowMeAnswerDraft> = {};
+    for (const prompt of state.answerPrompts) {
+      next[prompt.id] = stored?.[prompt.id] ?? draftFromPrompt(prompt);
+    }
+    return next;
+  }, [normalized, state, storedDraftsRaw]);
+  const activeDrafts = draftRound === state?.round && Object.keys(drafts).length > 0 ? drafts : hydratedDrafts;
+
+  function persistDrafts(next: Record<string, KnowMeAnswerDraft>) {
+    setDrafts(next);
+    if (state?.you && state.phase === "answer") {
+      setDraftRound(state.round);
+      writeStoredDrafts(normalized, state.round, state.you.id, next);
+    }
+  }
+
+  function updateDraft(promptId: string, patch: Partial<KnowMeAnswerDraft>) {
+    persistDrafts({
+      ...activeDrafts,
+      [promptId]: { ...(activeDrafts[promptId] ?? emptyAnswerDraft()), ...patch },
+    });
+  }
 
   async function act(body: Record<string, unknown>) {
     await action.mutateAsync(body).catch(() => undefined);
@@ -210,6 +321,18 @@ export function KnowMePlay({ code }: { code: string }) {
                     <option value="c">C · Two 1-10 ratings</option>
                   </select>
                 </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="decoy-source">Wrong answers</Label>
+                  <select
+                    id="decoy-source"
+                    className="h-8 w-full rounded-lg border bg-background px-2 text-sm"
+                    value={state.decoySource}
+                    onChange={(event) => void act({ action: "settings", decoySource: event.target.value })}
+                  >
+                    <option value="generated">Generated to match each player</option>
+                    <option value="player">Players write their own</option>
+                  </select>
+                </div>
                 <Button onClick={() => void act({ action: "start" })} disabled={state.playerCount < 2}>
                   Start game
                 </Button>
@@ -228,84 +351,112 @@ export function KnowMePlay({ code }: { code: string }) {
             <CardDescription>Time left {remainingLabel(state.phaseEndsAt, now)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {state.answerPrompts.length > 0 && state.answerPrompts.every(promptSaved) ? (
+            {state.answerPrompts.length > 0 && state.answerPrompts.every((prompt) => promptSaved(prompt, state.decoySource)) ? (
               <p className="text-sm text-muted-foreground">Saved. Waiting for the other players.</p>
-            ) : null}
-            {state.answerPrompts.map((prompt) => {
-              const draft = drafts[prompt.id] ?? {
-                text: prompt.answerText,
-                scale: prompt.scaleValue ?? 5,
-                picked: prompt.pickedPlayerId ?? "",
-              };
-              const saved = promptSaved(prompt) && draftMatchesSaved(prompt, draft);
-              const saving = savingPromptId === prompt.id;
-              return (
-                <div key={prompt.id} className="space-y-3 rounded-xl border p-4">
-                  <p className="text-sm font-medium">{prompt.text}</p>
-                  {prompt.kind === "obscure" || prompt.kind === "who-wrote" ? (
-                    <Input
-                      placeholder="Your answer"
-                      value={draft.text}
-                      maxLength={80}
-                      onChange={(event) =>
-                        setDrafts((current) => ({ ...current, [prompt.id]: { ...draft, text: event.target.value } }))
-                      }
-                    />
-                  ) : null}
-                  {prompt.kind === "scale" ? (
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>{prompt.scaleLow}</span>
-                        <span>{draft.scale}</span>
-                        <span>{prompt.scaleHigh}</span>
-                      </div>
-                      <Slider
-                        min={1}
-                        max={10}
-                        step={1}
-                        value={[draft.scale]}
-                        onValueChange={(value) =>
-                          setDrafts((current) => ({ ...current, [prompt.id]: { ...draft, scale: value[0] ?? 5 } }))
-                        }
-                      />
+            ) : (
+              <>
+                {state.answerPrompts.map((prompt) => {
+                  const draft = activeDrafts[prompt.id] ?? draftFromPrompt(prompt);
+                  return (
+                    <div key={prompt.id} className="space-y-3 rounded-xl border p-4">
+                      <p className="text-sm font-medium">{prompt.text}</p>
+                      {prompt.kind === "obscure" || prompt.kind === "who-wrote" ? (
+                        <Input
+                          placeholder={prompt.kind === "obscure" && state.decoySource === "player" ? "Your true answer" : "Your answer"}
+                          value={draft.text}
+                          maxLength={80}
+                          onChange={(event) => updateDraft(prompt.id, { text: event.target.value })}
+                          onBlur={() => persistDrafts(activeDrafts)}
+                          onKeyDown={() => persistDrafts(activeDrafts)}
+                        />
+                      ) : null}
+                      {prompt.kind === "obscure" && state.decoySource === "player"
+                        ? draft.decoys.map((decoy, index) => (
+                            <Input
+                              key={`${prompt.id}-decoy-${index}`}
+                              placeholder={`Wrong answer ${index + 1}`}
+                              value={decoy}
+                              maxLength={80}
+                              onChange={(event) => {
+                                const next = [...draft.decoys] as [string, string, string];
+                                next[index] = event.target.value;
+                                updateDraft(prompt.id, { decoys: next });
+                              }}
+                              onBlur={() => persistDrafts(activeDrafts)}
+                              onKeyDown={() => persistDrafts(activeDrafts)}
+                            />
+                          ))
+                        : null}
+                      {prompt.kind === "scale" ? (
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs text-muted-foreground">
+                            <span>{prompt.scaleLow}</span>
+                            <span>{draft.scale}</span>
+                            <span>{prompt.scaleHigh}</span>
+                          </div>
+                          <Slider
+                            min={1}
+                            max={10}
+                            step={1}
+                            value={[draft.scale]}
+                            onValueChange={(value) => updateDraft(prompt.id, { scale: value[0] ?? 5 })}
+                            onBlur={() => persistDrafts({ ...activeDrafts, [prompt.id]: draft })}
+                            onKeyDown={() => persistDrafts({ ...activeDrafts, [prompt.id]: draft })}
+                          />
+                        </div>
+                      ) : null}
+                      {prompt.kind === "most-likely" ? (
+                        <div className="flex flex-wrap gap-2">
+                          {state.players.map((player) => (
+                            <Button
+                              key={player.id}
+                              variant={draft.picked === player.id ? "default" : "outline"}
+                              onClick={() => updateDraft(prompt.id, { picked: player.id })}
+                              onBlur={() => persistDrafts({ ...activeDrafts, [prompt.id]: { ...draft, picked: player.id } })}
+                            >
+                              {player.displayName}
+                            </Button>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
-                  ) : null}
-                  {prompt.kind === "most-likely" ? (
-                    <div className="flex flex-wrap gap-2">
-                      {state.players.map((player) => (
-                        <Button
-                          key={player.id}
-                          variant={draft.picked === player.id ? "default" : "outline"}
-                          onClick={() =>
-                            setDrafts((current) => ({ ...current, [prompt.id]: { ...draft, picked: player.id } }))
-                          }
-                        >
-                          {player.displayName}
-                        </Button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <div className="flex items-center gap-3">
-                    <Button
-                      disabled={saving || action.isPending}
-                      onClick={() => {
-                        setSavingPromptId(prompt.id);
-                        void act({
-                          action: "answer",
-                          promptId: prompt.id,
-                          text: draft.text,
-                          scaleValue: draft.scale,
-                          pickedPlayerId: draft.picked,
-                        }).finally(() => setSavingPromptId(""));
-                      }}
-                    >
-                      {saving ? "Saving…" : saved ? "Saved" : "Save answer"}
-                    </Button>
-                    {saved ? <p className="text-sm text-muted-foreground">Saved</p> : null}
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
+                <Button
+                  disabled={
+                    submittingAnswers ||
+                    action.isPending ||
+                    !state.answerPrompts.every((prompt) =>
+                      draftComplete(prompt, activeDrafts[prompt.id] ?? draftFromPrompt(prompt), state.decoySource),
+                    )
+                  }
+                  onClick={() => {
+                    setSubmittingAnswers(true);
+                    void action
+                      .mutateAsync({
+                        action: "answers",
+                        answers: state.answerPrompts.map((prompt) => {
+                          const draft = activeDrafts[prompt.id] ?? draftFromPrompt(prompt);
+                          return {
+                            promptId: prompt.id,
+                            text: draft.text,
+                            decoys: draft.decoys,
+                            scaleValue: draft.scale,
+                            pickedPlayerId: draft.picked,
+                          };
+                        }),
+                      })
+                      .then(() => {
+                        clearStoredDrafts(normalized, state.round);
+                      })
+                      .catch(() => undefined)
+                      .finally(() => setSubmittingAnswers(false));
+                  }}
+                >
+                  {submittingAnswers ? "Sending…" : "Send answers"}
+                </Button>
+              </>
+            )}
           </CardContent>
         </Card>
       ) : null}
@@ -314,7 +465,11 @@ export function KnowMePlay({ code }: { code: string }) {
         <Card>
           <CardHeader>
             <CardTitle>Preparing questions</CardTitle>
-            <CardDescription>Writing decoy answers. This should only take a moment.</CardDescription>
+            <CardDescription>
+              {state.decoySource === "player"
+                ? "Shuffling each player's answers. This should only take a moment."
+                : "Writing decoy answers. This should only take a moment."}
+            </CardDescription>
           </CardHeader>
         </Card>
       ) : null}

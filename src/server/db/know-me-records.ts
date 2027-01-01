@@ -1,4 +1,4 @@
-import type { KnowMePhase, KnowMePromptKind, KnowMeRound2Format, KnowMeStatus } from "@/lib/know-me";
+import type { KnowMeDecoySource, KnowMePhase, KnowMePromptKind, KnowMeRound2Format, KnowMeStatus } from "@/lib/know-me";
 import { asBoolean, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { createId, withScope } from "@/server/db/scoped";
 import type { MemberScoreRow, PlayerRow } from "@/server/games/types";
@@ -47,6 +47,7 @@ function mapGame(row: Row): KnowMeGameRow {
     clueSeconds: asNumber(row.clueSeconds, 300),
     guessSeconds: asNumber(row.guessSeconds, 20),
     round2Format: asString(row.round2Format, "a") as KnowMeRound2Format,
+    decoySource: asString(row.decoySource, "generated") as KnowMeDecoySource,
     round: asNumber(row.round),
     phase: asString(row.phase, "lobby") as KnowMePhase,
     phaseEndsAt: asIso(row.phaseEndsAt),
@@ -198,6 +199,7 @@ export async function createKnowMeRecord(
         clueSeconds: 300,
         guessSeconds: 20,
         round2Format: "a",
+        decoySource: "generated",
         round: 0,
         phase: "lobby",
         version: 1,
@@ -241,6 +243,7 @@ export async function saveKnowMeSnapshot(
         clueSeconds: snapshot.game.clueSeconds,
         guessSeconds: snapshot.game.guessSeconds,
         round2Format: snapshot.game.round2Format,
+        decoySource: snapshot.game.decoySource,
         round: snapshot.game.round,
         phase: snapshot.game.phase,
         phaseEndsAt: snapshot.game.phaseEndsAt ? new Date(snapshot.game.phaseEndsAt) : null,

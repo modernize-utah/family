@@ -1,10 +1,14 @@
 import {
   answersMatch,
   buildChoices,
+  decoyUsesAnswerWord,
   drawObscurePrompts,
   fallbackDecoys,
   highestScalePlayerIds,
+  knowMeDraftStorageKey,
+  matchAnswerStyle,
   majorityPlayerIds,
+  playerDecoysReady,
   scoreHighestPick,
   scoreMajorityPick,
   scoreRound1Guess,
@@ -50,5 +54,20 @@ describe("know me rules", () => {
     expect(decoys.every((item) => !answersMatch(item, "Japan"))).toBe(true);
     expect(decoys.some((item) => item.startsWith("Another idea"))).toBe(false);
     expect(new Set(decoys.map((item) => item.toLowerCase())).size).toBe(3);
+  });
+
+  it("rejects generated decoys that reuse a distinctive word from the true answer", () => {
+    expect(decoyUsesAnswerWord("The Grand Canyon", "A canyon hike")).toBe(true);
+    expect(decoyUsesAnswerWord("The Grand Canyon", "Iceland")).toBe(false);
+    const decoys = uniqueDecoys("Kyoto station", ["Kyoto tower", "Osaka", "Nara"], fallbackDecoys("visit-not-live", "Kyoto station"));
+    expect(decoys.every((item) => !decoyUsesAnswerWord("Kyoto station", item))).toBe(true);
+  });
+
+  it("matches generated decoys to the player's capitalization and punctuation", () => {
+    expect(matchAnswerStyle("quiet pancakes", "Hot Chocolate")).toBe("hot chocolate");
+    expect(matchAnswerStyle("Quiet pancakes.", "hot chocolate")).toBe("Hot chocolate.");
+    expect(playerDecoysReady("Kyoto", ["Osaka", "Nara", "Kobe"])).toBe(true);
+    expect(playerDecoysReady("Kyoto", ["Osaka", "Kyoto", "Kobe"])).toBe(false);
+    expect(knowMeDraftStorageKey("ab12", 2)).toBe("know-me:AB12:round:2");
   });
 });

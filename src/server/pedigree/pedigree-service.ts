@@ -2,7 +2,6 @@ import { metric } from "@vercel/functions";
 import { householdName } from "@/lib/person-name";
 import {
   canonicalLink,
-  connectedPeople,
   defaultSubtype,
   describeKinship,
   describeRelation,
@@ -10,6 +9,7 @@ import {
   treeIndex,
   unionLinks,
 } from "@/lib/contacts/tree";
+import { PedigreeEditError, planRelativeLinks, presentPedigree } from "@/lib/pedigree/graph";
 import type { TreeLink } from "@/lib/contacts/types";
 import type {
   AddRelativeInput,
@@ -68,17 +68,17 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
     return { userId, family, membership, canEdit: canManageFamilyMembers(membership) };
   }
 
-  async function loadGraph(actor: Actor, familyId: string, canEdit: boolean) {
+  async function loadGraph(actor: Actor, familyId: string, persistHousehold: boolean) {
     const members = await families.listMembers(actor, familyId);
     const contacts = await extendedFamily.listContacts(actor, familyId);
     const household = householdLinks(await listRelationshipsForFamily(requireUser(actor), familyId));
     const stored = await listTreeLinks(requireUser(actor), familyId);
-    if (canEdit) {
+    if (persistHousehold) {
       const seen = new Set(stored.map(linkKey));
       const missing = household.filter((link) => !seen.has(linkKey(link)));
       if (missing.length) await addTreeLinks(requireUser(actor), familyId, missing);
     }
-    const links = unionLinks(household, stored, canEdit ? household : []);
+    const links = unionLinks(household, stored);
     const people = new Map<string, PedigreePerson>();
     for (const member of members) {
       people.set(member.personId, {
@@ -144,30 +144,43 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
     return unionLinks(existing, fresh);
   }
 
+  function viewFromGraph(
+    familyId: string,
+    canEdit: boolean,
+    graph: { people: Map<string, PedigreePerson>; links: TreeLink[] },
+    rootPersonId: string,
+  ): PedigreeView {
+    return presentPedigree(
+      {
+        familyId,
+        rootPersonId,
+        canEdit,
+        people: [...graph.people.values()],
+        links: graph.links,
+        unplacedPersonIds: [],
+      },
+      rootPersonId,
+    );
+  }
+
+  function rethrowEdit(error: unknown): never {
+    if (error instanceof PedigreeEditError) {
+      throw error.conflict ? new ConflictError(error.message) : new ValidationError(error.message);
+    }
+    throw error;
+  }
+
   return {
     async getPedigree(actor: Actor, familyRef: string, rootPersonId?: string | null): Promise<PedigreeView> {
       const startedAt = performance.now();
       try {
         const { family, canEdit } = await context(actor, familyRef, false);
-        const graph = await loadGraph(actor, family.id, canEdit);
+        const graph = await loadGraph(actor, family.id, false);
         const current = await findCurrentPerson(requireUser(actor));
         const root = rootPersonId && graph.people.has(rootPersonId) ? rootPersonId : current && graph.people.has(current.id) ? current.id : [...graph.people.keys()][0];
         if (!root) throw new NotFoundError("No people are available for this tree");
-        const index = treeIndex(graph.links);
-        const placed = connectedPeople(graph.links, root);
-        const people = [...graph.people.values()].map((person) => {
-          const described = describeKinship(index, root, person.personId, person.sex ?? "", (id) => graph.people.get(id)?.displayName ?? "");
-          return { ...person, relation: person.personId === root ? "Self" : described.label, relationGroup: described.group };
-        });
         metric("pedigree.read", 1, { outcome: "success" });
-        return {
-          familyId: family.id,
-          rootPersonId: root,
-          canEdit,
-          people,
-          links: graph.links,
-          unplacedPersonIds: people.filter((person) => !placed.has(person.personId)).map((person) => person.personId),
-        };
+        return viewFromGraph(family.id, canEdit, graph, root);
       } catch (error) {
         metric("pedigree.read", 1, { outcome: "error" });
         throw error;
@@ -185,17 +198,19 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
       return { fromPersonId, toPersonId, label: described.label, group: described.group };
     },
 
-    async addRelative(actor: Actor, familyRef: string, input: AddRelativeInput): Promise<PedigreeView> {
+    async addRelative(actor: Actor, familyRef: string, input: AddRelativeInput): Promise<{ personId: string; pedigree: PedigreeView }> {
       const startedAt = performance.now();
       try {
-        const { userId, family } = await context(actor, familyRef, true);
+        const { userId, family, canEdit } = await context(actor, familyRef, true);
         if (!RELATIONS.has(input.relation)) throw new ValidationError("Choose parent, spouse, child, or sibling");
         const graph = await loadGraph(actor, family.id, true);
         ensureKnown(graph.people, input.targetPersonId);
-        const index = treeIndex(graph.links);
         let personId = input.personId?.trim() || "";
+        let contactId = "";
+        let household = false;
         if (personId) {
           ensureKnown(graph.people, personId);
+          household = Boolean(graph.people.get(personId)?.household);
         } else {
           const givenName = input.givenName?.trim() ?? "";
           if (!givenName) throw new ValidationError("Given name is required");
@@ -215,6 +230,21 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
               sex: input.sex,
             });
             personId = member.personId;
+            household = true;
+            graph.people.set(personId, {
+              personId,
+              givenName: member.person.givenName,
+              familyName: member.person.familyName,
+              displayName: householdName(member.person),
+              sex: member.person.sex,
+              birthDate: member.person.birthDate,
+              living: member.person.living,
+              image: null,
+              profileColor: member.person.profileColor ?? null,
+              household: true,
+              relation: "",
+              relationGroup: "other",
+            });
           } else {
             const contact = await extendedFamily.createContact(actor, family.id, {
               givenName,
@@ -226,34 +256,34 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
               deceased: input.living === false,
             });
             personId = contact.personId;
+            contactId = contact.id;
+            graph.people.set(personId, {
+              personId,
+              givenName: contact.person.givenName,
+              familyName: contact.person.familyName,
+              displayName: householdName(contact.person, contact.person.displayName || "Family member"),
+              sex: contact.person.sex,
+              birthDate: contact.person.birthDate,
+              living: contact.person.living && !contact.deceased,
+              image: null,
+              profileColor: contact.person.profileColor ?? null,
+              household: false,
+              relation: "",
+              relationGroup: "other",
+            });
           }
         }
 
-        const next: TreeLink[] = [];
-        if (input.relation === "parent") {
-          if (index.parents(input.targetPersonId).length >= 2) throw new ConflictError("This person already has two parents");
-          next.push({ from: personId, to: input.targetPersonId, type: "parent_child", subtype: "biological" });
-          const otherParent = index.parents(input.targetPersonId)[0];
-          if (otherParent && otherParent !== personId) next.push({ from: personId, to: otherParent, type: "couple", subtype: "married" });
-        } else if (input.relation === "spouse") {
-          next.push({ from: input.targetPersonId, to: personId, type: "couple", subtype: "married" });
-          for (const child of index.children(input.targetPersonId)) {
-            if (index.parents(child).length < 2) next.push({ from: personId, to: child, type: "parent_child", subtype: "biological" });
-          }
-        } else if (input.relation === "child") {
-          next.push({ from: input.targetPersonId, to: personId, type: "parent_child", subtype: "biological" });
-          const otherParent = input.otherParentId || index.partners(input.targetPersonId)[0];
-          if (otherParent && otherParent !== personId) next.push({ from: otherParent, to: personId, type: "parent_child", subtype: "biological" });
-        } else {
-          const parents = index.parents(input.targetPersonId);
-          if (!parents.length) throw new ValidationError("Add a parent before adding a sibling");
-          for (const parent of parents) next.push({ from: parent, to: personId, type: "parent_child", subtype: "biological" });
+        let next: TreeLink[] = [];
+        try {
+          next = planRelativeLinks(graph.links, input, personId);
+        } catch (error) {
+          rethrowEdit(error);
         }
-
         const links = await writeLinks(userId, family.id, graph.links, next);
-        const refreshed = await loadGraph(actor, family.id, true);
-        const created = refreshed.people.get(personId);
-        if (created && !created.household) {
+        graph.links = links;
+        const created = graph.people.get(personId);
+        if (created && !household) {
           const labels = graph.members
             .map((member) => {
               const described = describeRelation(treeIndex(links), member.personId, personId, created.sex ?? "");
@@ -262,7 +292,9 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
                 : null;
             })
             .filter((row): row is { memberPersonId: string; relationship: string; relatedThrough: string } => Boolean(row));
-          const contact = refreshed.contacts.find((item) => item.personId === personId);
+          const contact = contactId
+            ? { id: contactId }
+            : graph.contacts.find((item) => item.personId === personId);
           if (contact && labels.length) {
             await extendedFamily.updateContact(actor, family.id, contact.id, {
               relationship: labels[0]?.relationship === "Dad" || labels[0]?.relationship === "Mom" || labels[0]?.relationship === "Parent" ? "parents" : "other",
@@ -271,7 +303,7 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
           }
         }
         metric("pedigree.relative_added", 1, { outcome: "success", relation: input.relation });
-        return this.getPedigree(actor, family.id, input.targetPersonId);
+        return { personId, pedigree: viewFromGraph(family.id, canEdit, graph, input.targetPersonId) };
       } catch (error) {
         metric("pedigree.relative_added", 1, { outcome: "error", relation: input.relation });
         throw error;
@@ -281,7 +313,7 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
     },
 
     async linkExisting(actor: Actor, familyRef: string, input: LinkExistingInput): Promise<PedigreeView> {
-      const { userId, family } = await context(actor, familyRef, true);
+      const { userId, family, canEdit } = await context(actor, familyRef, true);
       const graph = await loadGraph(actor, family.id, true);
       ensureKnown(graph.people, input.fromPersonId);
       ensureKnown(graph.people, input.toPersonId);
@@ -289,7 +321,7 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
       if (input.type === "parent_child" && treeIndex(graph.links).parents(input.toPersonId).length >= 2) {
         throw new ConflictError("This person already has two parents");
       }
-      await writeLinks(userId, family.id, graph.links, [
+      graph.links = await writeLinks(userId, family.id, graph.links, [
         canonicalLink({
           from: input.fromPersonId,
           to: input.toPersonId,
@@ -297,7 +329,7 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
           subtype: input.subtype ?? defaultSubtype(input.type),
         }),
       ]);
-      return this.getPedigree(actor, family.id, input.toPersonId);
+      return viewFromGraph(family.id, canEdit, graph, input.toPersonId);
     },
   };
 }

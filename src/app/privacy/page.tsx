@@ -373,10 +373,10 @@ export default function PrivacyPolicyPage() {
           token afterward and do not sync or change your Microsoft contacts.
         </p>
         <p>
-          If you choose to find people with AI, the text, photos, or PDF you provide is sent to an AI model through
-          Vercel AI Gateway. The model provider, OpenAI by default, processes it to find contact details. We remove
-          embedded metadata from photos first and discard the source after reading it. We record the time of each
-          request for a few days to enforce a daily limit.
+          If you choose to find people with AI, the text, photos, or PDF you provide is sent to one of the AI models
+          configured for this app: OpenAI, Anthropic, Google, xAI, or OpenRouter. That provider processes it to find
+          contact details. We remove embedded metadata from photos first and discard the source after reading it. We
+          record the time of each request for a few days to enforce a daily limit.
         </p>
         <p>
           An owner or editor can create a link to a contact form. Anyone with the link can see the family&apos;s name and
@@ -406,8 +406,9 @@ export default function PrivacyPolicyPage() {
         </p>
         <p>
           When you import a recipe, Family is Life sends the photos you provide or the text of the public web page you
-          link to an AI model through Vercel AI Gateway. The model provider, OpenAI by default, processes that content
-          to fill in the recipe. We also copy the main photo from a linked web page so you can use it as the dish photo.
+          link to one of the AI models configured for this app: OpenAI, Anthropic, Google, xAI, or OpenRouter. That
+          provider processes the content to fill in the recipe. We also copy the main photo from a linked web page so
+          you can use it as the dish photo.
           For children, the result and that photo are also checked by an AI model for age-appropriate content, and a
           parent can turn AI features off. We save the recipe only after you review it. Before then, we record only the
           time of each import for your family to enforce a daily limit.
@@ -467,7 +468,7 @@ export default function PrivacyPolicyPage() {
         <p>We share information with these providers only as needed to run Family is Life:</p>
         <ul>
           <li>Modernize Utah for sign-in.</li>
-          <li>Vercel for hosting, photo storage, and AI Gateway.</li>
+          <li>Vercel for hosting and photo storage.</li>
           <li>Our managed PostgreSQL database provider for storage.</li>
           <li>Resend for sending email.</li>
           <li>Google, when a member connects Google Calendar or Google Tasks or imports Google Contacts.</li>

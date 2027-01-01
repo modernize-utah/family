@@ -6,10 +6,10 @@ import { AddRelativeModal } from "@/components/add-relative-modal";
 import { TreePersonCard } from "@/components/tree-person-card";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
-import { useAddRelative, usePedigree } from "@/hooks/use-pedigree";
-import { readTreePrefs, toggleId, writeTreePrefs } from "@/lib/pedigree/collapse";
+import { useFamilyTreeState } from "@/hooks/use-pedigree";
+import { toggleId } from "@/lib/pedigree/collapse";
 import { layoutPedigree } from "@/lib/pedigree/layout";
-import type { AddRelativeInput, AddRelativeRelation, CollapseState } from "@/lib/pedigree/types";
+import type { AddRelativeInput, AddRelativeRelation } from "@/lib/pedigree/types";
 import { cn } from "@/lib/utils";
 
 const MIN_ZOOM = 0.35;
@@ -19,12 +19,7 @@ type View = { x: number; y: number; zoom: number };
 
 export function FamilyTree({ familyId }: { familyId: string }) {
   const me = useMe();
-  const prefs = useMemo(() => readTreePrefs(familyId), [familyId]);
-  const [rootPersonId, setRootPersonId] = useState(prefs.rootPersonId ?? "");
-  const pedigree = usePedigree(familyId, rootPersonId || undefined);
-  const activeRoot = rootPersonId || pedigree.data?.rootPersonId || "";
-  const addRelative = useAddRelative(familyId);
-  const [collapse, setCollapse] = useState<CollapseState>(prefs.collapse);
+  const tree = useFamilyTreeState(familyId);
   const [view, setView] = useState<View>({ x: 24, y: 24, zoom: 1 });
   const [modal, setModal] = useState<{
     relation: AddRelativeRelation;
@@ -32,18 +27,16 @@ export function FamilyTree({ familyId }: { familyId: string }) {
     parentRole?: "father" | "mother" | "parent";
     personId?: string;
   } | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; viewX: number; viewY: number } | null>(null);
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const fittedRoot = useRef<string | null>(null);
 
-  const data = pedigree.data;
+  const data = tree.view;
   const homePersonId = me.data?.person.id ?? "";
-
-  useEffect(() => {
-    if (!data) return;
-    writeTreePrefs(familyId, { rootPersonId: data.rootPersonId, collapse });
-  }, [collapse, data, familyId]);
+  const collapse = tree.collapse;
 
   const layout = useMemo(() => {
     if (!data) return null;
@@ -58,21 +51,27 @@ export function FamilyTree({ familyId }: { familyId: string }) {
   }, [collapse, data]);
 
   const people = useMemo(() => new Map(data?.people.map((person) => [person.personId, person]) ?? []), [data]);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
   const fit = useCallback(() => {
     const box = viewport.current?.getBoundingClientRect();
-    if (!box || !layout) return;
-    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((box.width - 32) / layout.width, (box.height - 32) / layout.height)));
+    const current = layoutRef.current;
+    if (!box || !current) return;
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((box.width - 32) / current.width, (box.height - 32) / current.height)));
     setView({
       zoom,
-      x: (box.width - layout.width * zoom) / 2,
-      y: (box.height - layout.height * zoom) / 2,
+      x: (box.width - current.width * zoom) / 2,
+      y: (box.height - current.height * zoom) / 2,
     });
-  }, [layout]);
+  }, []);
 
   useEffect(() => {
+    if (!data) return;
+    if (fittedRoot.current === data.rootPersonId) return;
+    fittedRoot.current = data.rootPersonId;
     fit();
-  }, [fit, data?.rootPersonId]);
+  }, [data, fit]);
 
   function zoomAt(nextZoom: number, clientX: number, clientY: number) {
     const box = viewport.current?.getBoundingClientRect();
@@ -139,20 +138,30 @@ export function FamilyTree({ familyId }: { familyId: string }) {
     if (pointers.current.size === 0) drag.current = null;
   }
 
-  async function submitRelative(input: AddRelativeInput) {
-    await addRelative.mutateAsync(input);
-    setModal(null);
+  function submitRelative(input: AddRelativeInput) {
+    try {
+      tree.addRelative(input);
+      setAddError(null);
+      setModal(null);
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : "Could not add that relative");
+    }
   }
 
-  if (pedigree.isLoading) {
+  if (tree.isLoading) {
     return <p className="p-6 text-sm text-muted-foreground">Loading tree…</p>;
   }
-  if (pedigree.isError || !data || !layout) {
+  if (tree.isError || !data || !layout) {
     return <p className="p-6 text-sm text-destructive">Tree could not be loaded.</p>;
   }
 
   const unplaced = data.people.filter((person) => data.unplacedPersonIds.includes(person.personId));
   const modalTarget = modal ? people.get(modal.targetPersonId) ?? null : null;
+  const syncLabel = tree.syncError
+    ? tree.syncError
+    : tree.pendingCount
+      ? "Saving in the background…"
+      : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -160,6 +169,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
         <div>
           <h1 className="text-lg font-semibold">Family tree</h1>
           <p className="text-xs text-muted-foreground">Portrait view. Click a person to center the tree on them.</p>
+          {syncLabel ? <p className="text-xs text-muted-foreground">{syncLabel}</p> : null}
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -194,7 +204,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
             size="icon"
             variant="outline"
             aria-label="Return to home person"
-            onClick={() => setRootPersonId(homePersonId || activeRoot)}
+            onClick={() => tree.setRootPersonId(homePersonId || data.rootPersonId)}
           >
             <HomeIcon />
           </Button>
@@ -258,7 +268,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
                   <TreePersonCard
                     person={person}
                     selected={person.personId === data.rootPersonId}
-                    onSelect={() => setRootPersonId(person.personId)}
+                    onSelect={() => tree.setRootPersonId(person.personId)}
                   />
                 </div>
               );
@@ -271,7 +281,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
                 className="absolute flex size-5 -translate-x-1/2 items-center justify-center rounded-full border bg-background text-[10px]"
                 style={{ left: toggle.x, top: toggle.y }}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => setCollapse((current) => ({ ...current, ancestors: toggleId(current.ancestors, toggle.personId) }))}
+                onClick={() => tree.setCollapse((current) => ({ ...current, ancestors: toggleId(current.ancestors, toggle.personId) }))}
               >
                 {toggle.collapsed ? "+" : "−"}
               </button>
@@ -284,7 +294,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
                 className="absolute flex size-5 -translate-x-1/2 items-center justify-center rounded-full border bg-background text-[10px]"
                 style={{ left: toggle.x, top: toggle.y }}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => setCollapse((current) => ({ ...current, descendants: toggleId(current.descendants, toggle.coupleId) }))}
+                onClick={() => tree.setCollapse((current) => ({ ...current, descendants: toggleId(current.descendants, toggle.coupleId) }))}
               >
                 {toggle.collapsed ? "+" : "−"}
               </button>
@@ -304,7 +314,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
                     onClick={() =>
                       data.canEdit
                         ? setModal({ relation: "parent", targetPersonId: data.rootPersonId, personId: person.personId })
-                        : setRootPersonId(person.personId)
+                        : tree.setRootPersonId(person.personId)
                     }
                   >
                     {person.displayName} {person.familyName}
@@ -320,16 +330,21 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           key={`${modal.targetPersonId}-${modal.relation}-${modal.parentRole ?? ""}-${modal.personId ?? ""}`}
           open
           onOpenChange={(open) => {
-            if (!open) setModal(null);
+            if (!open) {
+              setModal(null);
+              setAddError(null);
+            }
           }}
           target={modalTarget}
           people={data.people}
           initialRelation={modal.relation}
           initialPersonId={modal.personId}
           parentRole={modal.parentRole}
-          saving={addRelative.isPending}
-          error={addRelative.error instanceof Error ? addRelative.error.message : null}
-          onSubmit={submitRelative}
+          saving={false}
+          error={addError}
+          onSubmit={async (input) => {
+            submitRelative(input);
+          }}
         />
       ) : null}
     </div>
