@@ -25,6 +25,11 @@ const str = (description?: string) => (description ? z.string().describe(descrip
 const opt = (description?: string) => str(description).optional();
 const flag = (description?: string) => (description ? z.boolean().describe(description) : z.boolean()).optional();
 const date = (description = "Date") => z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe(`${description} as YYYY-MM-DD.`);
+const birthDate = (description = "Birth date") =>
+  z
+    .string()
+    .regex(/^(\d{4}(-\d{2}(-\d{2})?)?|--\d{2}(-\d{2})?)$/)
+    .describe(`${description} as YYYY, YYYY-MM, YYYY-MM-DD, --MM, or --MM-DD.`);
 const int = (description: string) => z.number().int().describe(description);
 const list = (description?: string) => (description ? z.array(z.string()).describe(description) : z.array(z.string()));
 const sex = z.enum(["Male", "Female"]).nullable().optional();
@@ -59,7 +64,7 @@ const profileShape = {
   profileColor: str("Color shown on the caller's avatar and calendar events, as #rrggbb. Null removes it.").nullable().optional(),
   displayName: opt(),
   bio: opt("Biography as plain text or simple HTML."),
-  birthDate: date("Birth date").nullable().optional(),
+  birthDate: birthDate("Birth date").nullable().optional(),
   sex,
   phone: opt(),
   altEmail: opt("Alternate email."),
@@ -376,7 +381,7 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       email: opt().nullable(),
       altEmail: opt().nullable(),
       phone: opt().nullable(),
-      birthDate: date("Birth date").nullable().optional(),
+      birthDate: birthDate("Birth date").nullable().optional(),
       sex,
       slug: opt(),
     },
@@ -394,7 +399,7 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
     slug: opt(),
     altEmail: opt().nullable(),
     phone: opt().nullable(),
-    birthDate: date("Birth date").nullable().optional(),
+    birthDate: birthDate("Birth date").nullable().optional(),
     sex,
   }),
   families("member_remove", "destroy", `DELETE ${F}/members/:personId`, "Remove a member from a family."),
@@ -423,7 +428,7 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       email: opt().nullable(),
       altEmail: opt().nullable(),
       phone: opt().nullable(),
-      birthDate: date("Birth date").nullable().optional(),
+      birthDate: birthDate("Birth date").nullable().optional(),
       sex,
       relationship: z.enum(CONNECTION_RELATIONSHIPS).optional().describe("How this person or their household relates to this family."),
       emergencyPriority: z.enum(["none", "primary", "secondary", "alternate"]).optional(),
@@ -456,7 +461,7 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       email: opt().nullable(),
       altEmail: opt().nullable(),
       phone: opt().nullable(),
-      birthDate: date("Birth date").nullable().optional(),
+      birthDate: birthDate("Birth date").nullable().optional(),
       sex,
       relationship: z.enum(CONNECTION_RELATIONSHIPS).optional(),
       emergencyPriority: z.enum(["none", "primary", "secondary", "alternate"]).optional(),
@@ -603,7 +608,7 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       suffix: opt('Name suffix, such as "Jr." or "III".'),
       maidenName: opt("Family name before marriage."),
       sex,
-      birthDate: date("Birth date").nullable().optional(),
+      birthDate: birthDate("Birth date").nullable().optional(),
       living: flag(),
       parentRole: z.enum(["father", "mother", "parent"]).optional(),
       otherParentId: opt("The other parent when adding a child."),

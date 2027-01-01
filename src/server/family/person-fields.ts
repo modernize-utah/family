@@ -1,3 +1,4 @@
+import { normalizeBirthDateValue } from "@/lib/birth-date";
 import { fullNameWithSuffix } from "@/lib/person-name";
 import { normalizeEmail } from "@/server/family/email";
 import { ValidationError } from "@/server/tenancy/errors";
@@ -53,10 +54,11 @@ export function normalizeBirthDate(value: string | null | undefined): string | n
   if (value === null || value === "") {
     return null;
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new ValidationError("Birth date must be YYYY-MM-DD");
+  try {
+    return normalizeBirthDateValue(value);
+  } catch {
+    throw new ValidationError("Birth date must include a year, or a month and day");
   }
-  return value;
 }
 
 export function normalizeGender(value: string | null | undefined): string | null | undefined {

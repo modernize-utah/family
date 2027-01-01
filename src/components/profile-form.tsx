@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BirthDateFields } from "@/components/birth-date-fields";
 import { GenderSelect } from "@/components/gender-select";
 import { SuffixMaidenNameFields } from "@/components/suffix-maiden-name-fields";
 import { ProfileColorPicker } from "@/components/profile-color-picker";
@@ -122,9 +123,8 @@ function ProfileFields({
               <Label htmlFor="sex">Gender</Label>
               <GenderSelect id="sex" value={sex} onChange={setSex} />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="birthDate">Birth date</Label>
-              <Input id="birthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
+            <div className="md:col-span-2">
+              <BirthDateFields value={birthDate} onChange={setBirthDate} />
             </div>
           </div>
           <div className="grid gap-3 md:grid-cols-2">

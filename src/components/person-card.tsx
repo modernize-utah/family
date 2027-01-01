@@ -16,6 +16,7 @@ import { BiographyHtml } from "@/components/biography-html";
 import { OpenFamilyLink } from "@/components/open-family-link";
 import { canonicalGender } from "@/server/family/person-fields";
 import { useMe } from "@/hooks/use-me";
+import { formatBirthDate } from "@/lib/birth-date";
 import { fullNameWithSuffix, visiblePersonName } from "@/lib/person-name";
 
 function detail(label: string, value: string | null | undefined) {
@@ -90,7 +91,7 @@ export function PersonCard({ personId }: { personId: string }) {
           )}
           {detail("Maiden name", record.maidenName)}
           {detail("Gender", canonicalGender(record.sex) ?? record.sex)}
-          {detail("Birth date", record.birthDate)}
+          {detail("Birth date", formatBirthDate(record.birthDate))}
           {detail("Phone", record.phone)}
           {detail("Alternate email", record.altEmail)}
           {!showFullName && !record.middleName && !record.suffix && !record.maidenName && !record.sex && !record.birthDate && !record.phone && !record.altEmail ? (

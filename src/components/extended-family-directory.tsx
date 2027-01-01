@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { BirthDateFields } from "@/components/birth-date-fields";
 import { GenderSelect } from "@/components/gender-select";
 import { SuffixMaidenNameFields } from "@/components/suffix-maiden-name-fields";
 import {
@@ -410,24 +411,18 @@ function ContactForm({
                   />
                 </div>
               </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="directoryBirthDate">Birth date</Label>
-                  <Input
-                    id="directoryBirthDate"
-                    type="date"
-                    value={draft.birthDate ?? ""}
-                    onChange={(event) => setDraft((current) => ({ ...current, birthDate: event.target.value }))}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="directorySex">Gender</Label>
-                  <GenderSelect
-                    id="directorySex"
-                    value={draft.sex ?? ""}
-                    onChange={(value) => setDraft((current) => ({ ...current, sex: value }))}
-                  />
-                </div>
+              <BirthDateFields
+                idPrefix="directory"
+                value={draft.birthDate ?? ""}
+                onChange={(birthDate) => setDraft((current) => ({ ...current, birthDate }))}
+              />
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="directorySex">Gender</Label>
+                <GenderSelect
+                  id="directorySex"
+                  value={draft.sex ?? ""}
+                  onChange={(value) => setDraft((current) => ({ ...current, sex: value }))}
+                />
               </div>
             </>
           ) : null}

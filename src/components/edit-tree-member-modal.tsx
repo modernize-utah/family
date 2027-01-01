@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BirthDateFields } from "@/components/birth-date-fields";
 import { Field, SelectField } from "@/components/contacts/fields";
 import { GenderSelect } from "@/components/gender-select";
 import { Button } from "@/components/ui/button";
@@ -121,14 +122,12 @@ export function EditTreeMemberModal({
             )}
           </div>
           {household ? null : <Field label="Alternate email" type="email" value={altEmail} onValue={setAltEmail} />}
-          <div className="grid gap-3 md:grid-cols-2">
-            <Field label="Birth date" type="date" value={birthDate} onValue={setBirthDate} />
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label htmlFor="treeEditSex" className="text-sm font-medium">
-                Gender
-              </label>
-              <GenderSelect id="treeEditSex" value={sex} onChange={setSex} />
-            </div>
+          <BirthDateFields idPrefix="treeEdit" value={birthDate} onChange={setBirthDate} />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="treeEditSex" className="text-sm font-medium">
+              Gender
+            </label>
+            <GenderSelect id="treeEditSex" value={sex} onChange={setSex} />
           </div>
           {household ? null : (
             <SelectField label="Living" value={living ? "yes" : "no"} onChange={(event) => setLiving(event.target.value === "yes")}>

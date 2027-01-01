@@ -106,6 +106,15 @@ export function parseGedcom(input: string, now = new Date()): { contacts: RawCon
 const clean = (value: string) => value.replace(/[\r\n]+/g, " ").replace(/^@/, "@@").trim();
 
 function gedDate(iso: string) {
+  if (/^\d{4}$/.test(iso)) return iso;
+  if (/^\d{4}-\d{2}$/.test(iso)) {
+    const [y, m] = iso.split("-").map(Number);
+    return `${MONTHS[m - 1]} ${y}`;
+  }
+  if (/^--\d{2}-\d{2}$/.test(iso)) {
+    const [, m, d] = iso.split("-");
+    return `${Number(d)} ${MONTHS[Number(m) - 1]}`;
+  }
   const [y, m, d] = iso.split("-").map(Number);
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }

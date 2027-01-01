@@ -12,6 +12,7 @@ import { useMe } from "@/hooks/use-me";
 import { usePanelCollapsed } from "@/hooks/use-panel-collapsed";
 import { isLocalPersonId } from "@/lib/pedigree/graph";
 import type { AddRelativeRelation, PedigreePerson } from "@/lib/pedigree/types";
+import { formatBirthDate } from "@/lib/birth-date";
 import { fullNameWithSuffix, householdName } from "@/lib/person-name";
 import { canonicalGender } from "@/server/family/person-fields";
 import type { Person } from "@/server/profile/types";
@@ -126,7 +127,7 @@ export function TreeMemberPanel({
         {detail("Preferred name", record.preferredName)}
         {detail("Family title", record.familyTitle)}
         {detail("Gender", canonicalGender(record.sex) ?? record.sex)}
-        {detail("Birth date", record.birthDate)}
+        {detail("Birth date", formatBirthDate(record.birthDate))}
         {detail("Phone", record.phone)}
         {detail("Email", record.email)}
         {detail("Alternate email", record.altEmail)}

@@ -1,3 +1,4 @@
+import { birthMonthDay } from "@/lib/birth-date";
 import { addDays, localDateKey, parseDateKey } from "@/lib/calendar-view";
 
 export const MEAL_SLOTS = ["breakfast", "lunch", "dinner"] as const;
@@ -51,7 +52,7 @@ export function birthdaysOnDate(birthDates: Array<string | null | undefined>, da
   if (!monthDay) {
     return false;
   }
-  return birthDates.some((birthDate) => Boolean(birthDate && birthDate.slice(5, 10) === monthDay));
+  return birthDates.some((birthDate) => birthMonthDay(birthDate) === monthDay);
 }
 
 export function ruleSetAvailableOnDate(

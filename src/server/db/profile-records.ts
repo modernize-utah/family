@@ -1,6 +1,6 @@
 import { findPersonRowInScope } from "@/server/db/current-person";
 import { createId, withScope } from "@/server/db/scoped";
-import { asDateOnly, asIso, asString, asStringOrNull, isUniqueConflict } from "@/server/db/map";
+import { asBirthDate, asIso, asString, asStringOrNull, isUniqueConflict } from "@/server/db/map";
 import { normalizeEmail } from "@/server/family/email";
 import { displayNameFrom } from "@/server/family/person-fields";
 import type { Person, Profile, ProfileInput } from "@/server/profile/types";
@@ -17,7 +17,7 @@ function mapProfile(row: Record<string, unknown>): Profile {
     preferredName: asString(row.preferredName),
     displayName: asString(row.displayName),
     bio: asString(row.bio),
-    birthDate: asDateOnly(row.birthDate),
+    birthDate: asBirthDate(row.birthDate),
     sex: asStringOrNull(row.sex),
     phone: asString(row.phone),
     altEmail: asString(row.altEmail),
@@ -43,7 +43,7 @@ export function mapPerson(row: Record<string, unknown>): Person {
     familyTitle: asString(row.familyTitle),
     profileColor: asStringOrNull(row.profileColor),
     displayName: asString(row.displayName),
-    birthDate: asDateOnly(row.birthDate),
+    birthDate: asBirthDate(row.birthDate),
     sex: asStringOrNull(row.sex),
     phone: asString(row.phone),
     living: row.living !== false,
@@ -244,7 +244,7 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
           suffix,
         }),
       bio: input.bio ?? asString(current.bio),
-      birthDate: input.birthDate === undefined ? current.birthDate : input.birthDate ? new Date(input.birthDate) : null,
+      birthDate: input.birthDate === undefined ? current.birthDate : input.birthDate || null,
       sex: input.sex === undefined ? current.sex : input.sex,
       phone: input.phone ?? asString(current.phone),
       altEmail: input.altEmail ?? asString(current.altEmail),
@@ -336,7 +336,7 @@ export async function updateCurrentPersonProfile(userId: string, input: ProfileI
         ...(input.profileColor !== undefined ? { profileColor: input.profileColor } : {}),
         displayName,
         slug: nextSlug,
-        birthDate: input.birthDate === undefined ? person.birthDate : input.birthDate ? new Date(input.birthDate) : null,
+        birthDate: input.birthDate === undefined ? person.birthDate : input.birthDate || null,
         sex: input.sex === undefined ? person.sex : input.sex,
         phone: input.phone ?? asString(person.phone),
         altEmail: input.altEmail ?? asString(person.altEmail),

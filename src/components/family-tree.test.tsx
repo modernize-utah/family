@@ -164,6 +164,9 @@ describe("family tree", () => {
     expect(screen.getByText("Add a relative for Jason")).toBeInTheDocument();
     expect(screen.getByLabelText("Middle name")).toBeInTheDocument();
     expect(screen.getByLabelText("Maiden name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Year of birth")).toBeInTheDocument();
+    expect(screen.getByLabelText("Month of birth")).toBeInTheDocument();
+    expect(screen.getByLabelText("Day of birth")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Person"), { target: { value: "existing" } });
     expect(screen.getByRole("option", { name: "Stephen Baddley Sr." })).toBeInTheDocument();
   });

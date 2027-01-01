@@ -1,3 +1,4 @@
+import { compareBirthDatesOldestFirst } from "@/lib/birth-date";
 import { treeIndex, type TreeIndex } from "@/lib/contacts/tree";
 import type { TreeLink } from "@/lib/contacts/types";
 import type { ChildBar, CollapseState, LayoutEdge, LayoutNode, PedigreeLayout, PedigreeLayoutMode, PedigreePerson } from "@/lib/pedigree/types";
@@ -31,9 +32,8 @@ function childrenOfCouple(index: TreeIndex, a: string, b: string | null, people:
   const kids = new Set(index.children(a));
   if (b) for (const child of index.children(b)) kids.add(child);
   return [...kids].sort((left, right) => {
-    const leftDate = people.get(left)?.birthDate ?? "";
-    const rightDate = people.get(right)?.birthDate ?? "";
-    if (leftDate && rightDate && leftDate !== rightDate) return leftDate.localeCompare(rightDate);
+    const byBirth = compareBirthDatesOldestFirst(people.get(left)?.birthDate, people.get(right)?.birthDate);
+    if (byBirth !== 0) return byBirth;
     return (people.get(left)?.displayName ?? left).localeCompare(people.get(right)?.displayName ?? right);
   });
 }
@@ -389,9 +389,8 @@ function childBarsFor(nodes: LayoutNode[], people: PersonMap, index: TreeIndex):
         return parents.length === parentIds.length && [...parents].sort().join("|") === id;
       })
       .sort((left, right) => {
-        const leftDate = left.birthDate ?? "";
-        const rightDate = right.birthDate ?? "";
-        if (leftDate && rightDate && leftDate !== rightDate) return leftDate.localeCompare(rightDate);
+        const byBirth = compareBirthDatesOldestFirst(left.birthDate, right.birthDate);
+        if (byBirth !== 0) return byBirth;
         return (left.displayName || left.personId).localeCompare(right.displayName || right.personId);
       });
     if (!children.length) continue;

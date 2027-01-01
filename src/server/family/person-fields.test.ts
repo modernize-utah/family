@@ -30,6 +30,13 @@ describe("person fields", () => {
     expect(() => normalizeGender("nonbinary")).toThrow(ValidationError);
   });
 
+  it("accepts partial birth dates", () => {
+    expect(normalizePersonDetails({ birthDate: "1970" }).birthDate).toBe("1970");
+    expect(normalizePersonDetails({ birthDate: "1970-05" }).birthDate).toBe("1970-05");
+    expect(normalizePersonDetails({ birthDate: "1970-05-12" }).birthDate).toBe("1970-05-12");
+    expect(() => normalizePersonDetails({ birthDate: "May 1970" })).toThrow(ValidationError);
+  });
+
   it("rejects an alternate email that matches the primary email", () => {
     expect(() =>
       normalizePersonDetails({

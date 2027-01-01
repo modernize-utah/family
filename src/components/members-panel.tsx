@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { GenderSelect } from "@/components/gender-select";
+import { BirthDateFields } from "@/components/birth-date-fields";
+import { formatBirthDate } from "@/lib/birth-date";
 import { SuffixMaidenNameFields } from "@/components/suffix-maiden-name-fields";
 import { InfoPanel } from "@/components/member-info/info-panel";
 import { MilestonesPanel } from "@/components/milestones-panel";
@@ -158,10 +160,7 @@ function AddMemberForm({
         <Label htmlFor="sex">Gender</Label>
         <GenderSelect id="sex" value={sex} onChange={setSex} />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="birthDate">Birth date</Label>
-        <Input id="birthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
-      </div>
+      <BirthDateFields value={birthDate} onChange={setBirthDate} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="phone">Phone</Label>
         <Input id="phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
@@ -444,15 +443,10 @@ function MemberEditor({
               <Input id="editAltEmail" type="email" value={altEmail} onChange={(event) => setAltEmail(event.target.value)} />
             </div>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="editBirthDate">Birth date</Label>
-              <Input id="editBirthDate" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="editSex">Gender</Label>
-              <GenderSelect id="editSex" value={sex} onChange={setSex} />
-            </div>
+          <BirthDateFields idPrefix="edit" value={birthDate} onChange={setBirthDate} />
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="editSex">Gender</Label>
+            <GenderSelect id="editSex" value={sex} onChange={setSex} />
           </div>
         </>
       ) : (
@@ -461,7 +455,7 @@ function MemberEditor({
           {member.person.maidenName ? <p>Maiden name: {member.person.maidenName}</p> : null}
           <p>
             {member.person.phone ? `${member.person.phone} · ` : ""}
-            {member.person.birthDate ?? ""}
+            {formatBirthDate(member.person.birthDate)}
           </p>
         </div>
       )}

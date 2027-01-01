@@ -8,6 +8,7 @@ import { listPublicInfo } from "@/server/member-info/member-info-service";
 import { InterestsList } from "@/components/interests-list";
 import { MilestonesList } from "@/components/milestones-list";
 import { getFieldsService } from "@/server/composition";
+import { formatBirthDate } from "@/lib/birth-date";
 import { hasDatabase } from "@/server/db/client";
 
 export const instant = false;
@@ -32,7 +33,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
     ["Family name", profile.familyName],
     ["Suffix", profile.suffix],
     ["Maiden name", profile.maidenName],
-    ["Birth date", profile.birthDate],
+    ["Birth date", formatBirthDate(profile.birthDate)],
     ["Gender", profile.sex],
     ["Phone", profile.phone],
     ["Alternate email", profile.altEmail],

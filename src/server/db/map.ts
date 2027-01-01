@@ -38,3 +38,13 @@ export function asDateOnly(value: unknown): string | null {
   }
   return null;
 }
+
+export function asBirthDate(value: unknown): string | null {
+  if (value instanceof Date) {
+    return value.toISOString().slice(0, 10);
+  }
+  if (typeof value === "string" && value.trim()) {
+    return value.trim();
+  }
+  return null;
+}

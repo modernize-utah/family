@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { BirthDateFields } from "@/components/birth-date-fields";
 import { Field, SelectField } from "@/components/contacts/fields";
 import { Button } from "@/components/ui/button";
 import { Modal, ModalContent, ModalFooter, ModalHeader } from "@/components/ui/modal";
@@ -124,7 +125,7 @@ export function AddRelativeModal({
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
               </SelectField>
-              <Field label="Birth date" type="date" value={birthDate} onValue={setBirthDate} />
+              <BirthDateFields value={birthDate} onChange={setBirthDate} />
               <SelectField label="Living" value={living ? "yes" : "no"} onChange={(event) => setLiving(event.target.value === "yes")}>
                 <option value="yes">Living</option>
                 <option value="no">Deceased</option>

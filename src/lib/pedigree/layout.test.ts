@@ -22,8 +22,8 @@ const people = [
   person("naomi", "Naomi", "Stewart", "Female"),
   person("stephen", "Stephen"),
   person("shellie", "Shellie", "Baddley", "Female"),
-  person("cambry", "Cambry"),
-  person("claire", "Claire", "Baddley", "Female"),
+  { ...person("cambry", "Cambry"), birthDate: "2012" },
+  { ...person("claire", "Claire", "Baddley", "Female"), birthDate: "2008-04" },
 ];
 const links: TreeLink[] = [
   { from: "jason", to: "naomi", type: "couple" },
@@ -61,9 +61,16 @@ describe("portrait pedigree layout", () => {
     expect(home).toBeTruthy();
     expect(home!.y).toBeGreaterThan(jason.y + jason.height);
     expect(home!.dots.map((dot) => ({ personId: dot.personId, sex: dot.sex }))).toEqual([
-      { personId: "cambry", sex: "Male" },
       { personId: "claire", sex: "Female" },
+      { personId: "cambry", sex: "Male" },
     ]);
+  });
+
+  it("places older children to the left of younger children", () => {
+    const layout = layoutPedigree({ rootPersonId: "jason", people, links, canEdit: false, mode: "portrait" });
+    const claire = layout.nodes.find((node) => node.personId === "claire")!;
+    const cambry = layout.nodes.find((node) => node.personId === "cambry")!;
+    expect(claire.x).toBeLessThan(cambry.x);
   });
 
   it("reserves space and connectors for empty parent slots", () => {
