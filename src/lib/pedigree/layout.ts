@@ -2,6 +2,7 @@ import { compareBirthDatesOldestFirst } from "@/lib/birth-date";
 import { treeIndex, type TreeIndex } from "@/lib/contacts/tree";
 import type { TreeLink } from "@/lib/contacts/types";
 import type { ChildBar, CollapseState, LayoutEdge, LayoutNode, PedigreeLayout, PedigreeLayoutMode, PedigreePerson } from "@/lib/pedigree/types";
+import { canonicalGender } from "@/server/family/person-fields";
 
 export const CARD_WIDTH = 92;
 export const CARD_HEIGHT = 88;
@@ -24,8 +25,33 @@ function primarySpouse(index: TreeIndex, personId: string, preferred?: string | 
   return partners[0] ?? null;
 }
 
-function parentsOf(index: TreeIndex, personId: string) {
-  return index.parents(personId).slice(0, 2);
+function extraSpouses(index: TreeIndex, personId: string, shown: Array<string | null | undefined>) {
+  const visible = new Set(shown.filter((id): id is string => Boolean(id)));
+  return index.partners(personId).filter((id) => !visible.has(id));
+}
+
+function spouseRowWidth(spouseCount: number) {
+  return spouseCount ? CARD_WIDTH * (spouseCount + 1) + COUPLE_GAP * spouseCount : CARD_WIDTH;
+}
+
+function genderOf(people: PersonMap, personId: string) {
+  return canonicalGender(people.get(personId)?.sex);
+}
+
+function orderCouple(a: string, b: string, people: PersonMap): [string, string] {
+  const aGender = genderOf(people, a);
+  const bGender = genderOf(people, b);
+  if (aGender === "Male" && bGender !== "Male") return [a, b];
+  if (bGender === "Male" && aGender !== "Male") return [b, a];
+  if (aGender !== "Female" && bGender === "Female") return [a, b];
+  if (bGender !== "Female" && aGender === "Female") return [b, a];
+  return [a, b];
+}
+
+function parentsOf(index: TreeIndex, personId: string, people: PersonMap) {
+  const parents = index.parents(personId).slice(0, 2);
+  if (parents.length < 2) return parents;
+  return orderCouple(parents[0]!, parents[1]!, people);
 }
 
 function childrenOfCouple(index: TreeIndex, a: string, b: string | null, people: PersonMap) {
@@ -44,12 +70,13 @@ function ancestorWidth(
   collapsed: Set<string>,
   seen: Set<string>,
   canEdit: boolean,
+  people: PersonMap,
 ): number {
   if (collapsed.has(personId) || seen.has(personId)) return CARD_WIDTH;
-  const parents = parentsOf(index, personId);
+  const parents = parentsOf(index, personId, people);
   if (!parents.length) return canEdit ? CARD_WIDTH * 2 + COUPLE_GAP : CARD_WIDTH;
   const next = new Set(seen).add(personId);
-  const widths = parents.map((parent) => ancestorWidth(index, parent, collapsed, next, canEdit));
+  const widths = parents.map((parent) => ancestorWidth(index, parent, collapsed, next, canEdit, people));
   const parentSpan = widths.reduce((sum, width) => sum + width, 0) + TREE_GAP * (widths.length - 1);
   if (parents.length === 1 && canEdit) return Math.max(CARD_WIDTH, parentSpan + TREE_GAP + CARD_WIDTH);
   return Math.max(CARD_WIDTH, parentSpan);
@@ -63,7 +90,8 @@ function descendantWidth(
   people: PersonMap,
   seen: Set<string>,
 ): number {
-  const couple = spouseId ? CARD_WIDTH * 2 + COUPLE_GAP : CARD_WIDTH;
+  const extras = spouseId ? extraSpouses(index, personId, [personId, spouseId]) : [];
+  const couple = spouseRowWidth((spouseId ? 1 : 0) + extras.length);
   if (collapsed.has(coupleId(personId, spouseId)) || seen.has(personId)) return couple;
   const children = childrenOfCouple(index, personId, spouseId, people);
   if (!children.length) return couple;
@@ -133,21 +161,26 @@ export function layoutPortrait(input: {
   };
 
   const spouseId = primarySpouse(index, input.rootPersonId);
+  const extraHomeSpouses = extraSpouses(index, input.rootPersonId, [input.rootPersonId, spouseId]);
   const canEdit = input.canEdit === true;
-  const leftWidth = ancestorWidth(index, input.rootPersonId, collapsedAncestors, new Set(), canEdit);
-  const rightWidth = spouseId ? ancestorWidth(index, spouseId, collapsedAncestors, new Set(), canEdit) : 0;
+  const [leftPersonId, rightPersonId] = spouseId
+    ? orderCouple(input.rootPersonId, spouseId, people)
+    : [input.rootPersonId, null];
+  const leftWidth = ancestorWidth(index, leftPersonId, collapsedAncestors, new Set(), canEdit, people);
+  const rightWidth = rightPersonId ? ancestorWidth(index, rightPersonId, collapsedAncestors, new Set(), canEdit, people) : 0;
   const ancestorWidthTotal = leftWidth + (spouseId ? TREE_GAP + rightWidth : 0);
   const descendantSpan = descendantWidth(index, input.rootPersonId, spouseId, collapsedDescendants, people, new Set());
   const coupleDistance = spouseId
     ? Math.max(CARD_WIDTH + COUPLE_GAP, leftWidth / 2 + TREE_GAP + rightWidth / 2)
     : 0;
-  const coupleSpan = spouseId ? coupleDistance + CARD_WIDTH : CARD_WIDTH;
+  const extraHomeWidth = extraHomeSpouses.length * (CARD_WIDTH + COUPLE_GAP);
+  const coupleSpan = (spouseId ? coupleDistance + CARD_WIDTH : CARD_WIDTH) + extraHomeWidth;
   const contentWidth = Math.max(ancestorWidthTotal, descendantSpan, coupleSpan);
   const originX = PAD + contentWidth / 2;
 
   const placeAncestors = (personId: string, centerX: number, y: number, seen: Set<string>) => {
     if (collapsedAncestors.has(personId) || seen.has(personId)) return;
-    const parents = parentsOf(index, personId);
+    const parents = parentsOf(index, personId, people);
     const parentY = y - GENERATION_GAP - CARD_HEIGHT;
     if (!parents.length) {
       const fatherX = centerX - CARD_WIDTH - COUPLE_GAP / 2;
@@ -176,12 +209,18 @@ export function layoutPortrait(input: {
       return;
     }
     const next = new Set(seen).add(personId);
-    const widths = parents.map((parent) => ancestorWidth(index, parent, collapsedAncestors, next, canEdit));
+    const widths = parents.map((parent) => ancestorWidth(index, parent, collapsedAncestors, next, canEdit, people));
     const parentSpan = widths.reduce((sum, width) => sum + width, 0) + TREE_GAP * (widths.length - 1);
     const missingWidth = parents.length === 1 && input.canEdit ? CARD_WIDTH : 0;
     const total = parentSpan + (missingWidth ? TREE_GAP + missingWidth : 0);
     let cursor = centerX - total / 2;
     const parentCenters: number[] = [];
+    const missingOnLeft = parents.length === 1 && input.canEdit && genderOf(people, parents[0]!) === "Female";
+    if (missingOnLeft) {
+      addSlot(`add-parent-${personId}`, cursor, parentY, "parent", personId, "Add parent", "parent");
+      parentCenters.push(cursor + CARD_WIDTH / 2);
+      cursor += CARD_WIDTH + TREE_GAP;
+    }
     parents.forEach((parent, i) => {
       const width = widths[i] ?? CARD_WIDTH;
       const parentCenter = cursor + width / 2;
@@ -196,7 +235,7 @@ export function layoutPortrait(input: {
       placeAncestors(parent, parentCenter, parentY, next);
       cursor += width + TREE_GAP;
     });
-    if (parents.length === 1 && input.canEdit) {
+    if (parents.length === 1 && input.canEdit && !missingOnLeft) {
       addSlot(`add-parent-${personId}`, cursor, parentY, "parent", personId, "Add parent", "parent");
       parentCenters.push(cursor + CARD_WIDTH / 2);
     }
@@ -244,10 +283,16 @@ export function layoutPortrait(input: {
       const childSpouse = primarySpouse(index, child);
       const childCenter = cursor + width / 2;
       childCenters.push(childCenter);
-      const cardCenter = childSpouse ? childCenter - (CARD_WIDTH + COUPLE_GAP) / 2 : childCenter;
-      addPerson(child, cardCenter - CARD_WIDTH / 2, childY);
-      if (childSpouse) addPerson(childSpouse, cardCenter + CARD_WIDTH + COUPLE_GAP - CARD_WIDTH / 2, childY);
-      placeDescendants(child, childSpouse, childSpouse ? childCenter : cardCenter, childY, next);
+      const extras = childSpouse ? extraSpouses(index, child, [child, childSpouse]) : [];
+      const [leftChildId, rightChildId] = childSpouse ? orderCouple(child, childSpouse, people) : [child, null];
+      const rowWidth = spouseRowWidth((childSpouse ? 1 : 0) + extras.length);
+      const cardCenter = childCenter - rowWidth / 2 + CARD_WIDTH / 2;
+      addPerson(leftChildId, cardCenter - CARD_WIDTH / 2, childY);
+      if (rightChildId) addPerson(rightChildId, cardCenter + CARD_WIDTH + COUPLE_GAP - CARD_WIDTH / 2, childY);
+      extras.forEach((spouse, extraIndex) => {
+        addPerson(spouse, cardCenter - CARD_WIDTH / 2 + (CARD_WIDTH + COUPLE_GAP) * (extraIndex + 2), childY);
+      });
+      placeDescendants(child, childSpouse, childCenter, childY, next);
       cursor += width + SIBLING_GAP;
     });
     const barY = y + CARD_HEIGHT + GENERATION_GAP / 2;
@@ -280,46 +325,58 @@ export function layoutPortrait(input: {
 
   const ancestorDepth = (personId: string, seen: Set<string>): number => {
     if (collapsedAncestors.has(personId) || seen.has(personId)) return 0;
-    const parents = parentsOf(index, personId);
+    const parents = parentsOf(index, personId, people);
     if (!parents.length) return input.canEdit ? 1 : 0;
     const next = new Set(seen).add(personId);
     return 1 + Math.max(...parents.map((parent) => ancestorDepth(parent, next)));
   };
   const generationsUp = Math.max(ancestorDepth(input.rootPersonId, new Set()), spouseId ? ancestorDepth(spouseId, new Set()) : 0);
   const homeY = PAD + generationsUp * (CARD_HEIGHT + GENERATION_GAP);
-  const rootCenter = spouseId ? originX - coupleDistance / 2 : originX;
-  const spouseCenter = spouseId ? originX + coupleDistance / 2 : null;
-  addPerson(input.rootPersonId, rootCenter - CARD_WIDTH / 2, homeY);
-  if (spouseId && spouseCenter) {
-    addPerson(spouseId, spouseCenter - CARD_WIDTH / 2, homeY);
+  const leftCenter = rightPersonId ? originX - coupleDistance / 2 : originX;
+  const rightCenter = rightPersonId ? originX + coupleDistance / 2 : null;
+  addPerson(leftPersonId, leftCenter - CARD_WIDTH / 2, homeY);
+  if (rightPersonId && rightCenter) {
+    addPerson(rightPersonId, rightCenter - CARD_WIDTH / 2, homeY);
     edges.push({
       id: `home-couple`,
       points: [
-        { x: rootCenter + CARD_WIDTH / 2, y: homeY + CARD_HEIGHT / 2 },
-        { x: spouseCenter - CARD_WIDTH / 2, y: homeY + CARD_HEIGHT / 2 },
+        { x: leftCenter + CARD_WIDTH / 2, y: homeY + CARD_HEIGHT / 2 },
+        { x: rightCenter - CARD_WIDTH / 2, y: homeY + CARD_HEIGHT / 2 },
       ],
     });
+    extraHomeSpouses.forEach((spouse, extraIndex) => {
+      const extraCenter = rightCenter + (CARD_WIDTH + COUPLE_GAP) * (extraIndex + 1);
+      addPerson(spouse, extraCenter - CARD_WIDTH / 2, homeY);
+    });
   } else {
-    addSlot("add-spouse", rootCenter + CARD_WIDTH / 2 + COUPLE_GAP, homeY, "spouse", input.rootPersonId, "Add spouse");
+    const addSpouseLeft = genderOf(people, input.rootPersonId) === "Female";
+    addSlot(
+      "add-spouse",
+      addSpouseLeft ? leftCenter - CARD_WIDTH / 2 - COUPLE_GAP - CARD_WIDTH : leftCenter + CARD_WIDTH / 2 + COUPLE_GAP,
+      homeY,
+      "spouse",
+      input.rootPersonId,
+      "Add spouse",
+    );
   }
 
   ancestorToggles.push({
-    personId: input.rootPersonId,
-    x: rootCenter,
+    personId: leftPersonId,
+    x: leftCenter,
     y: homeY - 10,
-    collapsed: collapsedAncestors.has(input.rootPersonId),
+    collapsed: collapsedAncestors.has(leftPersonId),
   });
-  if (spouseId && spouseCenter) {
+  if (rightPersonId && rightCenter) {
     ancestorToggles.push({
-      personId: spouseId,
-      x: spouseCenter,
+      personId: rightPersonId,
+      x: rightCenter,
       y: homeY - 10,
-      collapsed: collapsedAncestors.has(spouseId),
+      collapsed: collapsedAncestors.has(rightPersonId),
     });
   }
 
-  placeAncestors(input.rootPersonId, rootCenter, homeY, new Set());
-  if (spouseId && spouseCenter) placeAncestors(spouseId, spouseCenter, homeY, new Set());
+  placeAncestors(leftPersonId, leftCenter, homeY, new Set());
+  if (rightPersonId && rightCenter) placeAncestors(rightPersonId, rightCenter, homeY, new Set());
   placeDescendants(input.rootPersonId, spouseId, originX, homeY, new Set());
 
   const childBars = childBarsFor(nodes, people, index);
@@ -367,7 +424,7 @@ function childBarsFor(nodes: LayoutNode[], people: PersonMap, index: TreeIndex):
   const placed = new Map(nodes.filter((node) => node.kind === "person" && node.personId).map((node) => [node.personId!, node]));
   const groups = new Map<string, string[]>();
   for (const person of people.values()) {
-    const parents = parentsOf(index, person.personId);
+    const parents = parentsOf(index, person.personId, people);
     if (!parents.length) continue;
     const id = [...parents].sort().join("|");
     if (!groups.has(id)) groups.set(id, [...parents].sort());

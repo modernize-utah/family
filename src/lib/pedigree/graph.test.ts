@@ -78,4 +78,30 @@ describe("pedigree graph", () => {
     expect(merged.people.some((item) => item.personId === "local_maya")).toBe(true);
     expect(merged.rootPersonId).toBe("jason");
   });
+
+  it("keeps a saved child when an older server snapshot arrives", () => {
+    const local = applyAddRelative(presentPedigree(view), {
+      targetPersonId: "jason",
+      relation: "child",
+      givenName: "Maya",
+    }, "person_maya");
+    const merged = mergeServerPedigree(local, presentPedigree(view), new Set());
+    expect(merged.people.some((item) => item.personId === "person_maya")).toBe(true);
+    expect(merged.links.some((link) => link.from === "jason" && link.to === "person_maya")).toBe(true);
+  });
+
+  it("keeps a saved spouse link when an older snapshot already has that person", () => {
+    const withMariah = {
+      ...presentPedigree(view),
+      people: [...view.people, person("mariah", "Mariah", false)],
+    };
+    const local = applyAddRelative(presentPedigree(withMariah), {
+      targetPersonId: "jason",
+      relation: "spouse",
+      personId: "mariah",
+    }, "mariah");
+    const merged = mergeServerPedigree(local, presentPedigree(withMariah), new Set());
+    expect(merged.links.some((link) => link.type === "couple" && [link.from, link.to].includes("mariah"))).toBe(true);
+    expect(merged.unplacedPersonIds).not.toContain("mariah");
+  });
 });

@@ -177,20 +177,16 @@ export function remapPedigreeIds(view: PedigreeView, idMap: Record<string, strin
 }
 
 export function mergeServerPedigree(local: PedigreeView | null, server: PedigreeView, pendingLocalIds: Set<string>): PedigreeView {
-  if (!local || pendingLocalIds.size === 0) {
-    const root = local && server.people.some((person) => person.personId === local.rootPersonId) ? local.rootPersonId : server.rootPersonId;
-    return presentPedigree({ ...server, canEdit: server.canEdit }, root);
+  if (!local) {
+    return presentPedigree({ ...server, canEdit: server.canEdit }, server.rootPersonId);
   }
   const people = new Map(server.people.map((person) => [person.personId, person]));
   for (const person of local.people) {
-    if (pendingLocalIds.has(person.personId) || isLocalPersonId(person.personId)) {
+    if (!people.has(person.personId) || pendingLocalIds.has(person.personId) || isLocalPersonId(person.personId)) {
       people.set(person.personId, person);
     }
   }
-  const links = unionLinks(
-    server.links,
-    local.links.filter((link) => pendingLocalIds.has(link.from) || pendingLocalIds.has(link.to) || isLocalPersonId(link.from) || isLocalPersonId(link.to)),
-  );
+  const links = unionLinks(server.links, local.links);
   const root = people.has(local.rootPersonId) ? local.rootPersonId : server.rootPersonId;
   return presentPedigree(
     {

@@ -165,6 +165,72 @@ describe("portrait pedigree layout", () => {
     expect(cambry.x - claire.x).toBe(readOnlyCambry.x - readOnlyClaire.x);
   });
 
+  it("places the husband on the left of his wife", () => {
+    const rootedAtWife = layoutPedigree({ rootPersonId: "naomi", people, links, canEdit: false, mode: "portrait" });
+    const jason = rootedAtWife.nodes.find((node) => node.personId === "jason")!;
+    const naomi = rootedAtWife.nodes.find((node) => node.personId === "naomi")!;
+    expect(jason.x).toBeLessThan(naomi.x);
+
+    const wifeFirstParents = layoutPedigree({
+      rootPersonId: "jason",
+      people,
+      links: [
+        { from: "jason", to: "naomi", type: "couple" },
+        { from: "shellie", to: "jason", type: "parent_child" },
+        { from: "stephen", to: "jason", type: "parent_child" },
+      ],
+      canEdit: false,
+      mode: "portrait",
+    });
+    const stephen = wifeFirstParents.nodes.find((node) => node.personId === "stephen")!;
+    const shellie = wifeFirstParents.nodes.find((node) => node.personId === "shellie")!;
+    expect(stephen.x).toBeLessThan(shellie.x);
+
+    const marriedDaughter = [
+      person("jason", "Jason"),
+      person("naomi", "Naomi", "Stewart", "Female"),
+      person("claire", "Claire", "Baddley", "Female"),
+      person("mark", "Mark", "Lee"),
+    ];
+    const daughterLayout = layoutPedigree({
+      rootPersonId: "jason",
+      people: marriedDaughter,
+      links: [
+        { from: "jason", to: "naomi", type: "couple" },
+        { from: "jason", to: "claire", type: "parent_child" },
+        { from: "naomi", to: "claire", type: "parent_child" },
+        { from: "claire", to: "mark", type: "couple" },
+      ],
+      canEdit: false,
+      mode: "portrait",
+    });
+    const mark = daughterLayout.nodes.find((node) => node.personId === "mark")!;
+    const claire = daughterLayout.nodes.find((node) => node.personId === "claire")!;
+    expect(mark.x).toBeLessThan(claire.x);
+  });
+
+  it("shows every spouse saved for the same person", () => {
+    const layout = layoutPedigree({
+      rootPersonId: "stephen",
+      people: [
+        person("stephen", "Stephen"),
+        person("sara", "Sara", "Baddley", "Female"),
+        person("mariah", "Mariah", "Baddley", "Female"),
+      ],
+      links: [
+        { from: "stephen", to: "sara", type: "couple" },
+        { from: "mariah", to: "stephen", type: "couple" },
+      ],
+      canEdit: false,
+      mode: "portrait",
+    });
+    const stephen = layout.nodes.find((node) => node.personId === "stephen")!;
+    const sara = layout.nodes.find((node) => node.personId === "sara")!;
+    const mariah = layout.nodes.find((node) => node.personId === "mariah")!;
+    expect(stephen.x).toBeLessThan(sara.x);
+    expect(sara.x).toBeLessThan(mariah.x);
+  });
+
   it("hides a collapsed ancestor branch", () => {
     const open = layoutPedigree({ rootPersonId: "jason", people, links, canEdit: false });
     const collapsed = layoutPedigree({

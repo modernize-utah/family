@@ -130,6 +130,9 @@ export function useFamilyTreeState(familyId: string) {
           saved = true;
           syncAttempts.current = 0;
           setSyncError(null);
+          if (result.pedigree) {
+            queryClient.setQueryData(["families", familyId, "pedigree"], result.pedigree);
+          }
         } catch (error) {
           syncAttempts.current += 1;
           const message = error instanceof Error ? error.message : "Could not save the tree";

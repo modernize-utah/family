@@ -221,4 +221,62 @@ describe("family tree state", () => {
     await waitFor(() => expect(result.current.syncError).toBe("The server could not finish that request"));
     expect(result.current.pendingCount).toBe(1);
   });
+
+  it("keeps a saved child when an older pedigree snapshot arrives", async () => {
+    window.localStorage.setItem(
+      "family-tree:lovelace",
+      JSON.stringify({ rootPersonId: "jason", collapse: { ancestors: [], descendants: [] }, view: pedigree, pending: [], idMap: {} }),
+    );
+    let resolvePedigree: ((value: { pedigree: PedigreeView }) => void) | undefined;
+    apiMock.mockImplementation(async (path) => {
+      if (String(path).includes("/pedigree/relatives")) {
+        return {
+          personId: "person_maya",
+          pedigree: {
+            ...pedigree,
+            people: [
+              ...pedigree.people,
+              {
+                personId: "person_maya",
+                givenName: "Maya",
+                familyName: "Baddley",
+                displayName: "Maya",
+                sex: null,
+                birthDate: null,
+                living: true,
+                image: null,
+                profileColor: null,
+                household: false,
+                relation: "Child",
+                relationGroup: "children",
+              },
+            ],
+            links: [...pedigree.links, { from: "jason", to: "person_maya", type: "parent_child", subtype: "biological" }],
+          },
+        };
+      }
+      return await new Promise((resolve) => {
+        resolvePedigree = resolve;
+      });
+    });
+
+    const { result } = renderHook(() => useFamilyTreeState("lovelace"), { wrapper });
+    await waitFor(() => expect(result.current.view?.people).toHaveLength(2));
+
+    act(() => {
+      result.current.addRelative({
+        targetPersonId: "jason",
+        relation: "child",
+        givenName: "Maya",
+        familyName: "Baddley",
+      });
+    });
+    await waitFor(() => expect(result.current.pendingCount).toBe(0));
+    expect(result.current.view?.people.some((person) => person.personId === "person_maya")).toBe(true);
+
+    await act(async () => {
+      resolvePedigree?.({ pedigree });
+    });
+    expect(result.current.view?.people.some((person) => person.personId === "person_maya")).toBe(true);
+  });
 });
