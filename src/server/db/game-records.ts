@@ -3,6 +3,9 @@ import type { MindreaderPhase, MindreaderStatus } from "@/lib/mindreader";
 import { asBoolean, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { createId, withScope } from "@/server/db/scoped";
 import type { GameRow, GameSnapshot, GuessRow, MemberScoreRow, PlayerRow, PromptRow } from "@/server/games/types";
+import { ConflictError } from "@/server/tenancy/errors";
+
+export const MINDREADER_STALE_SAVE = "The game changed. Try again.";
 
 type Row = Record<string, unknown>;
 type Scope = { type: "user"; userId: string } | { type: "game-code"; hash: string };
@@ -28,6 +31,8 @@ function mapGame(row: Row): GameRow {
     round2Format: asString(row.round2Format, "a"),
     round: asNumber(row.round),
     phase: asString(row.phase, "lobby") as MindreaderPhase,
+    hostControlsReveal: asBoolean(row.hostControlsReveal),
+    revealIndex: asNumber(row.revealIndex),
     phaseEndsAt: asIso(row.phaseEndsAt),
     version: asNumber(row.version, 1),
     rematchCode: asString(row.rematchCode),
@@ -219,14 +224,20 @@ export async function createGameRecord(
   return snapshot;
 }
 
-export async function saveGameSnapshot(hash: string, snapshot: GameSnapshot): Promise<void> {
+export async function saveGameSnapshot(
+  hash: string,
+  snapshot: GameSnapshot,
+  expectedVersion: number,
+): Promise<void> {
   await withScope({ type: "game-code", hash }, async (db) => {
-    await db.game.updateMany({
-      where: { id: snapshot.game.id },
+    const updated = await db.game.updateMany({
+      where: { id: snapshot.game.id, version: expectedVersion },
       data: {
         status: snapshot.game.status,
         clueSeconds: snapshot.game.clueSeconds,
         guessSeconds: snapshot.game.guessSeconds,
+        hostControlsReveal: snapshot.game.hostControlsReveal,
+        revealIndex: snapshot.game.revealIndex,
         round: snapshot.game.round,
         phase: snapshot.game.phase,
         phaseEndsAt: snapshot.game.phaseEndsAt ? new Date(snapshot.game.phaseEndsAt) : null,
@@ -237,6 +248,9 @@ export async function saveGameSnapshot(hash: string, snapshot: GameSnapshot): Pr
         updatedAt: new Date(),
       },
     });
+    if (!updated || typeof updated !== "object" || !("count" in updated) || updated.count !== 1) {
+      throw new ConflictError(MINDREADER_STALE_SAVE);
+    }
     for (const player of snapshot.players) {
       const existing = await db.gamePlayer.findFirst({ where: { id: player.id } });
       if (existing) {

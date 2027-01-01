@@ -8,8 +8,8 @@ import {
 } from "@/lib/mindreader";
 import { cn } from "@/lib/utils";
 
-const CX = 160;
-const CY = 158;
+const CX = 180;
+const CY = 168;
 const OUTER = 132;
 const INNER = 36;
 const NEEDLE = 124;
@@ -22,11 +22,11 @@ const BANDS = [
   { label: "2", fill: "#f0b429" },
   { label: "1", fill: "#f6e2a8" },
 ] as const;
-const GUESS_COLORS = ["#7dd3fc", "#c4b5fd", "#86efac", "#fda4af", "#fcd34d", "#67e8f9", "#f9a8d4", "#fdba74", "#a5b4fc"];
 
 export type MindreaderGuessMark = {
   id: string;
   name: string;
+  color: string;
   center: number;
   points?: number;
 };
@@ -44,10 +44,15 @@ function point(value: number, radius: number) {
 }
 
 function wedgePath(start: number, end: number) {
-  const outerStart = point(start, OUTER);
-  const outerEnd = point(end, OUTER);
-  const innerEnd = point(end, INNER);
-  const innerStart = point(start, INNER);
+  const clippedStart = Math.max(MINDREADER_TARGET_MIN, start);
+  const clippedEnd = Math.min(MINDREADER_TARGET_MAX, end);
+  if (clippedEnd <= clippedStart) {
+    return "";
+  }
+  const outerStart = point(clippedStart, OUTER);
+  const outerEnd = point(clippedEnd, OUTER);
+  const innerEnd = point(clippedEnd, INNER);
+  const innerStart = point(clippedStart, INNER);
   return [
     `M ${outerStart.x} ${outerStart.y}`,
     `A ${OUTER} ${OUTER} 0 0 1 ${outerEnd.x} ${outerEnd.y}`,
@@ -59,8 +64,8 @@ function wedgePath(start: number, end: number) {
 
 function valueFromPointer(svg: SVGSVGElement, clientX: number, clientY: number) {
   const rect = svg.getBoundingClientRect();
-  const x = ((clientX - rect.left) / rect.width) * 320;
-  const y = ((clientY - rect.top) / rect.height) * 188;
+  const x = ((clientX - rect.left) / rect.width) * 360;
+  const y = ((clientY - rect.top) / rect.height) * 210;
   const dx = x - CX;
   const dy = CY - y;
   let angle = Math.atan2(dy, dx);
@@ -70,20 +75,57 @@ function valueFromPointer(svg: SVGSVGElement, clientX: number, clientY: number) 
   return clampCenter((1 - angle / Math.PI) * 100);
 }
 
-function Needle({ value, color, wide }: { value: number; color: string; wide?: boolean }) {
+function Needle({
+  value,
+  color,
+  wide,
+  name,
+  labelOffset = 0,
+}: {
+  value: number;
+  color: string;
+  wide?: boolean;
+  name?: string;
+  labelOffset?: number;
+}) {
   const tip = point(value, NEEDLE);
   const left = point(value - 1.6, INNER + 8);
   const right = point(value + 1.6, INNER + 8);
-  if (wide) {
-    return (
-      <g>
-        <polygon points={`${left.x},${left.y} ${tip.x},${tip.y} ${right.x},${right.y}`} fill={color} />
-        <circle cx={tip.x} cy={tip.y} r="5" fill={color} />
-      </g>
-    );
-  }
-  const end = point(value, OUTER + 6);
-  return <line x1={CX} y1={CY} x2={end.x} y2={end.y} stroke={color} strokeWidth="3.5" strokeLinecap="round" />;
+  const label = point(value, OUTER + 20 + labelOffset);
+  const anchor = value < 18 ? "start" : value > 82 ? "end" : "middle";
+  return (
+    <g>
+      {wide ? (
+        <>
+          <polygon points={`${left.x},${left.y} ${tip.x},${tip.y} ${right.x},${right.y}`} fill={color} />
+          <circle cx={tip.x} cy={tip.y} r="5" fill={color} />
+        </>
+      ) : (
+        <line
+          x1={CX}
+          y1={CY}
+          x2={point(value, OUTER + 6).x}
+          y2={point(value, OUTER + 6).y}
+          stroke={color}
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
+      )}
+      {name ? (
+        <text
+          x={label.x}
+          y={label.y}
+          textAnchor={anchor}
+          dominantBaseline="middle"
+          fill={color}
+          fontSize="11"
+          fontWeight="700"
+        >
+          {name}
+        </text>
+      ) : null}
+    </g>
+  );
 }
 
 export function MindreaderSpectrum({
@@ -123,7 +165,7 @@ export function MindreaderSpectrum({
         <span className="max-w-[45%] text-right">{rightLabel || "Right"}</span>
       </div>
       <svg
-        viewBox="0 0 320 188"
+        viewBox="0 0 360 210"
         role={interactive ? "slider" : "img"}
         aria-label={`${leftLabel || "Left"} to ${rightLabel || "Right"}`}
         aria-valuemin={interactive ? MINDREADER_TARGET_MIN : undefined}
@@ -178,30 +220,42 @@ export function MindreaderSpectrum({
             ? BANDS.map((band, index) => {
                 const start = windowStart + index * bandSize;
                 const end = start + bandSize;
-                const midValue = (start + end) / 2;
+                const path = wedgePath(start, end);
+                if (!path) {
+                  return null;
+                }
+                const midValue = (Math.max(MINDREADER_TARGET_MIN, start) + Math.min(MINDREADER_TARGET_MAX, end)) / 2;
                 const mid = point(midValue, OUTER + 14);
                 const rotate = midValue * 1.8 - 90;
                 return (
                   <g key={`${band.label}-${index}`}>
-                    <path d={wedgePath(start, end)} fill={band.fill} stroke="#1b2433" strokeWidth="0.8" />
-                    <text
-                      x={mid.x}
-                      y={mid.y}
-                      textAnchor="middle"
-                      dominantBaseline="middle"
-                      fill="#f8f4ea"
-                      fontSize="10"
-                      fontWeight="700"
-                      transform={`rotate(${rotate} ${mid.x} ${mid.y})`}
-                    >
-                      {band.label}
-                    </text>
+                    <path d={path} fill={band.fill} stroke="#1b2433" strokeWidth="0.8" />
+                    {midValue >= MINDREADER_TARGET_MIN && midValue <= MINDREADER_TARGET_MAX ? (
+                      <text
+                        x={mid.x}
+                        y={mid.y}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        fill="#f8f4ea"
+                        fontSize="10"
+                        fontWeight="700"
+                        transform={`rotate(${rotate} ${mid.x} ${mid.y})`}
+                      >
+                        {band.label}
+                      </text>
+                    ) : null}
                   </g>
                 );
               })
             : null}
           {guesses.map((guess, index) => (
-            <Needle key={guess.id} value={clampCenter(guess.center)} color={GUESS_COLORS[index % GUESS_COLORS.length]} />
+            <Needle
+              key={guess.id}
+              value={clampCenter(guess.center)}
+              color={guess.color}
+              name={guess.name}
+              labelOffset={(index % 3) * 12}
+            />
           ))}
           {interactive || !showTarget ? <Needle value={needleValue} color="#f8f4ea" wide /> : null}
           <circle cx={CX} cy={CY} r="14" fill="#0f1622" stroke="#f8f4ea" strokeWidth="3" />
@@ -211,12 +265,9 @@ export function MindreaderSpectrum({
       </svg>
       {guesses.length > 0 ? (
         <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs">
-          {guesses.map((guess, index) => (
+          {guesses.map((guess) => (
             <li key={guess.id} className="flex items-center gap-1.5">
-              <span
-                className="inline-block h-0.5 w-4 rounded-full"
-                style={{ background: GUESS_COLORS[index % GUESS_COLORS.length] }}
-              />
+              <span className="inline-block h-0.5 w-4 rounded-full" style={{ background: guess.color }} />
               <span>
                 {guess.name}
                 {guess.points != null ? ` · ${guess.points} pts` : ""}

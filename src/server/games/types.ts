@@ -12,6 +12,8 @@ export type GameRow = {
   round2Format: string;
   round: number;
   phase: MindreaderPhase;
+  hostControlsReveal: boolean;
+  revealIndex: number;
   phaseEndsAt: string | null;
   version: number;
   rematchCode: string;
@@ -83,6 +85,7 @@ export type MindreaderPlayerView = {
   isHost: boolean;
   score: number;
   joinOrder: number;
+  color: string;
   you: boolean;
 };
 
@@ -101,6 +104,7 @@ export type MindreaderGuessView = {
   promptId: string;
   guesserId: string;
   guesserName: string;
+  color: string;
   guessedCenter: number;
   points: number;
   locked: boolean;
@@ -115,10 +119,12 @@ export type MindreaderState = {
   version: number;
   clueSeconds: number;
   guessSeconds: number;
+  hostControlsReveal: boolean;
+  revealIndex: number;
   phaseEndsAt: string | null;
   rematchCode: string;
   playerCount: number;
-  you: { id: string; displayName: string; isHost: boolean; score: number } | null;
+  you: { id: string; displayName: string; isHost: boolean; score: number; color: string } | null;
   players: MindreaderPlayerView[];
   cluePrompts: MindreaderPromptView[];
   guessPrompt: MindreaderPromptView | null;

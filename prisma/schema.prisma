@@ -2009,6 +2009,8 @@ model Game {
   round3Variant    String    @default("judge") @map("round3_variant")
   round            Int       @default(0)
   phase            String    @default("lobby")
+  hostControlsReveal Boolean @default(false) @map("host_controls_reveal")
+  revealIndex      Int       @default(0) @map("reveal_index")
   phaseEndsAt      DateTime? @map("phase_ends_at")
   version          Int       @default(1)
   rematchCode      String    @default("") @map("rematch_code")

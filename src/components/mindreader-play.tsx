@@ -38,6 +38,31 @@ function remainingLabel(phaseEndsAt: string | null, now: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+function firstUnansweredIndex(prompts: MindreaderState["cluePrompts"]): number {
+  const index = prompts.findIndex((prompt) => !prompt.clue);
+  return index === -1 ? prompts.length : index;
+}
+
+function PlayerName({
+  name,
+  color,
+  suffix,
+}: {
+  name: string;
+  color: string;
+  suffix?: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="inline-block size-2.5 rounded-full" style={{ background: color }} />
+      <span>
+        {name}
+        {suffix ?? ""}
+      </span>
+    </span>
+  );
+}
+
 export function MindreaderPlay({ code }: { code: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -46,8 +71,7 @@ export function MindreaderPlay({ code }: { code: string }) {
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [drafts, setDrafts] = useState<Record<string, { clue: string; left: string; right: string; target: number }>>({});
-  const [guessCenter, setGuessCenter] = useState(50);
-  const [guessPromptId, setGuessPromptId] = useState<string | null>(null);
+  const [guessDrafts, setGuessDrafts] = useState<Record<string, number>>({});
   const [clueIndex, setClueIndex] = useState(0);
   const [revealIndex, setRevealIndex] = useState(0);
   const [playKey, setPlayKey] = useState("");
@@ -59,7 +83,14 @@ export function MindreaderPlay({ code }: { code: string }) {
   }, [normalized]);
   const query = useQuery({
     queryKey: ["mindreader", normalized],
-    queryFn: () => playRequest(normalized),
+    queryFn: async () => {
+      const next = await playRequest(normalized);
+      const current = queryClient.getQueryData<MindreaderState>(["mindreader", normalized]);
+      if (current && next.version < current.version) {
+        return current;
+      }
+      return next;
+    },
     refetchInterval: 1000,
   });
   const qr = useQuery({
@@ -71,23 +102,22 @@ export function MindreaderPlay({ code }: { code: string }) {
       playRequest(normalized, { method: "POST", body: JSON.stringify(body) }),
     onSuccess: async (next) => {
       setError("");
-      queryClient.setQueryData(["mindreader", normalized], next);
+      const current = queryClient.getQueryData<MindreaderState>(["mindreader", normalized]);
+      if (!current || next.version >= current.version) {
+        queryClient.setQueryData(["mindreader", normalized], next);
+      }
     },
     onError: (caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not update the game"),
   });
   const state = query.data ?? null;
-
-  if (state?.guessPrompt?.id && state.guessPrompt.id !== guessPromptId) {
-    setGuessPromptId(state.guessPrompt.id);
-    setGuessCenter(state.guessDraft ?? 50);
-  }
-
   const nextPlayKey = state ? `${state.phase}-${state.round}` : "";
   if (nextPlayKey && nextPlayKey !== playKey) {
     setPlayKey(nextPlayKey);
-    setClueIndex(0);
-    setRevealIndex(0);
+    setClueIndex(firstUnansweredIndex(state?.cluePrompts ?? []));
+    setRevealIndex(state?.revealIndex ?? 0);
   }
+  const guessPromptId = state?.guessPrompt?.id ?? null;
+  const guessCenter = guessPromptId ? (guessDrafts[guessPromptId] ?? state?.guessDraft ?? 50) : 50;
 
   useEffect(() => {
     if (state?.rematchCode && state.rematchCode !== normalized) {
@@ -117,8 +147,10 @@ export function MindreaderPlay({ code }: { code: string }) {
       })
     : null;
   const cluesDone = state.cluePrompts.length > 0 && state.cluePrompts.every((prompt) => prompt.clue);
-  const revealItem = state.reveal[Math.min(revealIndex, Math.max(state.reveal.length - 1, 0))] ?? null;
+  const shownRevealIndex = state.hostControlsReveal ? state.revealIndex : revealIndex;
+  const revealItem = state.reveal[Math.min(shownRevealIndex, Math.max(state.reveal.length - 1, 0))] ?? null;
   const guessTotal = MINDREADER_PROMPTS_PER_ROUND * Math.max(state.playerCount - 1, 1);
+  const canBrowseReveal = !state.hostControlsReveal || Boolean(state.you?.isHost);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
@@ -167,9 +199,11 @@ export function MindreaderPlay({ code }: { code: string }) {
             <ul className="space-y-1 text-sm">
               {state.players.map((player) => (
                 <li key={player.id}>
-                  {player.displayName}
-                  {player.isHost ? " · host" : ""}
-                  {player.you ? " · you" : ""}
+                  <PlayerName
+                    name={player.displayName}
+                    color={player.color}
+                    suffix={`${player.isHost ? " · host" : ""}${player.you ? " · you" : ""}`}
+                  />
                 </li>
               ))}
             </ul>
@@ -193,6 +227,15 @@ export function MindreaderPlay({ code }: { code: string }) {
                     onBlur={(event) => void act({ action: "settings", guessSeconds: Number(event.target.value) })}
                   />
                 </div>
+                <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={state.hostControlsReveal}
+                    onChange={(event) => void act({ action: "settings", hostControlsReveal: event.target.checked })}
+                  />
+                  Host moves through results for everyone
+                </label>
                 <Button onClick={() => void act({ action: "start" })} disabled={state.playerCount < 2}>
                   Start game
                 </Button>
@@ -218,7 +261,7 @@ export function MindreaderPlay({ code }: { code: string }) {
           <CardContent className="space-y-4">
             {cluesDone && clueIndex >= state.cluePrompts.length ? (
               <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">Your clues are in. Waiting for the other players.</p>
+                <p className="text-sm text-muted-foreground">Your clues are in. The next stage starts when everyone is done.</p>
                 <Button variant="outline" onClick={() => setClueIndex(0)}>
                   Review clues
                 </Button>
@@ -307,12 +350,13 @@ export function MindreaderPlay({ code }: { code: string }) {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
-                    disabled={clueIndex === 0}
+                    disabled={clueIndex === 0 || action.isPending}
                     onClick={() => setClueIndex((current) => Math.max(0, current - 1))}
                   >
                     Previous
                   </Button>
                   <Button
+                    disabled={action.isPending}
                     onClick={() => {
                       void action
                         .mutateAsync({
@@ -323,8 +367,8 @@ export function MindreaderPlay({ code }: { code: string }) {
                           rightLabel: clueDraft.right,
                           targetCenter: clueDraft.target,
                         })
-                        .then(() => {
-                          setClueIndex((current) => current + 1);
+                        .then((next) => {
+                          setClueIndex(firstUnansweredIndex(next.cluePrompts));
                         })
                         .catch(() => undefined);
                     }}
@@ -350,7 +394,6 @@ export function MindreaderPlay({ code }: { code: string }) {
           <CardContent className="space-y-4">
             {state.guessPrompt ? (
               <>
-                <p className="text-sm text-muted-foreground">{state.guessPrompt.authorName}&apos;s clue</p>
                 <p className="text-2xl font-semibold">{state.guessPrompt.clue || "(no clue)"}</p>
                 <MindreaderSpectrum
                   leftLabel={state.guessPrompt.leftLabel}
@@ -358,9 +401,16 @@ export function MindreaderPlay({ code }: { code: string }) {
                   center={guessCenter}
                   showTarget={false}
                   interactive
-                  onChange={setGuessCenter}
+                  onChange={(center) => {
+                    const promptId = state.guessPrompt?.id;
+                    if (!promptId) {
+                      return;
+                    }
+                    setGuessDrafts((current) => ({ ...current, [promptId]: center }));
+                  }}
                 />
                 <Button
+                  disabled={action.isPending}
                   onClick={() =>
                     void act({
                       action: "guess",
@@ -374,7 +424,9 @@ export function MindreaderPlay({ code }: { code: string }) {
                 </Button>
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">Waiting for the other players to finish guessing.</p>
+              <p className="text-sm text-muted-foreground">
+                Your guesses are in. Results appear when everyone is done.
+              </p>
             )}
           </CardContent>
         </Card>
@@ -395,7 +447,7 @@ export function MindreaderPlay({ code }: { code: string }) {
                 .sort((a, b) => b.score - a.score)
                 .map((player) => (
                   <li key={player.id} className="flex justify-between">
-                    <span>{player.displayName}</span>
+                    <PlayerName name={player.displayName} color={player.color} />
                     <span>{player.score}</span>
                   </li>
                 ))}
@@ -403,11 +455,10 @@ export function MindreaderPlay({ code }: { code: string }) {
             {revealItem ? (
               <div className="space-y-3 rounded-xl border p-4">
                 <p className="text-sm text-muted-foreground">
-                  Result {Math.min(revealIndex, state.reveal.length - 1) + 1} of {state.reveal.length}
+                  Result {Math.min(shownRevealIndex, state.reveal.length - 1) + 1} of {state.reveal.length}
+                  {state.hostControlsReveal ? " · Host is controlling results" : ""}
                 </p>
-                <p className="text-lg font-semibold">
-                  {revealItem.prompt.authorName}: {revealItem.prompt.clue || "(no clue)"}
-                </p>
+                <p className="text-lg font-semibold">{revealItem.prompt.clue || "(no clue)"}</p>
                 <MindreaderSpectrum
                   leftLabel={revealItem.prompt.leftLabel}
                   rightLabel={revealItem.prompt.rightLabel}
@@ -418,27 +469,46 @@ export function MindreaderPlay({ code }: { code: string }) {
                   guesses={revealItem.guesses.map((guess) => ({
                     id: guess.guesserId,
                     name: guess.guesserName,
+                    color: guess.color,
                     center: guess.guessedCenter,
                     points: guess.points,
                   }))}
-                  caption="The pie is the hidden target. Each line is a guess."
+                  caption="The pie is the hidden target. Each named pointer is a guess."
                 />
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={revealIndex === 0}
-                    onClick={() => setRevealIndex((current) => Math.max(0, current - 1))}
-                  >
-                    Previous result
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={revealIndex >= state.reveal.length - 1}
-                    onClick={() => setRevealIndex((current) => Math.min(state.reveal.length - 1, current + 1))}
-                  >
-                    Next result
-                  </Button>
-                </div>
+                {canBrowseReveal ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={shownRevealIndex === 0 || action.isPending}
+                      onClick={() => {
+                        const nextIndex = Math.max(0, shownRevealIndex - 1);
+                        if (state.hostControlsReveal) {
+                          void act({ action: "reveal", index: nextIndex });
+                          return;
+                        }
+                        setRevealIndex(nextIndex);
+                      }}
+                    >
+                      Previous result
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={shownRevealIndex >= state.reveal.length - 1 || action.isPending}
+                      onClick={() => {
+                        const nextIndex = Math.min(state.reveal.length - 1, shownRevealIndex + 1);
+                        if (state.hostControlsReveal) {
+                          void act({ action: "reveal", index: nextIndex });
+                          return;
+                        }
+                        setRevealIndex(nextIndex);
+                      }}
+                    >
+                      Next result
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Waiting for the host to show the next result.</p>
+                )}
               </div>
             ) : null}
             {state.you?.isHost && state.phase === "reveal" ? (

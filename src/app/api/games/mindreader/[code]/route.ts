@@ -84,6 +84,7 @@ export async function POST(request: Request, context: Context) {
       const state = await games.updateSettings(code, token, {
         clueSeconds: typeof body.clueSeconds === "number" ? body.clueSeconds : undefined,
         guessSeconds: typeof body.guessSeconds === "number" ? body.guessSeconds : undefined,
+        hostControlsReveal: typeof body.hostControlsReveal === "boolean" ? body.hostControlsReveal : undefined,
       });
       return json({ state });
     }
@@ -107,6 +108,11 @@ export async function POST(request: Request, context: Context) {
         lock: body.lock === true,
       });
       return json({ state });
+    }
+    if (action === "reveal") {
+      return json({
+        state: await games.setRevealIndex(code, token, typeof body.index === "number" ? body.index : -1),
+      });
     }
     if (action === "advance") {
       return json({ state: await games.advance(code, token) });

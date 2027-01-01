@@ -1,4 +1,13 @@
-import { MINDREADER_PAIRS, clampCenter, isGameCode, normalizeGameCode, scoreGuess } from "@/lib/mindreader";
+import {
+  MINDREADER_PAIRS,
+  MINDREADER_PLAYER_COLORS,
+  clampCenter,
+  isGameCode,
+  normalizeGameCode,
+  playerColor,
+  scoreGuess,
+  seededShuffle,
+} from "@/lib/mindreader";
 
 describe("mindreader rules", () => {
   it("normalizes join codes", () => {
@@ -17,8 +26,23 @@ describe("mindreader rules", () => {
   });
 
   it("keeps targets on the half circle", () => {
-    expect(clampCenter(0)).toBe(10);
-    expect(clampCenter(100)).toBe(90);
+    expect(clampCenter(-4)).toBe(0);
+    expect(clampCenter(0)).toBe(0);
+    expect(clampCenter(100)).toBe(100);
+    expect(clampCenter(140)).toBe(100);
+  });
+
+  it("assigns a stable color from join order", () => {
+    expect(playerColor(1)).toBe(MINDREADER_PLAYER_COLORS[0]);
+    expect(playerColor(2)).toBe(MINDREADER_PLAYER_COLORS[1]);
+    expect(playerColor(1)).toBe(playerColor(1));
+  });
+
+  it("shuffles the same seed the same way", () => {
+    const items = ["a", "b", "c", "d", "e"];
+    expect(seededShuffle(items, "round-1")).toEqual(seededShuffle(items, "round-1"));
+    const orders = new Set(["a", "b", "c", "d", "e", "f"].map((seed) => seededShuffle(items, seed).join("")));
+    expect(orders.size).toBeGreaterThan(1);
   });
 
   it("offers distinct opposite pairs", () => {

@@ -1,7 +1,10 @@
 import type { Actor } from "@/server/auth/actor";
+import { MINDREADER_STALE_SAVE } from "@/server/db/game-records";
 import { hashGameCode, hashGameSecret } from "@/server/games/crypto";
 import { createGamesService, type GamesRepository } from "@/server/games/games-service";
 import type { GameSnapshot, MemberScoreRow } from "@/server/games/types";
+import { ConflictError } from "@/server/tenancy/errors";
+import { playerColor } from "@/lib/mindreader";
 
 function memoryStore(): GamesRepository & { scores: MemberScoreRow[]; snapshot: GameSnapshot | null } {
   const scores: MemberScoreRow[] = [];
@@ -31,6 +34,8 @@ function memoryStore(): GamesRepository & { scores: MemberScoreRow[]; snapshot: 
           round2Format: "a",
           round: 0,
           phase: "lobby",
+          hostControlsReveal: false,
+          revealIndex: 0,
           phaseEndsAt: null,
           version: 1,
           rematchCode: "",
@@ -57,9 +62,12 @@ function memoryStore(): GamesRepository & { scores: MemberScoreRow[]; snapshot: 
       };
       return structuredClone(snapshot);
     },
-    async save(hash, next) {
+    async save(hash, next, expectedVersion) {
       if (snapshot?.game.codeHash !== hash) {
         throw new Error("missing game");
+      }
+      if (snapshot.game.version !== expectedVersion) {
+        throw new ConflictError(MINDREADER_STALE_SAVE);
       }
       snapshot = structuredClone(next);
     },
@@ -127,12 +135,17 @@ describe("Mindreader service", () => {
     const guessing = await games.publicState(created.code, guest.token);
     expect(guessing.phase).toBe("guess");
     expect(guessing.guessPrompt?.targetCenter).toBeNull();
+    expect(guessing.guessPrompt?.authorName).toBe("");
+    expect(guessing.guessPrompt?.authorId).toBe("");
+    expect(guessing.players.map((player) => player.color)).toEqual([playerColor(1), playerColor(2)]);
     const cursor = guest.token;
     let view = guessing;
+    const firstGuessOrder = [];
     while (view.guessPrompt) {
+      firstGuessOrder.push(view.guessPrompt.id);
       view = await games.submitGuess(created.code, cursor, {
         promptId: view.guessPrompt.id,
-        center: view.guessPrompt.authorName === "Ada" ? 50 : 90,
+        center: 50,
         lock: true,
       });
     }
@@ -146,6 +159,9 @@ describe("Mindreader service", () => {
     }
     expect(view.phase).toBe("reveal");
     expect(view.reveal[0]?.prompt.targetCenter).not.toBeNull();
+    expect(view.reveal.every((item) => item.prompt.authorName === "")).toBe(true);
+    expect(view.reveal[0]?.guesses[0]?.color).toBeTruthy();
+    expect(firstGuessOrder).toHaveLength(3);
     for (const nextRound of [2, 3]) {
       await games.advance(created.code, hostToken);
       const hostClues = await games.publicState(created.code, hostToken);
@@ -249,5 +265,56 @@ describe("Mindreader service", () => {
     await games.join(created.code, { displayName: "Sam" });
     await games.start(created.code, created.token);
     await expect(games.listOpen(actor)).resolves.toEqual({ games: [] });
+  });
+
+  it("hides clue authors, keeps player colors, and lets the host sync results", async () => {
+    const store = memoryStore();
+    const games = createGamesService(store, {
+      findPersonId: async () => "person_1",
+      findPersonName: async () => "Ada",
+      listFamilyIds: async () => ["family_1"],
+      defaultFamilyId: async () => "family_1",
+      now: () => new Date("2026-12-31T12:00:00Z"),
+      random: () => 0.5,
+    });
+    const created = await games.createMindreader(actor);
+    const guest = await games.join(created.code, { displayName: "Sam" });
+    const third = await games.join(created.code, { displayName: "Rio" });
+    await games.updateSettings(created.code, created.token, { hostControlsReveal: true });
+    await games.start(created.code, created.token);
+    const hostClues = await games.publicState(created.code, created.token);
+    expect(hostClues.players.map((player) => player.color)).toEqual([playerColor(1), playerColor(2), playerColor(3)]);
+    for (const token of [created.token, guest.token, third.token]) {
+      const clues = await games.publicState(created.code, token);
+      for (const prompt of clues.cluePrompts) {
+        await games.submitClue(created.code, token, { promptId: prompt.id, clue: `clue ${prompt.slot}` });
+      }
+    }
+    const guessing = await games.publicState(created.code, guest.token);
+    expect(guessing.phase).toBe("guess");
+    expect(guessing.guessPrompt?.authorName).toBe("");
+    const guestAgain = await games.publicState(created.code, guest.token);
+    expect(guestAgain.guessPrompt?.id).toBe(guessing.guessPrompt?.id);
+    for (const token of [created.token, guest.token, third.token]) {
+      let view = await games.publicState(created.code, token);
+      while (view.guessPrompt) {
+        view = await games.submitGuess(created.code, token, {
+          promptId: view.guessPrompt.id,
+          center: token === created.token ? 0 : 100,
+          lock: true,
+        });
+      }
+    }
+    const reveal = await games.publicState(created.code, guest.token);
+    expect(reveal.phase).toBe("reveal");
+    expect(reveal.hostControlsReveal).toBe(true);
+    expect(reveal.revealIndex).toBe(0);
+    expect(reveal.reveal.every((item) => item.prompt.authorName === "")).toBe(true);
+    expect(reveal.reveal[0]?.guesses.every((guess) => guess.guesserName && guess.color)).toBe(true);
+    const moved = await games.setRevealIndex(created.code, created.token, 2);
+    expect(moved.revealIndex).toBe(2);
+    const guestReveal = await games.publicState(created.code, guest.token);
+    expect(guestReveal.revealIndex).toBe(2);
+    await expect(games.setRevealIndex(created.code, guest.token, 1)).rejects.toThrow("Only the host can change the result");
   });
 });
