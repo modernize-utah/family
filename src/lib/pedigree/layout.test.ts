@@ -103,6 +103,18 @@ describe("portrait pedigree layout", () => {
     expect(jasonMother!.x + jasonMother!.width).toBeLessThanOrEqual(stephen!.x);
   });
 
+  it("does not reserve child add slots in the descendant row", () => {
+    const editable = layoutPedigree({ rootPersonId: "jason", people, links, canEdit: true, mode: "portrait" });
+    const readOnly = layoutPedigree({ rootPersonId: "jason", people, links, canEdit: false, mode: "portrait" });
+    const claire = editable.nodes.find((node) => node.personId === "claire")!;
+    const cambry = editable.nodes.find((node) => node.personId === "cambry")!;
+    const readOnlyClaire = readOnly.nodes.find((node) => node.personId === "claire")!;
+    const readOnlyCambry = readOnly.nodes.find((node) => node.personId === "cambry")!;
+    expect(editable.nodes.some((node) => node.kind === "add" && node.slot === "child")).toBe(false);
+    expect(cambry.x - (claire.x + claire.width)).toBe(18);
+    expect(cambry.x - claire.x).toBe(readOnlyCambry.x - readOnlyClaire.x);
+  });
+
   it("hides a collapsed ancestor branch", () => {
     const open = layoutPedigree({ rootPersonId: "jason", people, links, canEdit: false });
     const collapsed = layoutPedigree({

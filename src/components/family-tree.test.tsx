@@ -160,7 +160,11 @@ describe("family tree", () => {
     expect(screen.getByLabelText("Zoom out")).toBeInTheDocument();
     expect(screen.getByLabelText("Fit tree")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Jason, son" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add child" }));
+    expect(screen.queryByRole("button", { name: "Add child" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Profile" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Jason Baddley" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Add relationship" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Child" }));
     expect(screen.getByText("Add a relative for Jason")).toBeInTheDocument();
     expect(screen.getByLabelText("Middle name")).toBeInTheDocument();
     expect(screen.getByLabelText("Maiden name")).toBeInTheDocument();

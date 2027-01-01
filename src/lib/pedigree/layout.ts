@@ -4,7 +4,7 @@ import type { TreeLink } from "@/lib/contacts/types";
 import type { ChildBar, CollapseState, LayoutEdge, LayoutNode, PedigreeLayout, PedigreeLayoutMode, PedigreePerson } from "@/lib/pedigree/types";
 
 export const CARD_WIDTH = 92;
-export const CARD_HEIGHT = 112;
+export const CARD_HEIGHT = 88;
 const COUPLE_GAP = 10;
 const SIBLING_GAP = 18;
 const TREE_GAP = 28;
@@ -62,7 +62,6 @@ function descendantWidth(
   collapsed: Set<string>,
   people: PersonMap,
   seen: Set<string>,
-  canEdit: boolean,
 ): number {
   const couple = spouseId ? CARD_WIDTH * 2 + COUPLE_GAP : CARD_WIDTH;
   if (collapsed.has(coupleId(personId, spouseId)) || seen.has(personId)) return couple;
@@ -70,10 +69,10 @@ function descendantWidth(
   if (!children.length) return couple;
   const next = new Set(seen).add(personId);
   const childWidths = children.map((child) =>
-    descendantWidth(index, child, primarySpouse(index, child), collapsed, people, next, canEdit),
+    descendantWidth(index, child, primarySpouse(index, child), collapsed, people, next),
   );
   const childSpan = childWidths.reduce((sum, width) => sum + width, 0) + SIBLING_GAP * (childWidths.length - 1);
-  return Math.max(couple, childSpan + (canEdit ? SIBLING_GAP + CARD_WIDTH : 0));
+  return Math.max(couple, childSpan);
 }
 
 export function layoutPortrait(input: {
@@ -138,7 +137,7 @@ export function layoutPortrait(input: {
   const leftWidth = ancestorWidth(index, input.rootPersonId, collapsedAncestors, new Set(), canEdit);
   const rightWidth = spouseId ? ancestorWidth(index, spouseId, collapsedAncestors, new Set(), canEdit) : 0;
   const ancestorWidthTotal = leftWidth + (spouseId ? TREE_GAP + rightWidth : 0);
-  const descendantSpan = descendantWidth(index, input.rootPersonId, spouseId, collapsedDescendants, people, new Set(), canEdit);
+  const descendantSpan = descendantWidth(index, input.rootPersonId, spouseId, collapsedDescendants, people, new Set());
   const coupleDistance = spouseId
     ? Math.max(CARD_WIDTH + COUPLE_GAP, leftWidth / 2 + TREE_GAP + rightWidth / 2)
     : 0;
@@ -234,12 +233,9 @@ export function layoutPortrait(input: {
       collapsed: collapsedDescendants.has(id),
     });
     if (collapsedDescendants.has(id)) return;
-    if (!children.length) {
-      addSlot(`add-child-${id}`, centerX - CARD_WIDTH / 2, childY, "child", personId, "Add child");
-      return;
-    }
+    if (!children.length) return;
     const next = new Set(seen).add(personId);
-    const widths = children.map((child) => descendantWidth(index, child, primarySpouse(index, child), collapsedDescendants, people, next, canEdit));
+    const widths = children.map((child) => descendantWidth(index, child, primarySpouse(index, child), collapsedDescendants, people, next));
     const total = widths.reduce((sum, width) => sum + width, 0) + SIBLING_GAP * (children.length - 1);
     let cursor = centerX - total / 2;
     const childCenters: number[] = [];
@@ -280,8 +276,6 @@ export function layoutPortrait(input: {
         });
       }
     }
-    const lastChild = childCenters[childCenters.length - 1] ?? centerX;
-    addSlot(`add-child-${id}`, lastChild + CARD_WIDTH / 2 + SIBLING_GAP, childY, "child", personId, "Add child");
   };
 
   const ancestorDepth = (personId: string, seen: Set<string>): number => {
