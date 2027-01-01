@@ -2,12 +2,12 @@ import { layoutPedigree } from "@/lib/pedigree/layout";
 import type { PedigreePerson } from "@/lib/pedigree/types";
 import type { TreeLink } from "@/lib/contacts/types";
 
-const person = (personId: string, givenName: string, familyName = "Baddley"): PedigreePerson => ({
+const person = (personId: string, givenName: string, familyName = "Baddley", sex: string | null = "Male"): PedigreePerson => ({
   personId,
   givenName,
   familyName,
   displayName: givenName,
-  sex: "Male",
+  sex,
   birthDate: null,
   living: true,
   image: null,
@@ -17,13 +17,22 @@ const person = (personId: string, givenName: string, familyName = "Baddley"): Pe
   relationGroup: "other",
 });
 
-const people = [person("jason", "Jason"), person("naomi", "Naomi"), person("stephen", "Stephen"), person("shellie", "Shellie"), person("cambry", "Cambry")];
+const people = [
+  person("jason", "Jason"),
+  person("naomi", "Naomi", "Stewart", "Female"),
+  person("stephen", "Stephen"),
+  person("shellie", "Shellie", "Baddley", "Female"),
+  person("cambry", "Cambry"),
+  person("claire", "Claire", "Baddley", "Female"),
+];
 const links: TreeLink[] = [
   { from: "jason", to: "naomi", type: "couple" },
   { from: "stephen", to: "jason", type: "parent_child" },
   { from: "shellie", to: "jason", type: "parent_child" },
   { from: "jason", to: "cambry", type: "parent_child" },
   { from: "naomi", to: "cambry", type: "parent_child" },
+  { from: "jason", to: "claire", type: "parent_child" },
+  { from: "naomi", to: "claire", type: "parent_child" },
 ];
 
 describe("portrait pedigree layout", () => {
@@ -35,6 +44,26 @@ describe("portrait pedigree layout", () => {
     expect(byId.cambry!.y).toBeGreaterThan(byId.jason!.y);
     expect(byId.naomi!.y).toBe(byId.jason!.y);
     expect(layout.mode).toBe("portrait");
+  });
+
+  it("draws a child bar with a dot for each son and daughter", () => {
+    const layout = layoutPedigree({ rootPersonId: "jason", people, links, canEdit: false, mode: "portrait" });
+    const parents = layout.childBars.find((bar) => bar.id === "shellie|stephen");
+    const home = layout.childBars.find((bar) => bar.id === "jason|naomi");
+    const jason = layout.nodes.find((node) => node.personId === "jason")!;
+    const stephen = layout.nodes.find((node) => node.personId === "stephen")!;
+    const shellie = layout.nodes.find((node) => node.personId === "shellie")!;
+    expect(parents).toBeTruthy();
+    expect(parents!.y).toBeGreaterThan(stephen.y + stephen.height);
+    expect(parents!.x1).toBe(Math.min(stephen.x, shellie.x));
+    expect(parents!.x2).toBe(Math.max(stephen.x + stephen.width, shellie.x + shellie.width));
+    expect(parents!.dots).toEqual([expect.objectContaining({ personId: "jason", sex: "Male" })]);
+    expect(home).toBeTruthy();
+    expect(home!.y).toBeGreaterThan(jason.y + jason.height);
+    expect(home!.dots.map((dot) => ({ personId: dot.personId, sex: dot.sex }))).toEqual([
+      { personId: "cambry", sex: "Male" },
+      { personId: "claire", sex: "Female" },
+    ]);
   });
 
   it("reserves space and connectors for empty parent slots", () => {

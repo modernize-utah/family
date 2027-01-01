@@ -1,6 +1,6 @@
 import { treeIndex, type TreeIndex } from "@/lib/contacts/tree";
 import type { TreeLink } from "@/lib/contacts/types";
-import type { CollapseState, LayoutEdge, LayoutNode, PedigreeLayout, PedigreeLayoutMode, PedigreePerson } from "@/lib/pedigree/types";
+import type { ChildBar, CollapseState, LayoutEdge, LayoutNode, PedigreeLayout, PedigreeLayoutMode, PedigreePerson } from "@/lib/pedigree/types";
 
 export const CARD_WIDTH = 92;
 export const CARD_HEIGHT = 112;
@@ -8,6 +8,7 @@ const COUPLE_GAP = 10;
 const SIBLING_GAP = 18;
 const TREE_GAP = 28;
 const GENERATION_GAP = 64;
+const CHILD_BAR_OFFSET = 22;
 const PAD = 48;
 
 type PersonMap = Map<string, PedigreePerson>;
@@ -229,7 +230,7 @@ export function layoutPortrait(input: {
     descendantToggles.push({
       coupleId: id,
       x: centerX,
-      y: y + CARD_HEIGHT + 10,
+      y: y + CARD_HEIGHT + 36,
       collapsed: collapsedDescendants.has(id),
     });
     if (collapsedDescendants.has(id)) return;
@@ -327,6 +328,8 @@ export function layoutPortrait(input: {
   if (spouseId && spouseCenter) placeAncestors(spouseId, spouseCenter, homeY, new Set());
   placeDescendants(input.rootPersonId, spouseId, originX, homeY, new Set());
 
+  const childBars = childBarsFor(nodes, people, index);
+
   const minX = Math.min(...nodes.map((node) => node.x), 0);
   const minY = Math.min(...nodes.map((node) => node.y), 0);
   const shiftX = minX < PAD ? PAD - minX : 0;
@@ -339,6 +342,19 @@ export function layoutPortrait(input: {
   for (const edge of edges) {
     edge.points = edge.points.map((point) => ({ x: shift(point.x, shiftX), y: shift(point.y, shiftY) }));
   }
+  for (const bar of childBars) {
+    bar.x1 = shift(bar.x1, shiftX);
+    bar.x2 = shift(bar.x2, shiftX);
+    bar.y = shift(bar.y, shiftY);
+    for (const parent of bar.parents) {
+      parent.x = shift(parent.x, shiftX);
+      parent.y = shift(parent.y, shiftY);
+    }
+    for (const dot of bar.dots) {
+      dot.x = shift(dot.x, shiftX);
+      dot.y = shift(dot.y, shiftY);
+    }
+  }
   for (const toggle of ancestorToggles) {
     toggle.x = shift(toggle.x, shiftX);
     toggle.y = shift(toggle.y, shiftY);
@@ -350,7 +366,60 @@ export function layoutPortrait(input: {
 
   const width = Math.max(...nodes.map((node) => node.x + node.width), CARD_WIDTH) + PAD;
   const height = Math.max(...nodes.map((node) => node.y + node.height), CARD_HEIGHT) + PAD;
-  return { mode, width, height, nodes, edges, ancestorToggles, descendantToggles };
+  return { mode, width, height, nodes, edges, childBars, ancestorToggles, descendantToggles };
+}
+
+function childBarsFor(nodes: LayoutNode[], people: PersonMap, index: TreeIndex): ChildBar[] {
+  const placed = new Map(nodes.filter((node) => node.kind === "person" && node.personId).map((node) => [node.personId!, node]));
+  const groups = new Map<string, string[]>();
+  for (const person of people.values()) {
+    const parents = parentsOf(index, person.personId);
+    if (!parents.length) continue;
+    const id = [...parents].sort().join("|");
+    if (!groups.has(id)) groups.set(id, [...parents].sort());
+  }
+
+  const bars: ChildBar[] = [];
+  for (const [id, parentIds] of groups) {
+    const parentNodes = parentIds.map((personId) => placed.get(personId)).filter((node): node is LayoutNode => Boolean(node));
+    if (!parentNodes.length) continue;
+    const children = [...people.values()]
+      .filter((person) => {
+        const parents = parentsOf(index, person.personId);
+        return parents.length === parentIds.length && [...parents].sort().join("|") === id;
+      })
+      .sort((left, right) => {
+        const leftDate = left.birthDate ?? "";
+        const rightDate = right.birthDate ?? "";
+        if (leftDate && rightDate && leftDate !== rightDate) return leftDate.localeCompare(rightDate);
+        return (left.displayName || left.personId).localeCompare(right.displayName || right.personId);
+      });
+    if (!children.length) continue;
+
+    const left = Math.min(...parentNodes.map((node) => node.x));
+    const right = Math.max(...parentNodes.map((node) => node.x + node.width));
+    const y = Math.max(...parentNodes.map((node) => node.y + node.height)) + CHILD_BAR_OFFSET;
+    const pad = 10;
+    const span = Math.max(right - left, pad * 2);
+    bars.push({
+      id,
+      x1: left,
+      x2: right,
+      y,
+      parents: parentNodes.map((node) => ({
+        personId: node.personId!,
+        x: node.x + node.width / 2,
+        y: node.y + node.height,
+      })),
+      dots: children.map((child, i) => ({
+        personId: child.personId,
+        x: children.length === 1 ? (left + right) / 2 : left + pad + ((span - pad * 2) * i) / (children.length - 1),
+        y,
+        sex: child.sex,
+      })),
+    });
+  }
+  return bars;
 }
 
 export function layoutPedigree(input: Parameters<typeof layoutPortrait>[0]): PedigreeLayout {

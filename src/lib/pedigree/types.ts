@@ -89,12 +89,29 @@ export type LayoutEdge = {
   points: Array<{ x: number; y: number }>;
 };
 
+export type ChildDot = {
+  personId: string;
+  x: number;
+  y: number;
+  sex: string | null;
+};
+
+export type ChildBar = {
+  id: string;
+  x1: number;
+  x2: number;
+  y: number;
+  parents: Array<{ personId: string; x: number; y: number }>;
+  dots: ChildDot[];
+};
+
 export type PedigreeLayout = {
   mode: PedigreeLayoutMode;
   width: number;
   height: number;
   nodes: LayoutNode[];
   edges: LayoutEdge[];
+  childBars: ChildBar[];
   ancestorToggles: Array<{ personId: string; x: number; y: number; collapsed: boolean }>;
   descendantToggles: Array<{ coupleId: string; x: number; y: number; collapsed: boolean }>;
 };

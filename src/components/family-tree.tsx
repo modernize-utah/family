@@ -239,7 +239,51 @@ export function FamilyTree({ familyId }: { familyId: string }) {
                   points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")}
                 />
               ))}
+              {layout.childBars.map((bar) => (
+                <g key={`bar-${bar.id}`}>
+                  {bar.parents.map((parent) => (
+                    <line
+                      key={`${bar.id}-${parent.personId}`}
+                      x1={parent.x}
+                      y1={parent.y}
+                      x2={parent.x}
+                      y2={bar.y}
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      className="text-border"
+                    />
+                  ))}
+                  <line x1={bar.x1} y1={bar.y} x2={bar.x2} y2={bar.y} stroke="currentColor" strokeWidth="1.5" className="text-border" />
+                </g>
+              ))}
             </svg>
+            {layout.childBars.flatMap((bar) =>
+              bar.dots.map((dot) => {
+                const child = people.get(dot.personId);
+                const gender = child?.sex?.trim().toLowerCase();
+                const role = gender === "female" ? "daughter" : gender === "male" ? "son" : "child";
+                return (
+                  <button
+                    key={`dot-${bar.id}-${dot.personId}`}
+                    type="button"
+                    aria-label={`${child?.displayName || child?.givenName || "Child"}, ${role}`}
+                    className={`absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-background ${
+                      gender === "female" ? "bg-pink-500" : gender === "male" ? "bg-blue-500" : "bg-muted-foreground"
+                    }`}
+                    style={{ left: dot.x, top: dot.y }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => {
+                      const userId = me.data?.userId || me.data?.person.id;
+                      if (userId) {
+                        writePanelCollapsed(userId, "Tree member", false);
+                        emitPanelCollapse();
+                      }
+                      setSelectedPersonId(dot.personId);
+                    }}
+                  />
+                );
+              }),
+            )}
             {layout.nodes.map((node) => {
               if (node.kind === "add") {
                 return (
