@@ -318,6 +318,16 @@ export function FamilyTree({ familyId }: { familyId: string }) {
             familyId={familyId}
             person={people.get(selectedPersonId)!}
             canEdit={data.canEdit}
+            isRoot={selectedPersonId === data.rootPersonId}
+            onViewTree={() => tree.setRootPersonId(selectedPersonId)}
+            onAddRelative={(relation) => {
+              setAddError(null);
+              setModal({
+                relation,
+                targetPersonId: selectedPersonId,
+                parentRole: relation === "parent" ? "parent" : undefined,
+              });
+            }}
             onClose={() => setSelectedPersonId(null)}
           />
         ) : null}

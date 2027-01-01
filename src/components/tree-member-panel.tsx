@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelRightIcon, PencilIcon, XIcon } from "lucide-react";
+import { GitBranchIcon, PanelRightIcon, PencilIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EditTreeMemberModal } from "@/components/edit-tree-member-modal";
@@ -11,7 +11,7 @@ import { useFamilyMembers } from "@/hooks/use-families";
 import { useMe } from "@/hooks/use-me";
 import { usePanelCollapsed } from "@/hooks/use-panel-collapsed";
 import { isLocalPersonId } from "@/lib/pedigree/graph";
-import type { PedigreePerson } from "@/lib/pedigree/types";
+import type { AddRelativeRelation, PedigreePerson } from "@/lib/pedigree/types";
 import { fullNameWithSuffix, householdName } from "@/lib/person-name";
 import { canonicalGender } from "@/server/family/person-fields";
 import type { Person } from "@/server/profile/types";
@@ -53,11 +53,17 @@ export function TreeMemberPanel({
   familyId,
   person,
   canEdit,
+  isRoot,
+  onViewTree,
+  onAddRelative,
   onClose,
 }: {
   familyId: string;
   person: PedigreePerson;
   canEdit: boolean;
+  isRoot: boolean;
+  onViewTree: () => void;
+  onAddRelative: (relation: AddRelativeRelation) => void;
   onClose: () => void;
 }) {
   const me = useMe();
@@ -129,6 +135,25 @@ export function TreeMemberPanel({
         {claimed ? <p className="text-sm text-muted-foreground">Claimed account</p> : null}
         {canEdit && claimed && !isSelf ? (
           <p className="text-sm text-muted-foreground">This person updates their own profile.</p>
+        ) : null}
+        {isRoot ? null : (
+          <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onViewTree}>
+            <GitBranchIcon />
+            View tree
+          </Button>
+        )}
+        {canEdit ? (
+          <div className="flex flex-col gap-1.5 pt-1">
+            <Button type="button" variant="outline" size="sm" onClick={() => onAddRelative("child")}>
+              Add Child
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => onAddRelative("sibling")}>
+              Add Sibling
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => onAddRelative("parent")}>
+              Add Parent
+            </Button>
+          </div>
         ) : null}
         {local ? <p className="text-sm text-muted-foreground">Saving…</p> : (
           <Link href={`/people/${person.personId}`} className="text-sm text-muted-foreground underline-offset-2 hover:underline">

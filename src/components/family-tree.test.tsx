@@ -130,14 +130,15 @@ jest.mock("../hooks/use-pedigree", () => {
   return {
     useFamilyTreeState: () => {
       const [collapse, setCollapse] = React.useState({ ancestors: [] as string[], descendants: [] as string[] });
+      const [rootPersonId, setRootPersonId] = React.useState(pedigree.rootPersonId);
       return {
-        view: pedigree,
+        view: { ...pedigree, rootPersonId },
         collapse,
         pendingCount: 0,
         syncError: null,
         isLoading: false,
         isError: false,
-        setRootPersonId: jest.fn(),
+        setRootPersonId,
         setCollapse,
         addRelative: jest.fn(),
       };
@@ -173,9 +174,33 @@ describe("family tree", () => {
     expect(screen.getByRole("heading", { name: "Stephen Ray Baddley Sr." })).toBeInTheDocument();
     expect(screen.getByText("Middle name:")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit member" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View tree" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit member" }));
     expect(screen.getByText("Edit Stephen Baddley Sr.")).toBeInTheDocument();
     expect(screen.getByLabelText("Maiden name")).toBeInTheDocument();
+  });
+
+  it("opens the add-relative modal from the member panel", () => {
+    render(<FamilyTree familyId="lovelace" />);
+    fireEvent.click(screen.getByRole("button", { name: "Stephen Baddley" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Child" }));
+    expect(screen.getByText("Add a relative for Stephen")).toBeInTheDocument();
+    expect(screen.getByLabelText("Relationship")).toHaveValue("child");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Sibling" }));
+    expect(screen.getByLabelText("Relationship")).toHaveValue("sibling");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Parent" }));
+    expect(screen.getByLabelText("Relationship")).toHaveValue("parent");
+  });
+
+  it("re-roots the tree from the member panel", () => {
+    render(<FamilyTree familyId="lovelace" />);
+    fireEvent.click(screen.getByRole("button", { name: "Stephen Baddley" }));
+    expect(screen.getByRole("button", { name: "View tree" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View tree" }));
+    expect(screen.getByRole("heading", { name: "Stephen Ray Baddley Sr." })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View tree" })).not.toBeInTheDocument();
   });
 
   it("collapses an ancestor branch", () => {
