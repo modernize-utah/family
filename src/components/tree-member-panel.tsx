@@ -1,6 +1,6 @@
 "use client";
 
-import { GitBranchIcon, PanelRightIcon, PencilIcon, XIcon } from "lucide-react";
+import { BabyIcon, GitBranchIcon, PanelRightIcon, PencilIcon, PlusIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EditTreeMemberModal } from "@/components/edit-tree-member-modal";
@@ -143,15 +143,24 @@ export function TreeMemberPanel({
           </Button>
         )}
         {canEdit ? (
-          <div className="flex flex-col gap-1.5 pt-1">
-            <Button type="button" variant="outline" size="sm" onClick={() => onAddRelative("child")}>
-              Add Child
+          <div className="flex gap-1.5 pt-1">
+            <Button type="button" variant="outline" size="icon" aria-label="Add Child" title="Add Child" onClick={() => onAddRelative("child")}>
+              <span className="relative">
+                <BabyIcon />
+                <PlusIcon className="absolute -right-1.5 -bottom-1 size-2.5" />
+              </span>
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => onAddRelative("sibling")}>
-              Add Sibling
+            <Button type="button" variant="outline" size="icon" aria-label="Add Sibling" title="Add Sibling" onClick={() => onAddRelative("sibling")}>
+              <span className="relative">
+                <UsersIcon />
+                <PlusIcon className="absolute -right-1.5 -bottom-1 size-2.5" />
+              </span>
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => onAddRelative("parent")}>
-              Add Parent
+            <Button type="button" variant="outline" size="icon" aria-label="Add Parent" title="Add Parent" onClick={() => onAddRelative("parent")}>
+              <span className="relative">
+                <UserRoundIcon />
+                <PlusIcon className="absolute -right-1.5 -bottom-1 size-2.5" />
+              </span>
             </Button>
           </div>
         ) : null}
