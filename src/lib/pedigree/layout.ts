@@ -372,22 +372,29 @@ function childBarsFor(nodes: LayoutNode[], people: PersonMap, index: TreeIndex):
     const id = [...parents].sort().join("|");
     if (!groups.has(id)) groups.set(id, [...parents].sort());
   }
+  for (const personId of placed.keys()) {
+    const spouseId = primarySpouse(index, personId);
+    if (!spouseId || !placed.has(spouseId)) continue;
+    const id = coupleId(personId, spouseId);
+    if (!groups.has(id)) groups.set(id, [personId, spouseId].sort());
+  }
 
   const bars: ChildBar[] = [];
-  for (const [id, parentIds] of groups) {
+  const claimed = new Set<string>();
+  const orderedGroups = [...groups.entries()].sort((left, right) => right[1].length - left[1].length);
+  for (const [id, parentIds] of orderedGroups) {
     const parentNodes = parentIds.map((personId) => placed.get(personId)).filter((node): node is LayoutNode => Boolean(node));
     if (!parentNodes.length) continue;
-    const children = [...people.values()]
-      .filter((person) => {
-        const parents = parentsOf(index, person.personId);
-        return parents.length === parentIds.length && [...parents].sort().join("|") === id;
-      })
-      .sort((left, right) => {
-        const byBirth = compareBirthDatesOldestFirst(left.birthDate, right.birthDate);
-        if (byBirth !== 0) return byBirth;
-        return (left.displayName || left.personId).localeCompare(right.displayName || right.personId);
-      });
+    const spouseId = parentIds.length === 1 ? primarySpouse(index, parentIds[0]!) : parentIds[1]!;
+    const childIds =
+      parentIds.length === 2
+        ? childrenOfCouple(index, parentIds[0]!, parentIds[1]!, people)
+        : childrenOfCouple(index, parentIds[0]!, spouseId && placed.has(spouseId) ? spouseId : null, people);
+    const children = childIds
+      .filter((personId) => people.has(personId) && !claimed.has(personId))
+      .map((personId) => people.get(personId)!);
     if (!children.length) continue;
+    for (const child of children) claimed.add(child.personId);
 
     const left = Math.min(...parentNodes.map((node) => node.x));
     const right = Math.max(...parentNodes.map((node) => node.x + node.width));

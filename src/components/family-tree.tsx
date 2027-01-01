@@ -13,6 +13,7 @@ import { writePanelCollapsed } from "@/lib/panel-collapse";
 import { toggleId } from "@/lib/pedigree/collapse";
 import { layoutPedigree } from "@/lib/pedigree/layout";
 import type { AddRelativeInput, AddRelativeRelation } from "@/lib/pedigree/types";
+import { canonicalGender } from "@/server/family/person-fields";
 
 const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 2.2;
@@ -260,15 +261,15 @@ export function FamilyTree({ familyId }: { familyId: string }) {
             {layout.childBars.flatMap((bar) =>
               bar.dots.map((dot) => {
                 const child = people.get(dot.personId);
-                const gender = child?.sex?.trim().toLowerCase();
-                const role = gender === "female" ? "daughter" : gender === "male" ? "son" : "child";
+                const gender = canonicalGender(child?.sex ?? dot.sex);
+                const role = gender === "Female" ? "daughter" : gender === "Male" ? "son" : "child";
                 return (
                   <button
                     key={`dot-${bar.id}-${dot.personId}`}
                     type="button"
                     aria-label={`${child?.displayName || child?.givenName || "Child"}, ${role}`}
                     className={`absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-background ${
-                      gender === "female" ? "bg-pink-500" : gender === "male" ? "bg-blue-500" : "bg-muted-foreground"
+                      gender === "Female" ? "bg-pink-500" : gender === "Male" ? "bg-blue-500" : "bg-muted-foreground"
                     }`}
                     style={{ left: dot.x, top: dot.y }}
                     onPointerDown={(event) => event.stopPropagation()}

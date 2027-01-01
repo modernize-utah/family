@@ -66,6 +66,28 @@ describe("portrait pedigree layout", () => {
     ]);
   });
 
+  it("colors child-bar dots from the same children shown under the parents", () => {
+    const extra = { ...person("hazel", "Hazel", "Baddley", "Female"), birthDate: "2010" };
+    const layout = layoutPedigree({
+      rootPersonId: "jason",
+      people: [...people, extra],
+      links: [...links, { from: "jason", to: "hazel", type: "parent_child" }],
+      canEdit: false,
+      mode: "portrait",
+    });
+    const home = layout.childBars.find((bar) => bar.id === "jason|naomi");
+    const placed = ["claire", "hazel", "cambry"].map((personId) => layout.nodes.find((node) => node.personId === personId)!);
+    expect(home!.dots.map((dot) => ({ personId: dot.personId, sex: dot.sex }))).toEqual([
+      { personId: "claire", sex: "Female" },
+      { personId: "hazel", sex: "Female" },
+      { personId: "cambry", sex: "Male" },
+    ]);
+    expect(placed.map((node) => node.personId)).toEqual(["claire", "hazel", "cambry"]);
+    expect(placed[0]!.x).toBeLessThan(placed[1]!.x);
+    expect(placed[1]!.x).toBeLessThan(placed[2]!.x);
+    expect(layout.childBars.filter((bar) => bar.dots.some((dot) => dot.personId === "hazel"))).toHaveLength(1);
+  });
+
   it("places older children to the left of younger children", () => {
     const layout = layoutPedigree({ rootPersonId: "jason", people, links, canEdit: false, mode: "portrait" });
     const claire = layout.nodes.find((node) => node.personId === "claire")!;

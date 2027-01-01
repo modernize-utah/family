@@ -4,6 +4,7 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { isLocalPersonId } from "@/lib/pedigree/graph";
 import type { PedigreePerson } from "@/lib/pedigree/types";
 import { cn } from "@/lib/utils";
+import { canonicalGender } from "@/server/family/person-fields";
 
 export function TreePersonCard({
   person,
@@ -16,6 +17,7 @@ export function TreePersonCard({
 }) {
   const given = person.givenName || person.displayName;
   const surname = person.familyName;
+  const gender = canonicalGender(person.sex);
   return (
     <button
       type="button"
@@ -33,7 +35,7 @@ export function TreePersonCard({
           aria-hidden
           className={cn(
             "absolute -top-0.5 -right-0.5 size-2.5 rounded-full border border-background",
-            person.sex === "Male" ? "bg-sky-500" : person.sex === "Female" ? "bg-pink-500" : "bg-muted-foreground",
+            gender === "Male" ? "bg-sky-500" : gender === "Female" ? "bg-pink-500" : "bg-muted-foreground",
           )}
         />
       </span>
