@@ -5,8 +5,9 @@ import {
   type DirectoryEmergencyPriority,
 } from "@/lib/emergency-contacts";
 import { householdName } from "@/lib/person-name";
-import { loadPersonAddresses } from "@/server/db/contact-records";
+import { loadAddressesByPerson, loadPersonAddresses } from "@/server/db/contact-records";
 import { listConnectionInvites, listConnectionsForFamily, getPersonMembership } from "@/server/db/connection-records";
+import type { FamilyConnection, FamilyConnectionInvite } from "@/server/family/types";
 import { asIso, asString } from "@/server/db/map";
 import { mapPerson } from "@/server/db/profile-records";
 import { createId, withScope } from "@/server/db/scoped";
@@ -19,8 +20,15 @@ import { isConnectionRelationship, type ConnectionRelationship } from "@/server/
 type Row = Record<string, unknown>;
 
 type DirectoryDb = {
-  person: { findFirst: (args?: object) => Promise<Row | null> };
-  familyMembership: { findFirst: (args?: object) => Promise<Row | null> };
+  person: {
+    findFirst: (args?: object) => Promise<Row | null>;
+    findMany: (args?: object) => Promise<Row[]>;
+  };
+  familyMembership: {
+    findFirst: (args?: object) => Promise<Row | null>;
+    findMany: (args?: object) => Promise<Row[]>;
+  };
+  extendedFamilyContact: { findMany: (args?: object) => Promise<Row[]> };
   extendedFamilyContactRelationship: { findMany: (args?: object) => Promise<Row[]> };
   address: { findMany: (args?: object) => Promise<Row[]> };
   personAddress: { findMany: (args?: object) => Promise<Row[]> };
@@ -32,21 +40,23 @@ async function connectionState(
   personId: string,
   email: string | null,
   member: boolean,
+  connections?: FamilyConnection[],
+  invites?: FamilyConnectionInvite[],
 ): Promise<{ otherFamilyId: string | null; connected: boolean; pendingInvite: boolean }> {
   if (member) {
     return { otherFamilyId: familyId, connected: false, pendingInvite: false };
   }
   const membership = await getPersonMembership(userId, personId);
   const otherFamilyId = membership && membership.familyId !== familyId ? membership.familyId : null;
-  const connections = await listConnectionsForFamily(userId, familyId);
-  const invites = await listConnectionInvites(userId, familyId);
+  const familyConnections = connections ?? (await listConnectionsForFamily(userId, familyId));
+  const familyInvites = invites ?? (await listConnectionInvites(userId, familyId));
   const connected = Boolean(
-    otherFamilyId && connections.some((connection) => connection.otherFamilyId === otherFamilyId && connection.status === "accepted"),
+    otherFamilyId && familyConnections.some((connection) => connection.otherFamilyId === otherFamilyId && connection.status === "accepted"),
   );
   const pendingConnection = Boolean(
-    otherFamilyId && connections.some((connection) => connection.otherFamilyId === otherFamilyId && connection.status === "pending"),
+    otherFamilyId && familyConnections.some((connection) => connection.otherFamilyId === otherFamilyId && connection.status === "pending"),
   );
-  const pendingEmail = Boolean(email && invites.some((invite) => invite.email === email && invite.status === "pending"));
+  const pendingEmail = Boolean(email && familyInvites.some((invite) => invite.email === email && invite.status === "pending"));
   return {
     otherFamilyId,
     connected,
@@ -115,21 +125,111 @@ async function mapContact(db: DirectoryDb, userId: string, row: Row): Promise<Ex
 }
 
 export async function listExtendedFamilyContacts(userId: string, familyId: string): Promise<ExtendedFamilyContact[]> {
-  return withScope({ type: "family", familyId, userId }, async (db) => {
+  const [connections, invites] = await Promise.all([
+    listConnectionsForFamily(userId, familyId),
+    listConnectionInvites(userId, familyId),
+  ]);
+  const contacts = await withScope({ type: "family", familyId, userId }, async (db) => {
     const rows = await db.extendedFamilyContact.findMany({
       where: { familyId },
       orderBy: { createdAt: "asc" },
     });
-    const contacts: ExtendedFamilyContact[] = [];
-    for (const row of rows) {
-      contacts.push(await mapContact(db, userId, row));
+    if (rows.length === 0) {
+      return [];
     }
-    return contacts.sort(
-      (left, right) =>
-        EMERGENCY_PRIORITY_ORDER[left.emergencyPriority] - EMERGENCY_PRIORITY_ORDER[right.emergencyPriority] ||
-        left.person.displayName.localeCompare(right.person.displayName),
-    );
+    const personIds = [...new Set(rows.map((row) => asString(row.personId)).filter(Boolean))];
+    const contactIds = rows.map((row) => asString(row.id));
+    const [peopleRows, membershipRows, relationshipRows, addressesByPerson] = await Promise.all([
+      db.person.findMany({ where: { id: { in: personIds } } }),
+      db.familyMembership.findMany({ where: { familyId, personId: { in: personIds } } }),
+      db.extendedFamilyContactRelationship.findMany({
+        where: { extendedFamilyContactId: { in: contactIds } },
+        orderBy: { createdAt: "asc" },
+      }),
+      loadAddressesByPerson(db, personIds),
+    ]);
+    const peopleById = new Map(peopleRows.map((row) => [asString(row.id), row]));
+    const memberIds = new Set(membershipRows.map((row) => asString(row.personId)));
+    const relatedMemberIds = [...new Set(relationshipRows.map((row) => asString(row.memberPersonId)).filter(Boolean))];
+    const relatedMemberRows = relatedMemberIds.length
+      ? await db.person.findMany({ where: { id: { in: relatedMemberIds } } })
+      : [];
+    const relatedMembersById = new Map(relatedMemberRows.map((row) => [asString(row.id), row]));
+    const relationshipsByContact = new Map<string, ExtendedFamilyContactRelationship[]>();
+    for (const relationship of relationshipRows) {
+      const contactId = asString(relationship.extendedFamilyContactId);
+      const memberPersonId = asString(relationship.memberPersonId);
+      const member = relatedMembersById.get(memberPersonId);
+      const memberName = householdName(member ? mapPerson(member) : null);
+      const relation = asString(relationship.relationship);
+      const relatedThrough = asString(relationship.relatedThrough);
+      const current = relationshipsByContact.get(contactId) ?? [];
+      current.push({
+        id: asString(relationship.id),
+        memberPersonId,
+        memberName,
+        relationship: relation,
+        relatedThrough,
+        label: relationshipLabel(memberName, relation, relatedThrough),
+      });
+      relationshipsByContact.set(contactId, current);
+    }
+    const mapped: ExtendedFamilyContact[] = [];
+    for (const row of rows) {
+      const personId = asString(row.personId);
+      const person = mapPerson(peopleById.get(personId) ?? { id: personId });
+      if (person.userId) {
+        delete person.suffix;
+        delete person.maidenName;
+      }
+      const contactEmail = asString(row.contactEmail);
+      if (contactEmail && !person.email) {
+        person.email = contactEmail;
+      }
+      const member = memberIds.has(personId);
+      const relationship = asString(row.relationship, "other");
+      const emergencyPriority = asString(row.emergencyPriority, "none");
+      mapped.push({
+        id: asString(row.id),
+        familyId,
+        personId,
+        relationship: isConnectionRelationship(relationship) ? relationship : "other",
+        emergencyPriority: isDirectoryEmergencyPriority(emergencyPriority) ? emergencyPriority : "none",
+        notes: asString(row.notes),
+        contactEmail,
+        deceased: row.deceased === true,
+        person,
+        member,
+        otherFamilyId: member ? familyId : null,
+        connected: false,
+        pendingInvite: false,
+        relationships: relationshipsByContact.get(asString(row.id)) ?? [],
+        addresses: addressesByPerson.get(personId) ?? [],
+        createdAt: asIso(row.createdAt) ?? "",
+        updatedAt: asIso(row.updatedAt) ?? "",
+      });
+    }
+    return mapped;
   });
+  const withState = await Promise.all(
+    contacts.map(async (contact) => {
+      const state = await connectionState(
+        userId,
+        familyId,
+        contact.personId,
+        contact.person.email,
+        contact.member,
+        connections,
+        invites,
+      );
+      return { ...contact, ...state };
+    }),
+  );
+  return withState.sort(
+    (left, right) =>
+      EMERGENCY_PRIORITY_ORDER[left.emergencyPriority] - EMERGENCY_PRIORITY_ORDER[right.emergencyPriority] ||
+      left.person.displayName.localeCompare(right.person.displayName),
+  );
 }
 
 export async function findExtendedFamilyContact(

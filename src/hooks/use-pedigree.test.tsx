@@ -193,4 +193,32 @@ describe("family tree state", () => {
     });
     expect(result.current.view?.people.find((person) => person.personId === "jason")?.birthDate).toBe("1978");
   });
+
+  it("keeps a failed relative save pending and reports the error", async () => {
+    window.localStorage.setItem(
+      "family-tree:lovelace",
+      JSON.stringify({ rootPersonId: "jason", collapse: { ancestors: [], descendants: [] }, view: pedigree, pending: [], idMap: {} }),
+    );
+    apiMock.mockImplementation(async (path) => {
+      if (String(path).includes("/pedigree/relatives")) {
+        throw new Error("The server could not finish that request");
+      }
+      return { pedigree };
+    });
+
+    const { result } = renderHook(() => useFamilyTreeState("lovelace"), { wrapper });
+    await waitFor(() => expect(result.current.view?.people).toHaveLength(2));
+
+    act(() => {
+      result.current.addRelative({
+        targetPersonId: "jason",
+        relation: "child",
+        givenName: "Maya",
+        familyName: "Baddley",
+      });
+    });
+
+    await waitFor(() => expect(result.current.syncError).toBe("The server could not finish that request"));
+    expect(result.current.pendingCount).toBe(1);
+  });
 });

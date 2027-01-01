@@ -125,6 +125,8 @@ jest.mock("../hooks/use-extended-family", () => ({
   useSaveExtendedFamilyContact: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 
+const mockTree = { pendingCount: 0, syncError: null as string | null };
+
 jest.mock("../hooks/use-pedigree", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   return {
@@ -134,8 +136,8 @@ jest.mock("../hooks/use-pedigree", () => {
       return {
         view: { ...pedigree, rootPersonId },
         collapse,
-        pendingCount: 0,
-        syncError: null,
+        pendingCount: mockTree.pendingCount,
+        syncError: mockTree.syncError,
         isLoading: false,
         isError: false,
         setRootPersonId,
@@ -150,6 +152,8 @@ jest.mock("../hooks/use-pedigree", () => {
 describe("family tree", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    mockTree.pendingCount = 0;
+    mockTree.syncError = null;
   });
 
   it("shows minimal cards, zoom controls, and the add modal", () => {
@@ -224,5 +228,21 @@ describe("family tree", () => {
     expect(screen.getByText("Stephen")).toBeInTheDocument();
     fireEvent.click(screen.getAllByLabelText("Collapse ancestors")[0]!);
     expect(screen.queryByText("Stephen")).not.toBeInTheDocument();
+  });
+
+  it("warns when a tree change was not saved", () => {
+    mockTree.pendingCount = 1;
+    mockTree.syncError = "Request failed";
+    render(<FamilyTree familyId="lovelace" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("This tree change was not saved.");
+    expect(screen.queryByText("Request failed")).not.toBeInTheDocument();
+  });
+
+  it("does not show a save warning when nothing is pending", () => {
+    mockTree.pendingCount = 0;
+    mockTree.syncError = "Request failed";
+    render(<FamilyTree familyId="lovelace" />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Request failed")).not.toBeInTheDocument();
   });
 });

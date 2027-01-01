@@ -132,7 +132,8 @@ export function useFamilyTreeState(familyId: string) {
           setSyncError(null);
         } catch (error) {
           syncAttempts.current += 1;
-          setSyncError(error instanceof Error ? error.message : "Could not save the tree");
+          const message = error instanceof Error ? error.message : "Could not save the tree";
+          setSyncError(message === "Request failed" ? "The server could not finish that request" : message);
           break;
         }
       }

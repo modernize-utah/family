@@ -25,7 +25,7 @@ function addressFields(draft: AddressDraft) {
 async function peopleForAddresses(
   db: {
     personAddress: { findMany: (args?: object) => Promise<Row[]> };
-    person: { findFirst: (args?: object) => Promise<Row | null> };
+    person: { findFirst?: (args?: object) => Promise<Row | null>; findMany?: (args?: object) => Promise<Row[]> };
   },
   addressIds: string[],
 ): Promise<Map<string, AddressPerson[]>> {
@@ -34,10 +34,18 @@ async function peopleForAddresses(
     return people;
   }
   const links = await db.personAddress.findMany({ where: { addressId: { in: addressIds } } });
+  const personIds = [...new Set(links.map((link) => asString(link.personId)).filter(Boolean))];
+  const personRows =
+    personIds.length && db.person.findMany
+      ? await db.person.findMany({ where: { id: { in: personIds } } })
+      : await Promise.all(personIds.map(async (personId) => db.person.findFirst?.({ where: { id: personId } }) ?? null));
+  const peopleById = new Map(
+    personRows.filter((row): row is Row => Boolean(row)).map((row) => [asString(row.id), row]),
+  );
   for (const link of links) {
     const addressId = asString(link.addressId);
     const personId = asString(link.personId);
-    const person = await db.person.findFirst({ where: { id: personId } });
+    const person = peopleById.get(personId) ?? null;
     const name = householdName(person ? mapPerson(person) : null);
     const current = people.get(addressId) ?? [];
     current.push({ personId, name });
@@ -62,6 +70,44 @@ function mapLinkedAddress(row: Row, personId: string, isPrimary: boolean, people
     createdAt: asIso(row.createdAt) ?? "",
     updatedAt: asIso(row.updatedAt) ?? "",
   };
+}
+
+export async function loadAddressesByPerson(
+  db: {
+    personAddress: { findMany: (args?: object) => Promise<Row[]> };
+    address: { findMany: (args?: object) => Promise<Row[]> };
+    person: { findFirst?: (args?: object) => Promise<Row | null>; findMany?: (args?: object) => Promise<Row[]> };
+  },
+  personIds: string[],
+): Promise<Map<string, Address[]>> {
+  const addresses = new Map<string, Address[]>();
+  if (personIds.length === 0) {
+    return addresses;
+  }
+  const links = await db.personAddress.findMany({ where: { personId: { in: personIds } } });
+  const addressIds = [...new Set(links.map((link) => asString(link.addressId)))];
+  if (addressIds.length === 0) {
+    return addresses;
+  }
+  const rows = await db.address.findMany({ where: { id: { in: addressIds } } });
+  const byId = new Map(rows.map((row) => [asString(row.id), row]));
+  const occupants = await peopleForAddresses(db, addressIds);
+  for (const link of links) {
+    const personId = asString(link.personId);
+    const addressId = asString(link.addressId);
+    const row = byId.get(addressId);
+    if (!row) continue;
+    const current = addresses.get(personId) ?? [];
+    current.push(mapLinkedAddress(row, personId, asBoolean(link.isPrimary), occupants.get(addressId) ?? []));
+    addresses.set(personId, current);
+  }
+  for (const [personId, list] of addresses) {
+    addresses.set(
+      personId,
+      list.sort((left, right) => Number(right.isPrimary) - Number(left.isPrimary) || left.label.localeCompare(right.label)),
+    );
+  }
+  return addresses;
 }
 
 export async function loadPersonAddresses(

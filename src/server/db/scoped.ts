@@ -243,16 +243,19 @@ export async function withScope<T>(mode: ScopeMode, run: (db: ScopedClient) => P
     },
   });
 
-  return prisma.$transaction(async (tx) => {
-    const db = tx as unknown as ScopedClient;
-    await db.$executeRaw`
+  return prisma.$transaction(
+    async (tx) => {
+      const db = tx as unknown as ScopedClient;
+      await db.$executeRaw`
       SELECT CASE
         WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rls')
         THEN set_config('role', 'app_rls', true)
         ELSE current_user
       END
     `;
-    await applySessionSettings(db, mode);
-    return run(db);
-  });
+      await applySessionSettings(db, mode);
+      return run(db);
+    },
+    { timeout: 15_000, maxWait: 10_000 },
+  );
 }

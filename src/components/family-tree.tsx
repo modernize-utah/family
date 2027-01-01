@@ -1,6 +1,6 @@
 "use client";
 
-import { HomeIcon, MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { HomeIcon, MaximizeIcon, MinusIcon, PlusIcon, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AddRelativeModal } from "@/components/add-relative-modal";
 import { TreeMemberPanel } from "@/components/tree-member-panel";
@@ -163,11 +163,11 @@ export function FamilyTree({ familyId }: { familyId: string }) {
   }
 
   const modalTarget = modal ? people.get(modal.targetPersonId) ?? null : null;
-  const syncLabel = tree.syncError
-    ? tree.syncError
-    : tree.pendingCount
-      ? "Saving in the background…"
-      : null;
+  const saveFailed = Boolean(tree.syncError && tree.pendingCount);
+  const saveWarning =
+    tree.syncError && tree.syncError !== "Request failed"
+      ? tree.syncError
+      : "The server could not finish that request";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -175,7 +175,17 @@ export function FamilyTree({ familyId }: { familyId: string }) {
         <div>
           <h1 className="text-lg font-semibold">Family tree</h1>
           <p className="text-xs text-muted-foreground">Portrait view. Click a person to see their details.</p>
-          {syncLabel ? <p className="text-xs text-muted-foreground">{syncLabel}</p> : null}
+          {saveFailed ? (
+            <div
+              role="alert"
+              className="mt-1 flex max-w-md items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-2 py-1.5 text-xs"
+            >
+              <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <p>This tree change was not saved. {saveWarning}</p>
+            </div>
+          ) : tree.pendingCount ? (
+            <p className="text-xs text-muted-foreground">Saving in the background…</p>
+          ) : null}
         </div>
         <div className="flex items-center gap-1">
           <Button

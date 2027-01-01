@@ -339,6 +339,15 @@ export function createApi(deps: {
 }) {
   const app = new Hono<ApiEnv>().basePath("/api/v1");
 
+  app.onError((error, c) => {
+    const mapped = apiError(error);
+    if (mapped) {
+      return c.json(mapped.body, mapped.status);
+    }
+    console.error(error);
+    return c.json({ error: "The server could not finish that request" }, 500);
+  });
+
   app.use("*", async (c, next) => {
     const actor = await deps.authenticate(c.req.raw);
     if (!actor) {
