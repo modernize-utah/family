@@ -199,6 +199,10 @@ describe("family tree", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: "Add relationship" }), { key: "Enter" });
     fireEvent.click(screen.getByRole("menuitem", { name: "Parent" }));
     expect(screen.getByLabelText("Relationship")).toHaveValue("parent");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Add relationship" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Spouse" }));
+    expect(screen.getByLabelText("Relationship")).toHaveValue("spouse");
   });
 
   it("re-roots the tree from the member panel", () => {

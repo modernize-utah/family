@@ -1,6 +1,6 @@
 "use client";
 
-import { BabyIcon, GitBranchIcon, PanelRightIcon, PencilIcon, UserPlusIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
+import { BabyIcon, GitBranchIcon, HeartIcon, PanelRightIcon, PencilIcon, UserPlusIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EditTreeMemberModal } from "@/components/edit-tree-member-modal";
@@ -169,6 +169,10 @@ export function TreeMemberPanel({
                 <DropdownMenuItem onSelect={() => onAddRelative("parent")}>
                   <UserRoundIcon className="size-4" />
                   Parent
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onAddRelative("spouse")}>
+                  <HeartIcon className="size-4" />
+                  Spouse
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
