@@ -1,7 +1,7 @@
 import type { Context, Hono } from "hono";
 import { apiError } from "@/server/api/errors";
 import type { Actor } from "@/server/auth/actor";
-import type { AddRelativeInput, LinkExistingInput } from "@/lib/pedigree/types";
+import type { AddRelativeInput, LinkExistingInput, MoveRelativeInput } from "@/lib/pedigree/types";
 import type { PedigreeService } from "@/server/pedigree/pedigree-service";
 import { ValidationError } from "@/server/tenancy/errors";
 
@@ -64,5 +64,29 @@ export function registerPedigreeRoutes(app: Hono<Env>, pedigree: PedigreeService
       const body = (await readObject(c)) as LinkExistingInput;
       return c.json({ pedigree: await service.linkExisting(actor, familyId(c), body) }, 201);
     }),
+  );
+
+  app.post(
+    "/families/:familyId/pedigree/people/:personId/remove",
+    handle(async (service, actor, c) =>
+      c.json({ pedigree: await service.removeFromTree(actor, familyId(c), c.req.param("personId") ?? "") }),
+    ),
+  );
+
+  app.post(
+    "/families/:familyId/pedigree/people/:personId/move",
+    handle(async (service, actor, c) => {
+      const body = (await readObject(c)) as Omit<MoveRelativeInput, "personId">;
+      return c.json({
+        pedigree: await service.moveRelative(actor, familyId(c), { ...body, personId: c.req.param("personId") ?? "" }),
+      });
+    }),
+  );
+
+  app.delete(
+    "/families/:familyId/pedigree/people/:personId",
+    handle(async (service, actor, c) =>
+      c.json({ pedigree: await service.deleteFromTree(actor, familyId(c), c.req.param("personId") ?? "") }),
+    ),
   );
 }

@@ -2,12 +2,13 @@ import {
   canonicalLink,
   connectedPeople,
   describeKinship,
+  linkKey,
   treeIndex,
   unionLinks,
 } from "@/lib/contacts/tree";
 import type { TreeLink } from "@/lib/contacts/types";
 import { householdName } from "@/lib/person-name";
-import type { AddRelativeInput, PedigreePerson, PedigreeView } from "@/lib/pedigree/types";
+import type { AddRelativeInput, MoveRelativeInput, PedigreePerson, PedigreeTombstones, PedigreeView } from "@/lib/pedigree/types";
 
 const HOUSEHOLD_DESTINATIONS = new Set(["spouse", "partner", "child", "son", "daughter"]);
 
@@ -176,27 +177,96 @@ export function remapPedigreeIds(view: PedigreeView, idMap: Record<string, strin
   );
 }
 
-export function mergeServerPedigree(local: PedigreeView | null, server: PedigreeView, pendingLocalIds: Set<string>): PedigreeView {
+export function linksForPerson(links: TreeLink[], personId: string) {
+  return links.filter((link) => link.from === personId || link.to === personId);
+}
+
+export function withoutPersonLinks(links: TreeLink[], personId: string) {
+  return links.filter((link) => link.from !== personId && link.to !== personId);
+}
+
+export function applyRemoveFromTree(view: PedigreeView, personId: string): PedigreeView {
+  if (!view.people.some((person) => person.personId === personId)) {
+    throw new PedigreeEditError("Person not found");
+  }
+  return presentPedigree({ ...view, links: withoutPersonLinks(view.links, personId) }, view.rootPersonId);
+}
+
+export function applyDeleteFromTree(view: PedigreeView, personId: string): PedigreeView {
+  if (!view.people.some((person) => person.personId === personId)) {
+    throw new PedigreeEditError("Person not found");
+  }
+  const people = view.people.filter((person) => person.personId !== personId);
+  const rootPersonId = view.rootPersonId === personId ? (people[0]?.personId ?? view.rootPersonId) : view.rootPersonId;
+  return presentPedigree({ ...view, people, links: withoutPersonLinks(view.links, personId), rootPersonId }, rootPersonId);
+}
+
+export function applyMoveRelative(view: PedigreeView, input: MoveRelativeInput): PedigreeView {
+  if (input.personId === input.targetPersonId) {
+    throw new PedigreeEditError("A person cannot be linked to themselves");
+  }
+  if (!view.people.some((person) => person.personId === input.personId)) {
+    throw new PedigreeEditError("Person not found");
+  }
+  if (!view.people.some((person) => person.personId === input.targetPersonId)) {
+    throw new PedigreeEditError("Person not found");
+  }
+  const detached = { ...view, links: withoutPersonLinks(view.links, input.personId) };
+  return applyAddRelative(
+    detached,
+    {
+      targetPersonId: input.targetPersonId,
+      relation: input.relation,
+      personId: input.personId,
+      otherParentId: input.otherParentId,
+    },
+    input.personId,
+  );
+}
+
+export function mergeServerPedigree(
+  local: PedigreeView | null,
+  server: PedigreeView,
+  pendingLocalIds: Set<string>,
+  tombstones: PedigreeTombstones = {},
+): PedigreeView {
+  const removedPeople = new Set(tombstones.personIds ?? []);
+  const removedLinks = new Set(tombstones.linkKeys ?? []);
   if (!local) {
-    return presentPedigree({ ...server, canEdit: server.canEdit }, server.rootPersonId);
+    const people = server.people.filter((person) => !removedPeople.has(person.personId));
+    const links = server.links.filter(
+      (link) => !removedLinks.has(linkKey(link)) && !removedPeople.has(link.from) && !removedPeople.has(link.to),
+    );
+    const root = people.some((person) => person.personId === server.rootPersonId)
+      ? server.rootPersonId
+      : (people[0]?.personId ?? server.rootPersonId);
+    return presentPedigree({ ...server, people, links, rootPersonId: root }, root);
   }
   const people = new Map(server.people.map((person) => [person.personId, person]));
   for (const person of local.people) {
+    if (removedPeople.has(person.personId) && !pendingLocalIds.has(person.personId) && !isLocalPersonId(person.personId)) {
+      continue;
+    }
     if (!people.has(person.personId) || pendingLocalIds.has(person.personId) || isLocalPersonId(person.personId)) {
       people.set(person.personId, person);
     }
   }
-  const links = unionLinks(server.links, local.links);
+  for (const personId of removedPeople) {
+    if (!pendingLocalIds.has(personId) && !isLocalPersonId(personId)) people.delete(personId);
+  }
+  const links = unionLinks(server.links, local.links).filter(
+    (link) => !removedLinks.has(linkKey(link)) && !removedPeople.has(link.from) && !removedPeople.has(link.to) && people.has(link.from) && people.has(link.to),
+  );
   const root = people.has(local.rootPersonId) ? local.rootPersonId : server.rootPersonId;
   return presentPedigree(
     {
       familyId: server.familyId,
-      rootPersonId: root,
+      rootPersonId: people.has(root) ? root : (people.keys().next().value ?? server.rootPersonId),
       canEdit: server.canEdit,
       people: [...people.values()],
       links,
       unplacedPersonIds: [],
     },
-    root,
+    people.has(root) ? root : (people.keys().next().value ?? server.rootPersonId),
   );
 }

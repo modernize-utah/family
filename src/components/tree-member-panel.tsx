@@ -1,6 +1,6 @@
 "use client";
 
-import { BabyIcon, GitBranchIcon, HeartIcon, PanelRightIcon, PencilIcon, UserPlusIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
+import { BabyIcon, GitBranchIcon, HeartIcon, MoveIcon, PanelRightIcon, PencilIcon, Trash2Icon, UserMinusIcon, UserPlusIcon, UserRoundIcon, UsersIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EditTreeMemberModal } from "@/components/edit-tree-member-modal";
@@ -64,6 +64,10 @@ export function TreeMemberPanel({
   isRoot,
   onViewTree,
   onAddRelative,
+  onMove,
+  onRemove,
+  onDelete,
+  pending,
   onSaved,
   onClose,
 }: {
@@ -71,8 +75,12 @@ export function TreeMemberPanel({
   person: PedigreePerson;
   canEdit: boolean;
   isRoot: boolean;
+  pending?: boolean;
   onViewTree: () => void;
   onAddRelative: (relation: AddRelativeRelation) => void;
+  onMove?: () => void;
+  onRemove?: () => void;
+  onDelete?: () => void;
   onSaved?: (person: SavedTreeMember) => void;
   onClose: () => void;
 }) {
@@ -154,10 +162,10 @@ export function TreeMemberPanel({
           </Button>
         )}
         {canEdit ? (
-          <div className="pt-1">
+          <div className="flex flex-wrap gap-2 pt-1">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="icon" aria-label="Add relationship" title="Add relationship">
+                <Button type="button" variant="outline" size="icon" aria-label="Add relationship" title="Add relationship" disabled={pending}>
                   <UserPlusIcon />
                 </Button>
               </DropdownMenuTrigger>
@@ -180,6 +188,24 @@ export function TreeMemberPanel({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            {onMove ? (
+              <Button type="button" variant="outline" size="sm" onClick={onMove} disabled={pending || local}>
+                <MoveIcon />
+                Move
+              </Button>
+            ) : null}
+            {onRemove && !isSelf ? (
+              <Button type="button" variant="outline" size="sm" onClick={onRemove} disabled={pending || local}>
+                <UserMinusIcon />
+                Remove
+              </Button>
+            ) : null}
+            {onDelete && !isSelf && !claimed ? (
+              <Button type="button" variant="destructive" size="sm" onClick={onDelete} disabled={pending || local}>
+                <Trash2Icon />
+                Delete
+              </Button>
+            ) : null}
           </div>
         ) : null}
         {local ? <p className="text-sm text-muted-foreground">Saving…</p> : (

@@ -4,6 +4,15 @@ import type { FamilyService } from "@/server/family/family-service";
 import type { ExtendedFamilyService } from "@/server/extended-family/extended-family-service";
 import { ForbiddenError } from "@/server/tenancy/errors";
 
+jest.mock("../db/contact-transfer-records", () => ({
+  listTreeLinks: jest.fn(async () => [{ from: "stephen", to: "jason", type: "parent_child", subtype: "biological" }]),
+  addTreeLinks: jest.fn(async () => undefined),
+  listTreeDetachments: jest.fn(async () => []),
+  deleteTreeLinksForPerson: jest.fn(async () => undefined),
+  detachTreePerson: jest.fn(async () => undefined),
+  attachTreePerson: jest.fn(async () => undefined),
+}));
+
 jest.mock("../db/family-records", () => ({
   findFamilyForUser: jest.fn(async () => ({ id: "family_1", name: "Lovelace", slug: "lovelace" })),
   getFamilyForUser: jest.fn(),
@@ -12,11 +21,7 @@ jest.mock("../db/family-records", () => ({
     { fromPersonId: "jason", toPersonId: "naomi", type: "couple", subtype: "married" },
     { fromPersonId: "jason", toPersonId: "cambry", type: "parent_child", subtype: "biological" },
   ]),
-}));
-
-jest.mock("../db/contact-transfer-records", () => ({
-  listTreeLinks: jest.fn(async () => [{ from: "stephen", to: "jason", type: "parent_child", subtype: "biological" }]),
-  addTreeLinks: jest.fn(async () => undefined),
+  deleteRelationshipsForPerson: jest.fn(async () => undefined),
 }));
 
 jest.mock("../db/profile-records", () => ({
@@ -90,14 +95,18 @@ const createContact = jest.fn(async (_actor, _family, input: { givenName?: strin
 }));
 const updateContact = jest.fn(async () => contacts[0]);
 
+const removeMember = jest.fn(async () => undefined);
+const removeContact = jest.fn(async () => undefined);
 const families = {
   listMembers: jest.fn(async () => members),
   addMember,
+  removeMember,
 } as unknown as FamilyService;
 const extended = {
   listContacts: jest.fn(async () => contacts),
   createContact,
   updateContact,
+  removeContact,
 } as unknown as ExtendedFamilyService;
 
 const service = createPedigreeService(families, extended);
@@ -155,5 +164,31 @@ describe("pedigree service", () => {
     await expect(
       service.addRelative(actor, "lovelace", { targetPersonId: "jason", relation: "parent", givenName: "Ralph" }),
     ).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("removes a mistaken relative from the tree without deleting them", async () => {
+    const view = await service.removeFromTree(actor, "lovelace", "stephen");
+    expect(view.people.some((person) => person.personId === "stephen")).toBe(true);
+    expect(view.links.some((link) => link.from === "stephen" || link.to === "stephen")).toBe(false);
+    expect(view.unplacedPersonIds).toContain("stephen");
+  });
+
+  it("moves a person to a corrected relationship", async () => {
+    const view = await service.moveRelative(actor, "lovelace", {
+      personId: "stephen",
+      targetPersonId: "jason",
+      relation: "spouse",
+    });
+    expect(view.links.some((link) => link.type === "couple" && [link.from, link.to].includes("stephen"))).toBe(true);
+    expect(view.links.some((link) => link.from === "stephen" && link.to === "jason" && link.type === "parent_child")).toBe(false);
+  });
+
+  it("deletes an unclaimed tree person", async () => {
+    await service.deleteFromTree(actor, "lovelace", "stephen");
+    expect(removeContact).toHaveBeenCalledWith(actor, "family_1", "efc_1");
+  });
+
+  it("refuses to delete a claimed account", async () => {
+    await expect(service.deleteFromTree(actor, "lovelace", "naomi")).rejects.toThrow("Claimed accounts stay in the family");
   });
 });

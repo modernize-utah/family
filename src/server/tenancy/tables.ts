@@ -30,6 +30,7 @@ export const FAMILY_TABLES = [
   "contact_import_drafts",
   "contact_import_events",
   "family_tree_links",
+  "family_tree_detachments",
   "contact_entry_links",
   "contact_entry_submissions",
   "person_secret_pins",

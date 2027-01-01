@@ -80,6 +80,10 @@ function setup() {
     claimContactExtraction: async (_u, _f, limit) => ++extractions <= limit,
     listTreeLinks: async () => tree,
     addTreeLinks: async (_u, _f, add) => void tree.push(...add),
+    deleteTreeLinksForPerson: async () => undefined,
+    listTreeDetachments: async () => [],
+    detachTreePerson: async () => undefined,
+    attachTreePerson: async () => undefined,
     listEntryLinks: async () => links,
     createEntryLink: async (_o, input) => {
       const l = { ...input, id: `l${++n}`, submissionCount: 0, expiresAt: input.expiresAt.toISOString(), revokedAt: null, createdAt: now() };

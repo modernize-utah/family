@@ -3,10 +3,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { linkKey } from "@/lib/contacts/tree";
 import {
   addRelativeDependsOnLocalId,
   applyAddRelative,
+  applyDeleteFromTree,
+  applyMoveRelative,
+  applyRemoveFromTree,
   createLocalPersonId,
+  linksForPerson,
   mergeServerPedigree,
   presentPedigree,
   remapAddRelativeInput,
@@ -19,10 +24,30 @@ import {
   type PendingTreeMutation,
   type TreeStore,
 } from "@/lib/pedigree/tree-store";
-import type { AddRelativeInput, CollapseState, LinkExistingInput, PedigreePerson, PedigreeRelation, PedigreeView } from "@/lib/pedigree/types";
+import type {
+  AddRelativeInput,
+  CollapseState,
+  LinkExistingInput,
+  MoveRelativeInput,
+  PedigreePerson,
+  PedigreeRelation,
+  PedigreeView,
+} from "@/lib/pedigree/types";
 
 function pendingLocalIds(store: TreeStore) {
   return new Set(store.pending.flatMap((item) => (item.tempPersonId ? [item.tempPersonId] : [])));
+}
+
+function tombstonesOf(store: TreeStore) {
+  return { personIds: store.removedPersonIds, linkKeys: store.removedLinkKeys };
+}
+
+function clearRestoredTombstones(store: TreeStore, pedigree: PedigreeView, personId?: string) {
+  const links = new Set(pedigree.links.map(linkKey));
+  return {
+    removedPersonIds: store.removedPersonIds.filter((id) => id !== personId),
+    removedLinkKeys: store.removedLinkKeys.filter((key) => !links.has(key)),
+  };
 }
 
 export function usePedigree(familyId: string, rootPersonId?: string) {
@@ -72,7 +97,7 @@ export function useFamilyTreeState(familyId: string) {
   useEffect(() => {
     if (!server.data) return;
     const current = storeRef.current;
-    const merged = mergeServerPedigree(current.view, server.data, pendingLocalIds(current));
+    const merged = mergeServerPedigree(current.view, server.data, pendingLocalIds(current), tombstonesOf(current));
     const people = merged.people.map((person) => {
       const patch = personPatches.current[person.personId];
       if (!patch) return person;
@@ -117,11 +142,18 @@ export function useFamilyTreeState(familyId: string) {
           const idMap = next.tempPersonId ? { ...latest.idMap, [next.tempPersonId]: result.personId } : latest.idMap;
           const remapped = latest.view && next.tempPersonId ? remapPedigreeIds(latest.view, idMap) : latest.view;
           const pending = latest.pending.slice(1);
+          const restored = result.pedigree ? clearRestoredTombstones(latest, result.pedigree, result.personId) : null;
           const view = result.pedigree
-            ? mergeServerPedigree(remapped, result.pedigree, new Set(pending.flatMap((item) => (item.tempPersonId ? [item.tempPersonId] : []))))
+            ? mergeServerPedigree(
+                remapped,
+                result.pedigree,
+                new Set(pending.flatMap((item) => (item.tempPersonId ? [item.tempPersonId] : []))),
+                tombstonesOf({ ...latest, ...(restored ?? {}) }),
+              )
             : remapped;
           persist({
             ...latest,
+            ...(restored ?? {}),
             idMap,
             view,
             rootPersonId: latest.rootPersonId ? (idMap[latest.rootPersonId] ?? latest.rootPersonId) : latest.rootPersonId,
@@ -208,6 +240,103 @@ export function useFamilyTreeState(familyId: string) {
     [persist],
   );
 
+  const applyServerPedigree = useCallback(
+    (pedigree: PedigreeView, removedPersonIds: string[], removedLinkKeys: string[]) => {
+      const current = storeRef.current;
+      persist({
+        ...current,
+        view: pedigree,
+        rootPersonId: pedigree.rootPersonId,
+        removedPersonIds: [...new Set([...current.removedPersonIds, ...removedPersonIds])],
+        removedLinkKeys: [...new Set([...current.removedLinkKeys, ...removedLinkKeys])],
+      });
+      queryClient.setQueryData(["families", familyId, "pedigree"], pedigree);
+      void queryClient.invalidateQueries({ queryKey: ["families", familyId, "members"] });
+      void queryClient.invalidateQueries({ queryKey: ["families", familyId, "extended-family"] });
+    },
+    [familyId, persist, queryClient],
+  );
+
+  const requireReadyTree = useCallback(() => {
+    const current = storeRef.current;
+    if (!current.view) throw new Error("The tree is still loading");
+    if (current.pending.length) throw new Error("Wait for the current save to finish");
+    return current;
+  }, []);
+
+  const removeFromTree = useCallback(
+    async (personId: string) => {
+      const current = requireReadyTree();
+      const removedLinkKeys = linksForPerson(current.view!.links, personId).map(linkKey);
+      persist({ ...current, view: applyRemoveFromTree(current.view!, personId) });
+      try {
+        const result = await api<{ pedigree: PedigreeView }>(
+          `/api/v1/families/${familyId}/pedigree/people/${encodeURIComponent(personId)}/remove`,
+          { method: "POST", body: JSON.stringify({}) },
+        );
+        applyServerPedigree(result.pedigree, [], removedLinkKeys);
+        setSyncError(null);
+      } catch (error) {
+        persist(current);
+        const message = error instanceof Error ? error.message : "Could not remove that person from the tree";
+        setSyncError(message === "Request failed" ? "The server could not finish that request" : message);
+        throw error;
+      }
+    },
+    [applyServerPedigree, familyId, persist, requireReadyTree],
+  );
+
+  const deleteFromTree = useCallback(
+    async (personId: string) => {
+      const current = requireReadyTree();
+      const removedLinkKeys = linksForPerson(current.view!.links, personId).map(linkKey);
+      persist({ ...current, view: applyDeleteFromTree(current.view!, personId) });
+      try {
+        const result = await api<{ pedigree: PedigreeView }>(
+          `/api/v1/families/${familyId}/pedigree/people/${encodeURIComponent(personId)}`,
+          { method: "DELETE" },
+        );
+        applyServerPedigree(result.pedigree, [personId], removedLinkKeys);
+        setSyncError(null);
+      } catch (error) {
+        persist(current);
+        const message = error instanceof Error ? error.message : "Could not delete that person";
+        setSyncError(message === "Request failed" ? "The server could not finish that request" : message);
+        throw error;
+      }
+    },
+    [applyServerPedigree, familyId, persist, requireReadyTree],
+  );
+
+  const moveRelative = useCallback(
+    async (input: MoveRelativeInput) => {
+      const current = requireReadyTree();
+      const previousKeys = new Set(linksForPerson(current.view!.links, input.personId).map(linkKey));
+      persist({ ...current, view: applyMoveRelative(current.view!, input) });
+      try {
+        const result = await api<{ pedigree: PedigreeView }>(
+          `/api/v1/families/${familyId}/pedigree/people/${encodeURIComponent(input.personId)}/move`,
+          { method: "POST", body: JSON.stringify(input) },
+        );
+        const nextKeys = new Set(linksForPerson(result.pedigree.links, input.personId).map(linkKey));
+        applyServerPedigree(
+          result.pedigree,
+          [],
+          [...previousKeys].filter((key) => !nextKeys.has(key)),
+        );
+        const latest = storeRef.current;
+        persist({ ...latest, ...clearRestoredTombstones(latest, result.pedigree, input.personId) });
+        setSyncError(null);
+      } catch (error) {
+        persist(current);
+        const message = error instanceof Error ? error.message : "Could not change that relationship";
+        setSyncError(message === "Request failed" ? "The server could not finish that request" : message);
+        throw error;
+      }
+    },
+    [applyServerPedigree, familyId, persist, requireReadyTree],
+  );
+
   const addRelative = useCallback(
     (input: AddRelativeInput) => {
       const current = storeRef.current;
@@ -249,6 +378,9 @@ export function useFamilyTreeState(familyId: string) {
     setCollapse,
     addRelative,
     patchPerson,
+    removeFromTree,
+    deleteFromTree,
+    moveRelative,
   };
 }
 

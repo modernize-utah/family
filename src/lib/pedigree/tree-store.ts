@@ -15,6 +15,8 @@ export type TreeStore = {
   view: PedigreeView | null;
   pending: PendingTreeMutation[];
   idMap: Record<string, string>;
+  removedPersonIds: string[];
+  removedLinkKeys: string[];
 };
 
 export function treeStoreKey(familyId: string) {
@@ -22,7 +24,7 @@ export function treeStoreKey(familyId: string) {
 }
 
 export function emptyTreeStore(): TreeStore {
-  return { collapse: emptyCollapse(), view: null, pending: [], idMap: {} };
+  return { collapse: emptyCollapse(), view: null, pending: [], idMap: {}, removedPersonIds: [], removedLinkKeys: [] };
 }
 
 function asView(value: unknown): PedigreeView | null {
@@ -49,6 +51,8 @@ export function readTreeStore(familyId: string): TreeStore {
       view: asView(parsed.view),
       pending: Array.isArray(parsed.pending) ? parsed.pending : [],
       idMap: parsed.idMap && typeof parsed.idMap === "object" ? parsed.idMap : {},
+      removedPersonIds: Array.isArray(parsed.removedPersonIds) ? parsed.removedPersonIds.filter((id) => typeof id === "string") : [],
+      removedLinkKeys: Array.isArray(parsed.removedLinkKeys) ? parsed.removedLinkKeys.filter((id) => typeof id === "string") : [],
     };
   } catch {
     return emptyTreeStore();
@@ -65,6 +69,8 @@ export function writeTreeStore(familyId: string, store: TreeStore) {
       view: store.view,
       pending: store.pending,
       idMap: store.idMap,
+      removedPersonIds: store.removedPersonIds,
+      removedLinkKeys: store.removedLinkKeys,
     }),
   );
 }

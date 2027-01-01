@@ -14,13 +14,27 @@ import type { TreeLink } from "@/lib/contacts/types";
 import type {
   AddRelativeInput,
   LinkExistingInput,
+  MoveRelativeInput,
   PedigreePerson,
   PedigreeRelation,
   PedigreeView,
 } from "@/lib/pedigree/types";
 import type { Actor } from "@/server/auth/actor";
-import { addTreeLinks, listTreeLinks } from "@/server/db/contact-transfer-records";
-import { findFamilyForUser, getFamilyForUser, getMembershipForUser, listRelationshipsForFamily } from "@/server/db/family-records";
+import {
+  addTreeLinks,
+  attachTreePerson,
+  deleteTreeLinksForPerson,
+  detachTreePerson,
+  listTreeDetachments,
+  listTreeLinks,
+} from "@/server/db/contact-transfer-records";
+import {
+  deleteRelationshipsForPerson,
+  findFamilyForUser,
+  getFamilyForUser,
+  getMembershipForUser,
+  listRelationshipsForFamily,
+} from "@/server/db/family-records";
 import { findCurrentPerson } from "@/server/db/profile-records";
 import type { ExtendedFamilyService } from "@/server/extended-family/extended-family-service";
 import { canManageFamilyMembers } from "@/server/family/constants";
@@ -109,8 +123,13 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
   async function loadGraph(actor: Actor, familyId: string, persistHousehold: boolean) {
     const members = await families.listMembers(actor, familyId);
     const contacts = await extendedFamily.listContacts(actor, familyId);
-    const household = householdLinks(await listRelationshipsForFamily(requireUser(actor), familyId));
-    const stored = await listTreeLinks(requireUser(actor), familyId);
+    const detached = new Set(await listTreeDetachments(requireUser(actor), familyId));
+    const household = householdLinks(await listRelationshipsForFamily(requireUser(actor), familyId)).filter(
+      (link) => !detached.has(link.from) && !detached.has(link.to),
+    );
+    const stored = (await listTreeLinks(requireUser(actor), familyId)).filter(
+      (link) => !detached.has(link.from) && !detached.has(link.to),
+    );
     if (persistHousehold) {
       const seen = new Set(stored.map(linkKey));
       const missing = household.filter((link) => !seen.has(linkKey(link)));
@@ -189,6 +208,12 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
     throw error;
   }
 
+  async function unlinkPerson(userId: string, familyId: string, personId: string) {
+    await deleteTreeLinksForPerson(userId, familyId, personId);
+    await deleteRelationshipsForPerson(userId, familyId, personId);
+    await detachTreePerson(userId, familyId, personId);
+  }
+
   return {
     async getPedigree(actor: Actor, familyRef: string, rootPersonId?: string | null): Promise<PedigreeView> {
       const startedAt = performance.now();
@@ -224,6 +249,7 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
         if (!RELATIONS.has(input.relation)) throw new ValidationError("Choose parent, spouse, child, or sibling");
         const graph = await loadGraph(actor, family.id, true);
         ensureKnown(graph.people, input.targetPersonId);
+        await attachTreePerson(userId, family.id, input.targetPersonId);
         let personId = input.personId?.trim() || "";
         let contactId = "";
         let household = false;
@@ -284,6 +310,7 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
         } catch (error) {
           rethrowEdit(error);
         }
+        await attachTreePerson(userId, family.id, personId);
         const links = await writeLinks(userId, family.id, graph.links, next);
         graph.links = links;
         const created = graph.people.get(personId);
@@ -325,6 +352,8 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
       if (input.type === "parent_child" && treeIndex(graph.links).parents(input.toPersonId).length >= 2) {
         throw new ConflictError("This person already has two parents");
       }
+      await attachTreePerson(userId, family.id, input.fromPersonId);
+      await attachTreePerson(userId, family.id, input.toPersonId);
       graph.links = await writeLinks(userId, family.id, graph.links, [
         canonicalLink({
           from: input.fromPersonId,
@@ -334,6 +363,67 @@ export function createPedigreeService(families: FamilyService, extendedFamily: E
         }),
       ]);
       return viewFromGraph(family.id, canEdit, graph, input.toPersonId);
+    },
+
+    async removeFromTree(actor: Actor, familyRef: string, personId: string): Promise<PedigreeView> {
+      const { userId, family, canEdit } = await context(actor, familyRef, true);
+      const graph = await loadGraph(actor, family.id, true);
+      ensureKnown(graph.people, personId);
+      const current = await findCurrentPerson(userId);
+      if (current?.id === personId) throw new ValidationError("You cannot remove yourself from the tree");
+      await unlinkPerson(userId, family.id, personId);
+      graph.links = graph.links.filter((link) => link.from !== personId && link.to !== personId);
+      const root = graph.people.has(current?.id ?? "") ? current!.id : [...graph.people.keys()][0];
+      if (!root) throw new NotFoundError("No people are available for this tree");
+      return viewFromGraph(family.id, canEdit, graph, root);
+    },
+
+    async deleteFromTree(actor: Actor, familyRef: string, personId: string): Promise<PedigreeView> {
+      const { userId, family, canEdit } = await context(actor, familyRef, true);
+      const graph = await loadGraph(actor, family.id, true);
+      ensureKnown(graph.people, personId);
+      const current = await findCurrentPerson(userId);
+      if (current?.id === personId) throw new ValidationError("You cannot delete yourself");
+      const member = graph.members.find((item) => item.personId === personId);
+      const contact = graph.contacts.find((item) => item.personId === personId);
+      if (member?.person.userId || contact?.person.userId) {
+        throw new ValidationError("Claimed accounts stay in the family. Remove them from the tree instead.");
+      }
+      await unlinkPerson(userId, family.id, personId);
+      if (member) await families.removeMember(actor, family.id, personId);
+      if (contact) await extendedFamily.removeContact(actor, family.id, contact.id);
+      graph.people.delete(personId);
+      graph.links = graph.links.filter((link) => link.from !== personId && link.to !== personId);
+      const root =
+        current && graph.people.has(current.id) ? current.id : [...graph.people.keys()][0];
+      if (!root) throw new NotFoundError("No people are available for this tree");
+      return viewFromGraph(family.id, canEdit, graph, root);
+    },
+
+    async moveRelative(actor: Actor, familyRef: string, input: MoveRelativeInput): Promise<PedigreeView> {
+      const { userId, family, canEdit } = await context(actor, familyRef, true);
+      if (!RELATIONS.has(input.relation)) throw new ValidationError("Choose parent, spouse, child, or sibling");
+      const graph = await loadGraph(actor, family.id, true);
+      ensureKnown(graph.people, input.personId);
+      ensureKnown(graph.people, input.targetPersonId);
+      if (input.personId === input.targetPersonId) throw new ValidationError("A person cannot be linked to themselves");
+      const remaining = graph.links.filter((link) => link.from !== input.personId && link.to !== input.personId);
+      let next: TreeLink[] = [];
+      try {
+        next = planRelativeLinks(remaining, {
+          targetPersonId: input.targetPersonId,
+          relation: input.relation,
+          personId: input.personId,
+          otherParentId: input.otherParentId,
+        }, input.personId);
+      } catch (error) {
+        rethrowEdit(error);
+      }
+      await unlinkPerson(userId, family.id, input.personId);
+      await attachTreePerson(userId, family.id, input.personId);
+      await attachTreePerson(userId, family.id, input.targetPersonId);
+      graph.links = await writeLinks(userId, family.id, remaining, next);
+      return viewFromGraph(family.id, canEdit, graph, input.targetPersonId);
     },
   };
 }

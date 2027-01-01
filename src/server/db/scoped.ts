@@ -72,6 +72,7 @@ export type ScopedClient = {
   contactImportDraft: Delegate;
   contactImportEvent: Delegate;
   familyTreeLink: Delegate;
+  familyTreeDetachment: Delegate;
   contactEntryLink: Delegate;
   contactEntrySubmission: Delegate;
   personSecretPin: Delegate;

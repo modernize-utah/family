@@ -3,6 +3,8 @@
 import { HomeIcon, MaximizeIcon, MinusIcon, PlusIcon, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AddRelativeModal } from "@/components/add-relative-modal";
+import { ConfirmTreeActionModal } from "@/components/confirm-tree-action-modal";
+import { MoveTreeMemberModal } from "@/components/move-tree-member-modal";
 import { TreeMemberPanel } from "@/components/tree-member-panel";
 import { TreePersonCard } from "@/components/tree-person-card";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,10 @@ export function FamilyTree({ familyId }: { familyId: string }) {
     personId?: string;
   } | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionPending, setActionPending] = useState(false);
+  const [movePersonId, setMovePersonId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"remove" | "delete" | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; viewX: number; viewY: number } | null>(null);
@@ -163,11 +169,13 @@ export function FamilyTree({ familyId }: { familyId: string }) {
   }
 
   const modalTarget = modal ? people.get(modal.targetPersonId) ?? null : null;
-  const saveFailed = Boolean(tree.syncError && tree.pendingCount);
+  const saveFailed = Boolean(tree.syncError);
   const saveWarning =
     tree.syncError && tree.syncError !== "Request failed"
       ? tree.syncError
       : "The server could not finish that request";
+  const selectedPerson = selectedPersonId ? people.get(selectedPersonId) ?? null : null;
+  const movePerson = movePersonId ? people.get(movePersonId) ?? null : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -183,7 +191,7 @@ export function FamilyTree({ familyId }: { familyId: string }) {
               <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
               <p>This tree change was not saved. {saveWarning}</p>
             </div>
-          ) : tree.pendingCount ? (
+          ) : tree.pendingCount || actionPending ? (
             <p className="text-xs text-muted-foreground">Saving in the background…</p>
           ) : null}
         </div>
@@ -368,20 +376,33 @@ export function FamilyTree({ familyId }: { familyId: string }) {
             ))}
           </div>
         </div>
-        {selectedPersonId && people.get(selectedPersonId) ? (
+        {selectedPerson ? (
           <TreeMemberPanel
             familyId={familyId}
-            person={people.get(selectedPersonId)!}
+            person={selectedPerson}
             canEdit={data.canEdit}
-            isRoot={selectedPersonId === data.rootPersonId}
-            onViewTree={() => tree.setRootPersonId(selectedPersonId)}
+            isRoot={selectedPerson.personId === data.rootPersonId}
+            pending={actionPending || Boolean(tree.pendingCount)}
+            onViewTree={() => tree.setRootPersonId(selectedPerson.personId)}
             onAddRelative={(relation) => {
               setAddError(null);
               setModal({
                 relation,
-                targetPersonId: selectedPersonId,
+                targetPersonId: selectedPerson.personId,
                 parentRole: relation === "parent" ? "parent" : undefined,
               });
+            }}
+            onMove={() => {
+              setActionError(null);
+              setMovePersonId(selectedPerson.personId);
+            }}
+            onRemove={() => {
+              setActionError(null);
+              setConfirmAction("remove");
+            }}
+            onDelete={() => {
+              setActionError(null);
+              setConfirmAction("delete");
             }}
             onSaved={(person) => tree.patchPerson(person.personId, person)}
             onClose={() => setSelectedPersonId(null)}
@@ -407,6 +428,68 @@ export function FamilyTree({ familyId }: { familyId: string }) {
           error={addError}
           onSubmit={async (input) => {
             submitRelative(input);
+          }}
+        />
+      ) : null}
+      {movePerson ? (
+        <MoveTreeMemberModal
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setMovePersonId(null);
+              setActionError(null);
+            }
+          }}
+          person={movePerson}
+          people={data.people}
+          saving={actionPending}
+          error={actionError}
+          onSubmit={async (input) => {
+            setActionPending(true);
+            try {
+              await tree.moveRelative(input);
+              setMovePersonId(null);
+              setActionError(null);
+            } catch (error) {
+              setActionError(error instanceof Error ? error.message : "Could not change that relationship");
+            } finally {
+              setActionPending(false);
+            }
+          }}
+        />
+      ) : null}
+      {selectedPerson && confirmAction ? (
+        <ConfirmTreeActionModal
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setConfirmAction(null);
+              setActionError(null);
+            }
+          }}
+          title={confirmAction === "delete" ? `Delete ${selectedPerson.displayName}` : `Remove ${selectedPerson.displayName}`}
+          description={
+            confirmAction === "delete"
+              ? `${selectedPerson.displayName} will be deleted from this family tree and directory.`
+              : `${selectedPerson.displayName} will leave the tree and stay in Members or Extended Family.`
+          }
+          confirmLabel={confirmAction === "delete" ? "Delete" : "Remove"}
+          destructive={confirmAction === "delete"}
+          saving={actionPending}
+          error={actionError}
+          onConfirm={async () => {
+            setActionPending(true);
+            try {
+              if (confirmAction === "delete") await tree.deleteFromTree(selectedPerson.personId);
+              else await tree.removeFromTree(selectedPerson.personId);
+              setConfirmAction(null);
+              setActionError(null);
+              setSelectedPersonId(null);
+            } catch (error) {
+              setActionError(error instanceof Error ? error.message : "Could not update the tree");
+            } finally {
+              setActionPending(false);
+            }
           }}
         />
       ) : null}

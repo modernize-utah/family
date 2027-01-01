@@ -171,10 +171,11 @@ async function deliverFamilyInvite(userId: string, family: Family, person: Perso
   }
 }
 
-async function syncRelationships(userId: string, familyId: string) {
+async function syncRelationships(userId: string, familyId: string, personId?: string) {
   const members = await listFamilyMembers(userId, familyId);
   const existing = await listAllParentChild(userId);
   for (const edge of edgesForMemberships(members)) {
+    if (personId && edge.fromPersonId !== personId && edge.toPersonId !== personId) continue;
     assertNoCycle(existing, edge);
     await upsertRelationship(userId, familyId, edge);
     if (edge.type === "parent_child") {
@@ -500,7 +501,7 @@ export function createFamilyService() {
       }
 
       await addClaimedMemberToFamilyConversation(userId, familyId, person.id);
-      await syncRelationships(userId, familyId);
+      await syncRelationships(userId, familyId, person.id);
       const member = await getMembership(userId, familyId, person.id);
       if (!member) {
         throw new NotFoundError("Member not found");
@@ -649,7 +650,7 @@ export function createFamilyService() {
         throw new ForbiddenError("Only an owner can change access roles");
       }
       await updateMembershipRecord(userId, familyId, personId, input);
-      await syncRelationships(userId, familyId);
+      await syncRelationships(userId, familyId, personId);
       const member = await getMembership(userId, familyId, personId);
       if (!member) {
         throw new NotFoundError("Member not found");

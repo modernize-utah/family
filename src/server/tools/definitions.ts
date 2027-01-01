@@ -626,6 +626,32 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
       subtype: z.enum(["biological", "adoptive", "step", "guardian", "married", "partnered"]).optional(),
     },
   ),
+  extended(
+    "pedigree_person_remove",
+    "confirm",
+    `POST ${F}/pedigree/people/:personId/remove`,
+    "Remove a person from the family tree. They stay in Members or Extended Family.",
+    { personId: str("The person to take off the tree.") },
+  ),
+  extended(
+    "pedigree_person_move",
+    "confirm",
+    `POST ${F}/pedigree/people/:personId/move`,
+    "Change a person's relationship on the family tree.",
+    {
+      personId: str("The person to move."),
+      targetPersonId: str("The person they should be related to."),
+      relation: z.enum(["parent", "spouse", "child", "sibling"]),
+      otherParentId: opt("The other parent when moving someone as a child."),
+    },
+  ),
+  extended(
+    "pedigree_person_delete",
+    "destroy",
+    `DELETE ${F}/pedigree/people/:personId`,
+    "Delete an unclaimed person from the family tree and this family.",
+    { personId: str("The person to delete.") },
+  ),
   extended("family_tree", "read", `GET ${F}/tree`, "Return a family, its members, and linked families.", {}, {
     // The tree route returns unredacted members, so use the redacted member list.
     output: async (result, input, context) => {

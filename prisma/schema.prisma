@@ -212,6 +212,7 @@ model Person {
   contactEntryLinks ContactEntryLink[]
   familyTreeLinksFrom FamilyTreeLink[] @relation("FamilyTreeLinkFrom")
   familyTreeLinksTo FamilyTreeLink[] @relation("FamilyTreeLinkTo")
+  familyTreeDetachments FamilyTreeDetachment[]
   aiUsage         AiUsage[]
   aiChildSetting  AiChildSetting?
   aiSafetyEvents  AiSafetyEvent[]
@@ -289,6 +290,7 @@ model Family {
   contactImportDrafts ContactImportDraft[]
   contactImportEvents ContactImportEvent[]
   familyTreeLinks FamilyTreeLink[]
+  familyTreeDetachments FamilyTreeDetachment[]
   contactEntryLinks ContactEntryLink[]
   contactEntrySubmissions ContactEntrySubmission[]
   assignments     Assignment[]
@@ -1959,6 +1961,19 @@ model FamilyTreeLink {
   @@index([fromPersonId])
   @@index([toPersonId])
   @@map("family_tree_links")
+}
+
+model FamilyTreeDetachment {
+  id        String   @id
+  familyId  String   @map("family_id")
+  personId  String   @map("person_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  family    Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, personId])
+  @@index([personId])
+  @@map("family_tree_detachments")
 }
 
 model ContactEntryLink {

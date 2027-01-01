@@ -279,4 +279,81 @@ describe("family tree state", () => {
     });
     expect(result.current.view?.people.some((person) => person.personId === "person_maya")).toBe(true);
   });
+
+  it("keeps a deleted person off the tree when an older snapshot arrives", async () => {
+    window.localStorage.setItem(
+      "family-tree:lovelace",
+      JSON.stringify({
+        rootPersonId: "jason",
+        collapse: { ancestors: [], descendants: [] },
+        view: {
+          ...pedigree,
+          people: [
+            ...pedigree.people,
+            {
+              personId: "stephen",
+              givenName: "Stephen",
+              familyName: "Baddley",
+              displayName: "Stephen",
+              sex: "Male",
+              birthDate: null,
+              living: true,
+              image: null,
+              profileColor: null,
+              household: false,
+              relation: "Dad",
+              relationGroup: "parents",
+            },
+          ],
+          links: [...pedigree.links, { from: "stephen", to: "jason", type: "parent_child", subtype: "biological" }],
+        },
+        pending: [],
+        idMap: {},
+      }),
+    );
+    let resolvePedigree: ((value: { pedigree: PedigreeView }) => void) | undefined;
+    apiMock.mockImplementation(async (path, init) => {
+      if (String(path).includes("/people/stephen") && init?.method === "DELETE") {
+        return { pedigree };
+      }
+      return await new Promise((resolve) => {
+        resolvePedigree = resolve;
+      });
+    });
+
+    const { result } = renderHook(() => useFamilyTreeState("lovelace"), { wrapper });
+    await waitFor(() => expect(result.current.view?.people.some((person) => person.personId === "stephen")).toBe(true));
+
+    await act(async () => {
+      await result.current.deleteFromTree("stephen");
+    });
+    expect(result.current.view?.people.some((person) => person.personId === "stephen")).toBe(false);
+
+    await act(async () => {
+      resolvePedigree?.({
+        pedigree: {
+          ...pedigree,
+          people: [
+            ...pedigree.people,
+            {
+              personId: "stephen",
+              givenName: "Stephen",
+              familyName: "Baddley",
+              displayName: "Stephen",
+              sex: "Male",
+              birthDate: null,
+              living: true,
+              image: null,
+              profileColor: null,
+              household: false,
+              relation: "Dad",
+              relationGroup: "parents",
+            },
+          ],
+          links: [...pedigree.links, { from: "stephen", to: "jason", type: "parent_child", subtype: "biological" }],
+        },
+      });
+    });
+    expect(result.current.view?.people.some((person) => person.personId === "stephen")).toBe(false);
+  });
 });

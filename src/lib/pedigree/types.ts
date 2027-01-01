@@ -65,6 +65,18 @@ export type LinkExistingInput = {
   subtype?: TreeLink["subtype"];
 };
 
+export type MoveRelativeInput = {
+  personId: string;
+  targetPersonId: string;
+  relation: AddRelativeRelation;
+  otherParentId?: string;
+};
+
+export type PedigreeTombstones = {
+  personIds?: string[];
+  linkKeys?: string[];
+};
+
 export type CollapseState = {
   ancestors: string[];
   descendants: string[];

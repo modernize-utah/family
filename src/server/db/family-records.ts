@@ -577,6 +577,14 @@ export async function revokeInvite(userId: string, familyId: string, inviteId: s
   });
 }
 
+export async function deleteRelationshipsForPerson(userId: string, familyId: string, personId: string): Promise<void> {
+  await withScope({ type: "family", familyId, userId }, async (db) => {
+    await db.relationship.deleteMany({
+      where: { familyId, OR: [{ fromPersonId: personId }, { toPersonId: personId }] },
+    });
+  });
+}
+
 export async function listRelationshipsForFamily(userId: string, familyId: string): Promise<Relationship[]> {
   return withScope({ type: "family", familyId, userId }, async (db) => {
     const rows = await db.relationship.findMany({ where: { familyId } });

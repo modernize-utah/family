@@ -133,6 +133,40 @@ export async function listTreeLinks(userId: string, familyId: string): Promise<T
   return inFamily(userId, familyId, async (db) => (await db.familyTreeLink.findMany({ where: { familyId } })).map(mapTreeLink));
 }
 
+export async function deleteTreeLinksForPerson(userId: string, familyId: string, personId: string) {
+  await inFamily(userId, familyId, async (db) => {
+    await db.familyTreeLink.deleteMany({
+      where: { familyId, OR: [{ fromPersonId: personId }, { toPersonId: personId }] },
+    });
+  });
+}
+
+export async function listTreeDetachments(userId: string, familyId: string): Promise<string[]> {
+  return inFamily(userId, familyId, async (db) =>
+    (await db.familyTreeDetachment.findMany({ where: { familyId } })).map((row) => asString(row.personId)),
+  );
+}
+
+export async function detachTreePerson(userId: string, familyId: string, personId: string) {
+  await inFamily(userId, familyId, async (db) => {
+    const existing = await db.familyTreeDetachment.findFirst({ where: { familyId, personId } });
+    if (existing) return;
+    try {
+      await db.familyTreeDetachment.create({
+        data: { id: createId("ftd"), familyId, personId },
+      });
+    } catch (error) {
+      if (!isUniqueConflict(error)) throw error;
+    }
+  });
+}
+
+export async function attachTreePerson(userId: string, familyId: string, personId: string) {
+  await inFamily(userId, familyId, async (db) => {
+    await db.familyTreeDetachment.deleteMany({ where: { familyId, personId } });
+  });
+}
+
 export async function addTreeLinks(userId: string, familyId: string, links: TreeLink[]) {
   if (!links.length) return;
   await inFamily(userId, familyId, async (db) => {

@@ -144,6 +144,9 @@ jest.mock("../hooks/use-pedigree", () => {
         setCollapse,
         addRelative: jest.fn(),
         patchPerson: jest.fn(),
+        removeFromTree: jest.fn(),
+        deleteFromTree: jest.fn(),
+        moveRelative: jest.fn(),
       };
     },
   };
@@ -188,6 +191,9 @@ describe("family tree", () => {
     expect(screen.getByText("Middle name:")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit member" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View tree" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit member" }));
     expect(screen.getByText("Edit Stephen Baddley Sr.")).toBeInTheDocument();
     expect(screen.getByLabelText("Maiden name")).toBeInTheDocument();
@@ -242,7 +248,21 @@ describe("family tree", () => {
     mockTree.pendingCount = 0;
     mockTree.syncError = "Request failed";
     render(<FamilyTree familyId="lovelace" />);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("This tree change was not saved.");
     expect(screen.queryByText("Request failed")).not.toBeInTheDocument();
+  });
+
+  it("opens move, remove, and delete actions from the member panel", () => {
+    render(<FamilyTree familyId="lovelace" />);
+    fireEvent.click(screen.getByRole("button", { name: "Stephen Baddley" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    expect(screen.getByText("Move Stephen")).toBeInTheDocument();
+    expect(screen.getByLabelText("New relationship")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByText("Remove Stephen")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Delete Stephen")).toBeInTheDocument();
   });
 });
