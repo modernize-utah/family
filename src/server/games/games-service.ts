@@ -22,6 +22,7 @@ import {
   randomTarget,
   scoreGuess,
 } from "@/lib/mindreader";
+import type { OpenFamilyGame } from "@/lib/games";
 import type { Actor } from "@/server/auth/actor";
 import { createId } from "@/server/db/scoped";
 import { listFamiliesForUser } from "@/server/db/family-records";
@@ -31,6 +32,7 @@ import {
   findGameByCodeHash,
   insertMemberScores,
   listMemberScores,
+  listOpenFamilyGames,
   readJoinAttempt,
   saveGameSnapshot,
   writeJoinAttempt,
@@ -63,6 +65,7 @@ export type GamesRepository = {
   save(hash: string, snapshot: GameSnapshot): Promise<void>;
   insertScores(hash: string, rows: MemberScoreRow[]): Promise<void>;
   listScores(userId: string, familyIds: string[]): Promise<MemberScoreRow[]>;
+  listOpen(userId: string, familyIds: string[], now: Date): Promise<OpenFamilyGame[]>;
   readAttempt(hash: string, ipHash: string): Promise<Record<string, unknown> | null>;
   writeAttempt(
     hash: string,
@@ -86,6 +89,7 @@ const records: GamesRepository = {
   save: saveGameSnapshot,
   insertScores: insertMemberScores,
   listScores: listMemberScores,
+  listOpen: listOpenFamilyGames,
   readAttempt: readJoinAttempt,
   writeAttempt: writeJoinAttempt,
 };
@@ -495,6 +499,7 @@ export function createGamesService(store: GamesRepository = records, deps: Games
           familyId: member.familyId,
           hostPersonId: member.personId,
           codeHash: hashGameCode(code),
+          joinCode: code,
           hostName: member.displayName,
           hostTokenHash: hashGameSecret(token),
           expiresAt: new Date(deps.now().getTime() + LOBBY_HOURS * 3600_000),
@@ -509,6 +514,20 @@ export function createGamesService(store: GamesRepository = records, deps: Games
         };
       } catch (error) {
         record("games.mindreader.create", "error", startedAt);
+        throw error;
+      }
+    },
+
+    async listOpen(actor: Actor) {
+      const startedAt = Date.now();
+      try {
+        const member = await requireMember(actor);
+        const familyIds = await deps.listFamilyIds(member.userId);
+        const games = await store.listOpen(member.userId, familyIds, deps.now());
+        record("games.open.list", "success", startedAt);
+        return { games };
+      } catch (error) {
+        record("games.open.list", "error", startedAt);
         throw error;
       }
     },

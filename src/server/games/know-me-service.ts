@@ -831,6 +831,7 @@ export function createKnowMeService(store: KnowMeRepository = records, deps: Kno
           familyId: member.familyId,
           hostPersonId: member.personId,
           codeHash: hashGameCode(code),
+          joinCode: code,
           hostName: member.displayName,
           hostTokenHash: hashGameSecret(token),
           expiresAt: new Date(deps.now().getTime() + LOBBY_HOURS * 3600_000),

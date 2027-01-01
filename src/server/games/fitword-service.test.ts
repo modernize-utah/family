@@ -3,6 +3,7 @@ import { hashGameSecret } from "@/server/games/crypto";
 import { createFitwordService, type FitwordRepository } from "@/server/games/fitword-service";
 import type { FitwordSnapshot } from "@/server/games/fitword-types";
 import type { MemberScoreRow } from "@/server/games/types";
+import { ConflictError } from "@/server/tenancy/errors";
 
 function memoryStore(): FitwordRepository & { scores: MemberScoreRow[]; snapshot: FitwordSnapshot | null } {
   const scores: MemberScoreRow[] = [];
@@ -60,9 +61,12 @@ function memoryStore(): FitwordRepository & { scores: MemberScoreRow[]; snapshot
       };
       return structuredClone(snapshot);
     },
-    async save(hash, next) {
+    async save(hash, next, expectedVersion) {
       if (snapshot?.game.codeHash !== hash) {
         throw new Error("missing game");
+      }
+      if (snapshot.game.version !== expectedVersion) {
+        throw new ConflictError("The game changed. Try again.");
       }
       snapshot = structuredClone(next);
     },

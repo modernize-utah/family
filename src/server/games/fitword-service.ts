@@ -61,12 +61,13 @@ const PLAY_HOURS = 24;
 const JOIN_WINDOW_MS = 15 * 60 * 1000;
 const JOIN_MAX_FAILURES = 12;
 const FALLBACK_ADJECTIVES = ["Nice", "Odd", "Plain"] as const;
+const STALE_SAVE = "The game changed. Try again.";
 
 export type FitwordRepository = {
   findByCodeHash(hash: string): Promise<FitwordSnapshot | null>;
   codeTaken(hash: string): Promise<boolean>;
   create(userId: string, input: Parameters<typeof createFitwordRecord>[1]): Promise<FitwordSnapshot>;
-  save(hash: string, snapshot: FitwordSnapshot): Promise<void>;
+  save(hash: string, snapshot: FitwordSnapshot, expectedVersion: number): Promise<void>;
   insertScores(hash: string, rows: MemberScoreRow[]): Promise<void>;
   listScores(userId: string, familyIds: string[]): Promise<MemberScoreRow[]>;
   readAttempt(hash: string, ipHash: string): Promise<Record<string, unknown> | null>;
@@ -917,8 +918,23 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
     return { code: normalized, hash, snapshot };
   }
 
-  async function persist(hash: string, snapshot: FitwordSnapshot) {
-    await store.save(hash, snapshot);
+  async function persist(hash: string, snapshot: FitwordSnapshot, expectedVersion: number) {
+    await store.save(hash, snapshot, expectedVersion);
+  }
+
+  async function withRetry<T>(run: () => Promise<T>): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      try {
+        return await run();
+      } catch (error) {
+        if (!(error instanceof ConflictError) || error.message !== STALE_SAVE) {
+          throw error;
+        }
+        lastError = error;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new ConflictError(STALE_SAVE);
   }
 
   async function recordScores(hash: string, snapshot: FitwordSnapshot) {
@@ -947,21 +963,28 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
     });
     await store.insertScores(hash, rows);
     snapshot.game.scoresRecorded = true;
-    await persist(hash, snapshot);
+    await persist(hash, snapshot, snapshot.game.version);
   }
 
   async function sync(code: string, token: string | null) {
-    const loaded = await loadPlayable(code);
-    if (tick(loaded.snapshot, deps.now(), deps.random)) {
-      await persist(loaded.hash, loaded.snapshot);
-    }
-    if (loaded.snapshot.game.phase === "finished") {
-      await recordScores(loaded.hash, loaded.snapshot);
-    }
-    return { ...loaded, player: playerByToken(loaded.snapshot, token) };
+    return withRetry(async () => {
+      const loaded = await loadPlayable(code);
+      const expectedVersion = loaded.snapshot.game.version;
+      if (tick(loaded.snapshot, deps.now(), deps.random)) {
+        await persist(loaded.hash, loaded.snapshot, expectedVersion);
+      }
+      if (loaded.snapshot.game.phase === "finished") {
+        await recordScores(loaded.hash, loaded.snapshot);
+      }
+      return {
+        ...loaded,
+        expectedVersion: loaded.snapshot.game.version,
+        player: playerByToken(loaded.snapshot, token),
+      };
+    });
   }
 
-  return {
+  const api = {
     async createFitword(actor: Actor) {
       const startedAt = Date.now();
       try {
@@ -972,6 +995,7 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
           familyId: member.familyId,
           hostPersonId: member.personId,
           codeHash: hashGameCode(code),
+          joinCode: code,
           hostName: member.displayName,
           hostTokenHash: hashGameSecret(token),
           expiresAt: new Date(deps.now().getTime() + LOBBY_HOURS * 3600_000),
@@ -1039,71 +1063,74 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
         throw new ForbiddenError("Too many join attempts. Try again later.");
       }
 
-      let snapshot: FitwordSnapshot | null = null;
-      try {
-        snapshot = (await loadPlayable(normalized)).snapshot;
-      } catch (error) {
-        const windowStartedAt = attempt?.windowStartedAt ? new Date(String(attempt.windowStartedAt)) : now;
-        const inWindow = now.getTime() - windowStartedAt.getTime() < JOIN_WINDOW_MS;
-        const failedCount = inWindow ? Number(attempt?.failedCount ?? 0) + 1 : 1;
-        await store.writeAttempt(hash, {
-          id: typeof attempt?.id === "string" ? attempt.id : createId("gjoin"),
-          ipHash,
-          failedCount,
-          windowStartedAt: inWindow ? windowStartedAt : now,
-          lockedUntil: failedCount >= JOIN_MAX_FAILURES ? new Date(now.getTime() + JOIN_WINDOW_MS) : null,
-        });
-        throw error;
-      }
-
-      const existing = playerByToken(snapshot, input.token ?? null);
-      if (existing) {
-        return { token: input.token as string, state: presentFitwordState(snapshot, normalized, existing) };
-      }
-
-      let personId: string | null = null;
-      let displayName = cleanDisplayName(input.displayName ?? "");
-      if (input.actor?.userId) {
-        personId = await deps.findPersonId(input.actor.userId);
-        const seated = personId ? snapshot.players.find((player) => player.personId === personId) : null;
-        if (seated) {
-          const token = newPlayerToken();
-          seated.tokenHash = hashGameSecret(token);
-          bump(snapshot);
-          await persist(hashGameCode(normalized), snapshot);
-          return { token, state: presentFitwordState(snapshot, normalized, seated) };
+      return withRetry(async () => {
+        let snapshot: FitwordSnapshot | null = null;
+        try {
+          snapshot = (await loadPlayable(normalized)).snapshot;
+        } catch (error) {
+          const windowStartedAt = attempt?.windowStartedAt ? new Date(String(attempt.windowStartedAt)) : now;
+          const inWindow = now.getTime() - windowStartedAt.getTime() < JOIN_WINDOW_MS;
+          const failedCount = inWindow ? Number(attempt?.failedCount ?? 0) + 1 : 1;
+          await store.writeAttempt(hash, {
+            id: typeof attempt?.id === "string" ? attempt.id : createId("gjoin"),
+            ipHash,
+            failedCount,
+            windowStartedAt: inWindow ? windowStartedAt : now,
+            lockedUntil: failedCount >= JOIN_MAX_FAILURES ? new Date(now.getTime() + JOIN_WINDOW_MS) : null,
+          });
+          throw error;
         }
-        displayName = cleanDisplayName(await deps.findPersonName(input.actor.userId)) || displayName;
-      }
 
-      if (snapshot.game.status !== "lobby" || snapshot.game.phase !== "lobby") {
-        throw new ConflictError("This game has already started");
-      }
-      if (snapshot.players.length >= FITWORD_MAX_PLAYERS) {
-        throw new ConflictError("This game is full");
-      }
-      if (!displayName) {
-        throw new ValidationError("Enter a display name");
-      }
-      if (snapshot.players.some((player) => player.displayName.toLowerCase() === displayName.toLowerCase())) {
-        throw new ConflictError("That name is already in this game");
-      }
-      const token = newPlayerToken();
-      const player: PlayerRow = {
-        id: createId("gplayer"),
-        gameId: snapshot.game.id,
-        familyId: snapshot.game.familyId,
-        personId,
-        displayName,
-        tokenHash: hashGameSecret(token),
-        isHost: false,
-        score: 0,
-        joinOrder: snapshot.players.length + 1,
-      };
-      snapshot.players.push(player);
-      bump(snapshot);
-      await persist(hashGameCode(normalized), snapshot);
-      return { token, state: presentFitwordState(snapshot, normalized, player) };
+        const existing = playerByToken(snapshot, input.token ?? null);
+        if (existing) {
+          return { token: input.token as string, state: presentFitwordState(snapshot, normalized, existing) };
+        }
+
+        let personId: string | null = null;
+        let displayName = cleanDisplayName(input.displayName ?? "");
+        const expectedVersion = snapshot.game.version;
+        if (input.actor?.userId) {
+          personId = await deps.findPersonId(input.actor.userId);
+          const seated = personId ? snapshot.players.find((player) => player.personId === personId) : null;
+          if (seated) {
+            const token = newPlayerToken();
+            seated.tokenHash = hashGameSecret(token);
+            bump(snapshot);
+            await persist(hashGameCode(normalized), snapshot, expectedVersion);
+            return { token, state: presentFitwordState(snapshot, normalized, seated) };
+          }
+          displayName = cleanDisplayName(await deps.findPersonName(input.actor.userId)) || displayName;
+        }
+
+        if (snapshot.game.status !== "lobby" || snapshot.game.phase !== "lobby") {
+          throw new ConflictError("This game has already started");
+        }
+        if (snapshot.players.length >= FITWORD_MAX_PLAYERS) {
+          throw new ConflictError("This game is full");
+        }
+        if (!displayName) {
+          throw new ValidationError("Enter a display name");
+        }
+        if (snapshot.players.some((player) => player.displayName.toLowerCase() === displayName.toLowerCase())) {
+          throw new ConflictError("That name is already in this game");
+        }
+        const token = newPlayerToken();
+        const player: PlayerRow = {
+          id: createId("gplayer"),
+          gameId: snapshot.game.id,
+          familyId: snapshot.game.familyId,
+          personId,
+          displayName,
+          tokenHash: hashGameSecret(token),
+          isHost: false,
+          score: 0,
+          joinOrder: snapshot.players.length + 1,
+        };
+        snapshot.players.push(player);
+        bump(snapshot);
+        await persist(hashGameCode(normalized), snapshot, expectedVersion);
+        return { token, state: presentFitwordState(snapshot, normalized, player) };
+      });
     },
 
     async updateSettings(
@@ -1111,7 +1138,7 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       token: string | null,
       input: { writeSeconds?: number; voteSeconds?: number; round3Variant?: string },
     ) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
         throw new ForbiddenError("Only the host can change settings");
       }
@@ -1137,12 +1164,12 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
         snapshot.game.round3Variant = input.round3Variant;
       }
       bump(snapshot);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentFitwordState(snapshot, normalized, player);
     },
 
     async start(code: string, token: string | null) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
         throw new ForbiddenError("Only the host can start the game");
       }
@@ -1154,7 +1181,7 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       }
       startRound(snapshot, 1, deps.now(), deps.random);
       bump(snapshot);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentFitwordState(snapshot, normalized, player);
     },
 
@@ -1163,7 +1190,7 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       token: string | null,
       input: { promptId: string; word?: string; adjective1?: string; adjective2?: string; adjective3?: string },
     ) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player) {
         throw new ForbiddenError("Join the game first");
       }
@@ -1198,12 +1225,12 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       }
       bump(snapshot);
       tick(snapshot, deps.now(), deps.random);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentFitwordState(snapshot, normalized, player);
     },
 
     async submitAnswer(code: string, token: string | null, input: { promptId: string; word: string }) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player) {
         throw new ForbiddenError("Join the game first");
       }
@@ -1230,12 +1257,12 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       answer.locked = true;
       bump(snapshot);
       tick(snapshot, deps.now(), deps.random);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentFitwordState(snapshot, normalized, player);
     },
 
     async submitVote(code: string, token: string | null, input: { promptId: string; answerId: string }) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player) {
         throw new ForbiddenError("Join the game first");
       }
@@ -1264,12 +1291,12 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       pending.vote.locked = true;
       bump(snapshot);
       tick(snapshot, deps.now(), deps.random);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentFitwordState(snapshot, normalized, player);
     },
 
     async submitIdentify(code: string, token: string | null, input: { promptId: string; answerId: string; pickedPlayerId: string }) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player) {
         throw new ForbiddenError("Join the game first");
       }
@@ -1287,12 +1314,12 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       pending.guess.locked = true;
       bump(snapshot);
       tick(snapshot, deps.now(), deps.random);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentFitwordState(snapshot, normalized, player);
     },
 
     async advance(code: string, token: string | null) {
-      const { snapshot, player, hash, code: normalized } = await sync(code, token);
+      const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
         throw new ForbiddenError("Only the host can continue");
       }
@@ -1304,18 +1331,18 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
         snapshot.game.status = "finished";
         snapshot.game.phaseEndsAt = null;
         bump(snapshot);
-        await persist(hash, snapshot);
+        await persist(hash, snapshot, expectedVersion);
         await recordScores(hash, snapshot);
         return presentFitwordState(snapshot, normalized, player);
       }
       startRound(snapshot, snapshot.game.round + 1, deps.now(), deps.random);
       bump(snapshot);
-      await persist(hash, snapshot);
+      await persist(hash, snapshot, expectedVersion);
       return presentFitwordState(snapshot, normalized, player);
     },
 
     async rematch(code: string, token: string | null, actor: Actor | null) {
-      const { snapshot, player } = await sync(code, token);
+      const { snapshot, player, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
         throw new ForbiddenError("Only the host can start another game");
       }
@@ -1325,9 +1352,41 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       const created = await this.createFitword(actor);
       snapshot.game.rematchCode = created.code;
       bump(snapshot);
-      await persist(hashGameCode(normalizeGameCode(code)), snapshot);
+      await persist(hashGameCode(normalizeGameCode(code)), snapshot, expectedVersion);
       return created;
     },
+  };
+
+  return {
+    createFitword: (actor: Actor) => withRetry(() => api.createFitword(actor)),
+    scores: (actor: Actor) => withRetry(() => api.scores(actor)),
+    publicState: (code: string, token: string | null) => withRetry(() => api.publicState(code, token)),
+    join: (
+      code: string,
+      input: { displayName?: string; token?: string | null; actor?: Actor | null; ip?: string },
+    ) => withRetry(() => api.join(code, input)),
+    updateSettings: (
+      code: string,
+      token: string | null,
+      input: { writeSeconds?: number; voteSeconds?: number; round3Variant?: string },
+    ) => withRetry(() => api.updateSettings(code, token, input)),
+    start: (code: string, token: string | null) => withRetry(() => api.start(code, token)),
+    submitWrite: (
+      code: string,
+      token: string | null,
+      input: { promptId: string; word?: string; adjective1?: string; adjective2?: string; adjective3?: string },
+    ) => withRetry(() => api.submitWrite(code, token, input)),
+    submitAnswer: (code: string, token: string | null, input: { promptId: string; word: string }) =>
+      withRetry(() => api.submitAnswer(code, token, input)),
+    submitVote: (code: string, token: string | null, input: { promptId: string; answerId: string }) =>
+      withRetry(() => api.submitVote(code, token, input)),
+    submitIdentify: (
+      code: string,
+      token: string | null,
+      input: { promptId: string; answerId: string; pickedPlayerId: string },
+    ) => withRetry(() => api.submitIdentify(code, token, input)),
+    advance: (code: string, token: string | null) => withRetry(() => api.advance(code, token)),
+    rematch: (code: string, token: string | null, actor: Actor | null) => withRetry(() => api.rematch(code, token, actor)),
   };
 }
 

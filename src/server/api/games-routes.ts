@@ -42,6 +42,11 @@ export function registerGamesRoutes(
   );
 
   app.get(
+    "/games/open",
+    handle(async (service, actor, c) => c.json(await service.listOpen(actor))),
+  );
+
+  app.get(
     "/games/mindreader/scores",
     handle(async (service, actor, c) => c.json(await service.scores(actor))),
   );

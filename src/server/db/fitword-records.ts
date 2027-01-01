@@ -1,6 +1,7 @@
 import type { FitwordPhase, FitwordRound3Variant, FitwordStatus } from "@/lib/fitword";
 import { asBoolean, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { createId, withScope } from "@/server/db/scoped";
+import { ConflictError } from "@/server/tenancy/errors";
 import type { MemberScoreRow, PlayerRow } from "@/server/games/types";
 import type {
   FitwordAnswerRow,
@@ -169,6 +170,7 @@ export async function createFitwordRecord(
     familyId: string;
     hostPersonId: string;
     codeHash: string;
+    joinCode: string;
     hostName: string;
     hostTokenHash: string;
     expiresAt: Date;
@@ -184,6 +186,7 @@ export async function createFitwordRecord(
         hostPersonId: input.hostPersonId,
         gameType: "fitword",
         codeHash: input.codeHash,
+        joinCode: input.joinCode,
         status: "lobby",
         clueSeconds: 300,
         guessSeconds: 30,
@@ -218,10 +221,16 @@ export async function createFitwordRecord(
   return snapshot;
 }
 
-export async function saveFitwordSnapshot(hash: string, snapshot: FitwordSnapshot): Promise<void> {
+export const FITWORD_STALE_SAVE = "The game changed. Try again.";
+
+export async function saveFitwordSnapshot(
+  hash: string,
+  snapshot: FitwordSnapshot,
+  expectedVersion: number,
+): Promise<void> {
   await withScope({ type: "game-code", hash }, async (db) => {
-    await db.game.updateMany({
-      where: { id: snapshot.game.id },
+    const updated = await db.game.updateMany({
+      where: { id: snapshot.game.id, version: expectedVersion },
       data: {
         status: snapshot.game.status,
         clueSeconds: snapshot.game.clueSeconds,
@@ -237,6 +246,9 @@ export async function saveFitwordSnapshot(hash: string, snapshot: FitwordSnapsho
         updatedAt: new Date(),
       },
     });
+    if (!updated || typeof updated !== "object" || !("count" in updated) || updated.count !== 1) {
+      throw new ConflictError(FITWORD_STALE_SAVE);
+    }
     for (const player of snapshot.players) {
       const existing = await db.gamePlayer.findFirst({ where: { id: player.id } });
       if (existing) {

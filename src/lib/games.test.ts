@@ -1,4 +1,4 @@
-import { gamePlayPath, isGameType } from "@/lib/games";
+import { gamePlayPath, gameTypeLabel, isGameType } from "@/lib/games";
 
 describe("game join paths", () => {
   it("routes a 4-letter code to the matching game", () => {
@@ -12,5 +12,11 @@ describe("game join paths", () => {
     expect(gamePlayPath("mindreader", "AB1D")).toBeNull();
     expect(isGameType("fitword")).toBe(true);
     expect(isGameType("chess")).toBe(false);
+  });
+
+  it("labels each game type", () => {
+    expect(gameTypeLabel("mindreader")).toBe("Mindreader");
+    expect(gameTypeLabel("know-me")).toBe("Know Me?");
+    expect(gameTypeLabel("fitword")).toBe("Fitword");
   });
 });

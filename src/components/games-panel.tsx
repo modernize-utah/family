@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dices } from "lucide-react";
 import { GameJoinForm } from "@/components/game-join-form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import type { OpenFamilyGame } from "@/lib/games";
 
 type Scores = {
   history: Array<{
@@ -25,32 +27,32 @@ type Scores = {
 function ScoreBlock({ title, scores }: { title: string; scores: Scores | undefined }) {
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
+      <div className="grid gap-2 md:grid-cols-3">
+        <Card size="sm">
           <CardHeader>
             <CardTitle>{title} games</CardTitle>
           </CardHeader>
-          <CardContent className="text-2xl font-semibold">{scores?.totals.games ?? 0}</CardContent>
+          <CardContent className="text-xl font-semibold">{scores?.totals.games ?? 0}</CardContent>
         </Card>
-        <Card>
+        <Card size="sm">
           <CardHeader>
             <CardTitle>{title} wins</CardTitle>
           </CardHeader>
-          <CardContent className="text-2xl font-semibold">{scores?.totals.wins ?? 0}</CardContent>
+          <CardContent className="text-xl font-semibold">{scores?.totals.wins ?? 0}</CardContent>
         </Card>
-        <Card>
+        <Card size="sm">
           <CardHeader>
             <CardTitle>{title} points</CardTitle>
           </CardHeader>
-          <CardContent className="text-2xl font-semibold">{scores?.totals.points ?? 0}</CardContent>
+          <CardContent className="text-xl font-semibold">{scores?.totals.points ?? 0}</CardContent>
         </Card>
       </div>
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardTitle>{title} standings</CardTitle>
           <CardDescription>Long-term {title} scores for signed-in members.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="space-y-1.5">
           {(scores?.standings ?? []).length === 0 ? (
             <p className="text-sm text-muted-foreground">No finished games yet.</p>
           ) : (
@@ -65,11 +67,11 @@ function ScoreBlock({ title, scores }: { title: string; scores: Scores | undefin
           )}
         </CardContent>
       </Card>
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardTitle>{title} recent results</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="space-y-1.5">
           {(scores?.history ?? []).length === 0 ? (
             <p className="text-sm text-muted-foreground">Finish a game to save your score.</p>
           ) : (
@@ -88,9 +90,46 @@ function ScoreBlock({ title, scores }: { title: string; scores: Scores | undefin
   );
 }
 
+function GameCard({
+  title,
+  description,
+  pending,
+  error,
+  onHost,
+}: {
+  title: string;
+  description: string;
+  pending: boolean;
+  error: Error | null;
+  onHost: () => void;
+}) {
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Dices className="size-4" />
+          {title}
+        </CardTitle>
+        <CardDescription>{description}</CardDescription>
+        <CardAction>
+          <Button size="sm" onClick={onHost} disabled={pending}>
+            {pending ? "Hosting…" : "Host"}
+          </Button>
+        </CardAction>
+      </CardHeader>
+      {error ? <CardContent className="text-sm text-destructive">{error.message}</CardContent> : null}
+    </Card>
+  );
+}
+
 export function GamesPanel() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const openGames = useQuery({
+    queryKey: ["games", "open"],
+    queryFn: () => api<{ games: OpenFamilyGame[] }>("/api/v1/games/open"),
+    refetchInterval: 8000,
+  });
   const mindreaderScores = useQuery({
     queryKey: ["games", "mindreader", "scores"],
     queryFn: () => api<Scores>("/api/v1/games/mindreader/scores"),
@@ -124,75 +163,71 @@ export function GamesPanel() {
       router.push(created.path);
     },
   });
+  const lobbies = openGames.data?.games ?? [];
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-4">
       <div>
         <h1 className="text-2xl font-semibold">Games</h1>
         <p className="text-sm text-muted-foreground">
           Host a game, or join with a 4-letter code. Guests can join without signing in.
         </p>
       </div>
-      <Card>
+      {lobbies.length > 0 ? (
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Open games</CardTitle>
+            <CardDescription>Join a family game that has not started yet.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {lobbies.map((game) => (
+              <Link
+                key={game.id}
+                href={game.path}
+                className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-muted"
+              >
+                <span className="min-w-0">
+                  <span className="font-medium">{game.title}</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {game.hostName} hosting · {game.playerCount} {game.playerCount === 1 ? "player" : "players"}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-medium text-primary">Join</span>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+      <Card size="sm">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Dices className="size-5" />
-            Mindreader
-          </CardTitle>
-          <CardDescription>
-            A Wavelength-style spectrum game. Host a lobby, share the 4-letter code or QR code, and play three rounds.
-          </CardDescription>
+          <CardTitle>Join with a code</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div>
-            <Button onClick={() => createMindreader.mutate()} disabled={createMindreader.isPending}>
-              {createMindreader.isPending ? "Hosting…" : "Host"}
-            </Button>
-            {createMindreader.error ? <p className="mt-2 text-sm text-destructive">{createMindreader.error.message}</p> : null}
-          </div>
-          <GameJoinForm idPrefix="mindreader-join" />
+        <CardContent>
+          <GameJoinForm idPrefix="games-join" compact />
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Dices className="size-5" />
-            Know Me?
-          </CardTitle>
-          <CardDescription>
-            Answer personal questions, spot the true answers, vote most-likely, and guess who wrote each line.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div>
-            <Button onClick={() => createKnowMe.mutate()} disabled={createKnowMe.isPending}>
-              {createKnowMe.isPending ? "Hosting…" : "Host"}
-            </Button>
-            {createKnowMe.error ? <p className="mt-2 text-sm text-destructive">{createKnowMe.error.message}</p> : null}
-          </div>
-          <GameJoinForm idPrefix="know-me-join" />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Dices className="size-5" />
-            Fitword
-          </CardTitle>
-          <CardDescription>
-            Write one word that fits three adjectives, then vote on the best fit. The host picks a Round 3 variant.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div>
-            <Button onClick={() => createFitword.mutate()} disabled={createFitword.isPending}>
-              {createFitword.isPending ? "Hosting…" : "Host"}
-            </Button>
-            {createFitword.error ? <p className="mt-2 text-sm text-destructive">{createFitword.error.message}</p> : null}
-          </div>
-          <GameJoinForm idPrefix="fitword-join" />
-        </CardContent>
-      </Card>
+      <GameCard
+        title="Mindreader"
+        description="A Wavelength-style spectrum game. Host a lobby, share the 4-letter code or QR code, and play three rounds."
+        pending={createMindreader.isPending}
+        error={createMindreader.error}
+        onHost={() => createMindreader.mutate()}
+      />
+      <GameCard
+        title="Know Me?"
+        description="Answer personal questions, spot the true answers, vote most-likely, and guess who wrote each line."
+        pending={createKnowMe.isPending}
+        error={createKnowMe.error}
+        onHost={() => createKnowMe.mutate()}
+      />
+      <GameCard
+        title="Fitword"
+        description="Write one word that fits three adjectives, then vote on the best fit. The host picks a Round 3 variant."
+        pending={createFitword.isPending}
+        error={createFitword.error}
+        onHost={() => createFitword.mutate()}
+      />
       <ScoreBlock title="Mindreader" scores={mindreaderScores.data} />
       <ScoreBlock title="Know Me?" scores={knowMeScores.data} />
       <ScoreBlock title="Fitword" scores={fitwordScores.data} />

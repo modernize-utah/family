@@ -7,7 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isGameCode, normalizeGameCode } from "@/lib/games";
 
-export function GameJoinForm({ idPrefix = "game" }: { idPrefix?: string }) {
+export function GameJoinForm({
+  idPrefix = "game",
+  compact = false,
+}: {
+  idPrefix?: string;
+  compact?: boolean;
+}) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -37,7 +43,7 @@ export function GameJoinForm({ idPrefix = "game" }: { idPrefix?: string }) {
 
   return (
     <form
-      className="flex flex-col gap-3"
+      className={compact ? "flex flex-wrap items-end gap-2" : "flex flex-col gap-3"}
       onSubmit={(event) => {
         event.preventDefault();
         void join();
@@ -56,15 +62,15 @@ export function GameJoinForm({ idPrefix = "game" }: { idPrefix?: string }) {
           inputMode="text"
           autoComplete="off"
           placeholder="ABCD"
-          className="max-w-40 tracking-[0.3em] uppercase"
+          className={compact ? "h-8 w-28 tracking-[0.3em] uppercase" : "max-w-40 tracking-[0.3em] uppercase"}
         />
       </div>
       <div>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" size={compact ? "sm" : "default"} disabled={pending}>
           {pending ? "Joining…" : "Join"}
         </Button>
       </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {error ? <p className={compact ? "basis-full text-sm text-destructive" : "text-sm text-destructive"}>{error}</p> : null}
     </form>
   );
 }

@@ -2001,6 +2001,7 @@ model Game {
   hostPersonId     String    @map("host_person_id")
   gameType         String    @map("game_type")
   codeHash         String    @unique @map("code_hash")
+  joinCode         String    @default("") @map("join_code")
   status           String    @default("lobby")
   clueSeconds      Int       @default(300) @map("clue_seconds")
   guessSeconds     Int       @default(30) @map("guess_seconds")

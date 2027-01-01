@@ -885,6 +885,7 @@ export const EXCLUDED_ROUTES: Record<string, string> = {
   "POST /integrations/canvas/disconnect": "Integration setup",
   "POST /integrations/canvas/calendar": "Credentials",
   "POST /integrations/canvas/calendar/disconnect": "Integration setup",
+  "GET /games/open": "Open family games shown in the app",
   "POST /games/mindreader": "Live game created in the app",
   "GET /games/mindreader/scores": "Game scores shown in the app",
   "POST /games/know-me": "Live game created in the app",

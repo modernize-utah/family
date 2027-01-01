@@ -1,3 +1,4 @@
+import { gamePlayPath, gameTypeLabel, isGameCode, isGameType, type OpenFamilyGame } from "@/lib/games";
 import type { MindreaderPhase, MindreaderStatus } from "@/lib/mindreader";
 import { asBoolean, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { createId, withScope } from "@/server/db/scoped";
@@ -168,6 +169,7 @@ export async function createGameRecord(
     familyId: string;
     hostPersonId: string;
     codeHash: string;
+    joinCode: string;
     hostName: string;
     hostTokenHash: string;
     expiresAt: Date;
@@ -183,6 +185,7 @@ export async function createGameRecord(
         hostPersonId: input.hostPersonId,
         gameType: "mindreader",
         codeHash: input.codeHash,
+        joinCode: input.joinCode,
         status: "lobby",
         clueSeconds: 300,
         guessSeconds: 30,
@@ -352,6 +355,63 @@ export async function insertMemberScores(hash: string, rows: MemberScoreRow[]): 
         });
       }
     }
+  });
+}
+
+export async function listOpenFamilyGames(userId: string, familyIds: string[], now: Date): Promise<OpenFamilyGame[]> {
+  if (familyIds.length === 0) {
+    return [];
+  }
+  return withScope({ type: "user", userId }, async (db) => {
+    const games = await db.game.findMany({
+      where: {
+        familyId: { in: familyIds },
+        status: "lobby",
+        phase: "lobby",
+        expiresAt: { gt: now },
+        joinCode: { not: "" },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    const open = games.flatMap((row) => {
+      const gameType = asString(row.gameType);
+      const code = asString(row.joinCode);
+      const path = gamePlayPath(gameType, code);
+      if (!isGameType(gameType) || !isGameCode(code) || !path) {
+        return [];
+      }
+      return [
+        {
+          id: asString(row.id),
+          gameType,
+          title: gameTypeLabel(gameType),
+          hostPersonId: asString(row.hostPersonId),
+          code,
+          path,
+          createdAt: asIso(row.createdAt) ?? "",
+        },
+      ];
+    });
+    if (open.length === 0) {
+      return [];
+    }
+    const players = await db.gamePlayer.findMany({
+      where: { gameId: { in: open.map((game) => game.id) } },
+    });
+    return open.map((game) => {
+      const seated = players.filter((player) => asString(player.gameId) === game.id);
+      const host = seated.find((player) => asBoolean(player.isHost) || asString(player.personId) === game.hostPersonId);
+      return {
+        id: game.id,
+        gameType: game.gameType,
+        title: game.title,
+        hostName: asString(host?.displayName, "Host"),
+        playerCount: seated.length,
+        code: game.code,
+        path: game.path,
+        createdAt: game.createdAt,
+      };
+    });
   });
 }
 

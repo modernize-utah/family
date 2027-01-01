@@ -177,6 +177,7 @@ export async function createKnowMeRecord(
     familyId: string;
     hostPersonId: string;
     codeHash: string;
+    joinCode: string;
     hostName: string;
     hostTokenHash: string;
     expiresAt: Date;
@@ -192,6 +193,7 @@ export async function createKnowMeRecord(
         hostPersonId: input.hostPersonId,
         gameType: "know-me",
         codeHash: input.codeHash,
+        joinCode: input.joinCode,
         status: "lobby",
         clueSeconds: 300,
         guessSeconds: 20,

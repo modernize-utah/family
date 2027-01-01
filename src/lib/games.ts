@@ -11,6 +11,30 @@ export function isGameType(value: string): value is GameType {
   return GAME_TYPES.includes(value as GameType);
 }
 
+export function gameTypeLabel(gameType: string): string {
+  if (gameType === "mindreader") {
+    return "Mindreader";
+  }
+  if (gameType === "know-me") {
+    return "Know Me?";
+  }
+  if (gameType === "fitword") {
+    return "Fitword";
+  }
+  return gameType;
+}
+
+export type OpenFamilyGame = {
+  id: string;
+  gameType: GameType;
+  title: string;
+  hostName: string;
+  playerCount: number;
+  code: string;
+  path: string;
+  createdAt: string;
+};
+
 export function gamePlayPath(gameType: string, code: string): string | null {
   const normalized = normalizeGameCode(code);
   if (!isGameCode(normalized)) {

@@ -69,6 +69,24 @@ function memoryStore(): GamesRepository & { scores: MemberScoreRow[]; snapshot: 
     async listScores() {
       return scores;
     },
+    async listOpen() {
+      if (!snapshot || snapshot.game.status !== "lobby" || snapshot.game.phase !== "lobby") {
+        return [];
+      }
+      const host = snapshot.players.find((player) => player.isHost);
+      return [
+        {
+          id: snapshot.game.id,
+          gameType: "mindreader" as const,
+          title: "Mindreader",
+          hostName: host?.displayName ?? "Host",
+          playerCount: snapshot.players.length,
+          code: "ABCD",
+          path: "/games/mindreader/ABCD",
+          createdAt: snapshot.game.createdAt,
+        },
+      ];
+    },
     async readAttempt() {
       return null;
     },
@@ -206,5 +224,30 @@ describe("Mindreader service", () => {
       store.snapshot.game.gameType = "know-me";
     }
     await expect(games.publicState(created.code, created.token)).rejects.toThrow("Game not found");
+  });
+
+  it("lists family lobbies that have not started", async () => {
+    const store = memoryStore();
+    const games = createGamesService(store, {
+      findPersonId: async () => "person_1",
+      findPersonName: async () => "Ada",
+      listFamilyIds: async () => ["family_1"],
+      defaultFamilyId: async () => "family_1",
+      now: () => new Date("2026-12-31T12:00:00Z"),
+      random: () => 0,
+    });
+    const created = await games.createMindreader(actor);
+    await expect(games.listOpen(actor)).resolves.toEqual({
+      games: [
+        expect.objectContaining({
+          title: "Mindreader",
+          hostName: "Ada",
+          playerCount: 1,
+        }),
+      ],
+    });
+    await games.join(created.code, { displayName: "Sam" });
+    await games.start(created.code, created.token);
+    await expect(games.listOpen(actor)).resolves.toEqual({ games: [] });
   });
 });
