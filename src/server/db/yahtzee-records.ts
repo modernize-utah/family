@@ -1,4 +1,4 @@
-import { isYahtzeeMode, parseYahtzeeCard, parseYahtzeeRoster, type YahtzeeMode } from "@/lib/yahtzee";
+import { isYahtzeeMode, parseYahtzeeCard, parseYahtzeeRoster, yahtzeeFirstName, type YahtzeeMode } from "@/lib/yahtzee";
 import { asBoolean, asIso, asString, asStringOrNull } from "@/server/db/map";
 import { createId, withScope } from "@/server/db/scoped";
 import { ConflictError } from "@/server/tenancy/errors";
@@ -188,6 +188,7 @@ export async function saveYahtzeeSnapshot(
             tokenHash: player.tokenHash,
             score: player.score,
             personId: player.personId,
+            joinOrder: player.joinOrder,
           },
         });
       } else {
@@ -269,7 +270,10 @@ export async function listYahtzeeFamilyRoster(
       }
       roster.push({
         personId,
-        displayName: asString(person.displayName) || asString(person.givenName) || "Player",
+        displayName: yahtzeeFirstName({
+          givenName: asString(person.givenName),
+          displayName: asString(person.displayName),
+        }),
       });
     }
     return roster.sort((a, b) => a.displayName.localeCompare(b.displayName));

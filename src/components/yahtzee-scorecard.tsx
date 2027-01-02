@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Info, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripVertical, Info, X } from "lucide-react";
 import {
   YAHTZEE_CATEGORY_HELP,
   YAHTZEE_CATEGORY_LABELS,
   YAHTZEE_LOWER_CATEGORIES,
+  YAHTZEE_NAME_MAX,
   YAHTZEE_UPPER_CATEGORIES,
   allowedYahtzeeScores,
   type YahtzeeScoreCategory,
@@ -36,23 +37,66 @@ function CategoryLabel({ category }: { category: YahtzeeScoreCategory | "upperBo
   );
 }
 
+function movePlayer(players: YahtzeePlayerView[], playerId: string, direction: -1 | 1): string[] | null {
+  const index = players.findIndex((player) => player.id === playerId);
+  const nextIndex = index + direction;
+  if (index < 0 || nextIndex < 0 || nextIndex >= players.length) {
+    return null;
+  }
+  const next = players.map((player) => player.id);
+  const [moved] = next.splice(index, 1);
+  next.splice(nextIndex, 0, moved!);
+  return next;
+}
+
 export function YahtzeeScorecard({
   players,
+  canReorder = false,
   onScore,
   onRemove,
+  onReorder,
+  onRename,
 }: {
   players: YahtzeePlayerView[];
+  canReorder?: boolean;
   onScore: (playerId: string, category: YahtzeeScoreCategory, value: number | null) => void;
   onRemove?: (playerId: string) => void;
+  onReorder?: (playerIds: string[]) => void;
+  onRename?: (playerId: string, displayName: string) => void;
 }) {
   const [editing, setEditing] = useState<Editing>(null);
   const [draft, setDraft] = useState("");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const renameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [editing]);
+
+  useEffect(() => {
+    renameRef.current?.focus();
+    renameRef.current?.select();
+  }, [renamingId]);
+
+  function startRename(player: YahtzeePlayerView) {
+    if (!player.canRename || !onRename) {
+      return;
+    }
+    setRenamingId(player.id);
+    setRenameDraft(player.displayName);
+  }
+
+  function commitRename(player: YahtzeePlayerView) {
+    const next = renameDraft.trim();
+    setRenamingId(null);
+    if (next && next !== player.displayName) {
+      onRename?.(player.id, next);
+    }
+  }
 
   function startEdit(player: YahtzeePlayerView, category: YahtzeeScoreCategory) {
     if (!player.canEdit) {
@@ -128,15 +172,118 @@ export function YahtzeeScorecard({
               <th className="sticky left-0 z-10 bg-[#0b1020] px-4 py-3 text-left text-[11px] font-semibold tracking-[0.18em] text-slate-400">
                 CATEGORY
               </th>
-              {players.map((player) => (
-                <th key={player.id} className="min-w-[5.5rem] px-2 py-3 text-center">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#1a2140] px-2.5 py-1 text-sm font-semibold text-violet-300">
-                    {player.displayName}
+              {players.map((player, index) => (
+                <th
+                  key={player.id}
+                  className={`${canReorder ? "min-w-[9.5rem]" : "min-w-[5.5rem]"} px-2 py-3 text-center ${draggingId === player.id ? "opacity-60" : ""}`}
+                  draggable={canReorder && renamingId !== player.id}
+                  onDragStart={(event) => {
+                    if (!canReorder || renamingId === player.id) {
+                      return;
+                    }
+                    setDraggingId(player.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", player.id);
+                  }}
+                  onDragOver={(event) => {
+                    if (canReorder) {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                    }
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const fromId = event.dataTransfer.getData("text/plain") || draggingId;
+                    setDraggingId(null);
+                    if (!canReorder || !fromId || fromId === player.id || !onReorder) {
+                      return;
+                    }
+                    const next = players.map((row) => row.id);
+                    const fromIndex = next.indexOf(fromId);
+                    const toIndex = next.indexOf(player.id);
+                    if (fromIndex < 0 || toIndex < 0) {
+                      return;
+                    }
+                    next.splice(fromIndex, 1);
+                    next.splice(toIndex, 0, fromId);
+                    onReorder(next);
+                  }}
+                  onDragEnd={() => setDraggingId(null)}
+                >
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#1a2140] px-2 py-1 text-sm font-semibold text-violet-300">
+                    {canReorder ? (
+                      <button
+                        type="button"
+                        className="text-slate-500 hover:text-white disabled:opacity-30"
+                        aria-label={`Move ${player.displayName} left`}
+                        disabled={index === 0}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={() => {
+                          const next = movePlayer(players, player.id, -1);
+                          if (next) {
+                            onReorder?.(next);
+                          }
+                        }}
+                      >
+                        <ChevronLeft className="size-3.5" />
+                      </button>
+                    ) : null}
+                    {canReorder ? <GripVertical className="size-3.5 cursor-grab text-slate-500" aria-hidden /> : null}
+                    {renamingId === player.id ? (
+                      <input
+                        ref={renameRef}
+                        value={renameDraft}
+                        maxLength={YAHTZEE_NAME_MAX}
+                        aria-label={`Rename ${player.displayName}`}
+                        className="w-20 bg-transparent text-center text-sm font-semibold text-violet-200 outline-none"
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onChange={(event) => setRenameDraft(event.target.value)}
+                        onBlur={() => commitRename(player)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.currentTarget.blur();
+                          }
+                          if (event.key === "Escape") {
+                            setRenamingId(null);
+                          }
+                        }}
+                      />
+                    ) : player.canRename ? (
+                      <button
+                        type="button"
+                        className="hover:text-white"
+                        aria-label={`Rename ${player.displayName}`}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={() => startRename(player)}
+                      >
+                        {player.displayName}
+                      </button>
+                    ) : (
+                      player.displayName
+                    )}
+                    {canReorder ? (
+                      <button
+                        type="button"
+                        className="text-slate-500 hover:text-white disabled:opacity-30"
+                        aria-label={`Move ${player.displayName} right`}
+                        disabled={index === players.length - 1}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={() => {
+                          const next = movePlayer(players, player.id, 1);
+                          if (next) {
+                            onReorder?.(next);
+                          }
+                        }}
+                      >
+                        <ChevronRight className="size-3.5" />
+                      </button>
+                    ) : null}
                     {player.canRemove && onRemove ? (
                       <button
                         type="button"
                         className="text-slate-500 hover:text-white"
                         aria-label={`Remove ${player.displayName}`}
+                        onMouseDown={(event) => event.stopPropagation()}
                         onClick={() => onRemove(player.id)}
                       >
                         <X className="size-3.5" />

@@ -112,6 +112,15 @@ export function cleanYahtzeeName(value: string): string {
   return value.trim().replace(/\s+/g, " ").slice(0, YAHTZEE_NAME_MAX);
 }
 
+export function yahtzeeFirstName(input: { givenName?: string | null; displayName?: string | null }): string {
+  const given = cleanYahtzeeName(input.givenName ?? "");
+  if (given) {
+    return given;
+  }
+  const display = cleanYahtzeeName(input.displayName ?? "");
+  return display.split(" ")[0] || "Player";
+}
+
 export function parseYahtzeeCard(value: unknown): YahtzeeCard {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {};

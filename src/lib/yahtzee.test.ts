@@ -6,12 +6,18 @@ import {
   parseYahtzeeCard,
   upperBonus,
   upperTotal,
+  yahtzeeFirstName,
   yahtzeePath,
 } from "@/lib/yahtzee";
 
 describe("yahtzee scoring", () => {
   it("builds a play path from a 4-letter code", () => {
     expect(yahtzeePath(" abcd ")).toBe("/games/yahtzee/ABCD");
+  });
+
+  it("uses the first name for family players", () => {
+    expect(yahtzeeFirstName({ givenName: "Cambry", displayName: "Cambry Baddley" })).toBe("Cambry");
+    expect(yahtzeeFirstName({ givenName: "", displayName: "Uncle Bob" })).toBe("Uncle");
   });
 
   it("accepts only legal box scores", () => {

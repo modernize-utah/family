@@ -1,6 +1,7 @@
 import { metric } from "@vercel/functions";
 import {
   YAHTZEE_MAX_PLAYERS,
+  YAHTZEE_NAME_MAX,
   cleanYahtzeeName,
   grandTotal,
   isAllowedYahtzeeScore,
@@ -11,6 +12,7 @@ import {
   normalizeGameCode,
   upperBonus,
   upperTotal,
+  yahtzeeFirstName,
   yahtzeePath,
   type YahtzeeScoreCategory,
 } from "@/lib/yahtzee";
@@ -80,7 +82,9 @@ const records: YahtzeeRepository = {
 async function defaultPersonName(userId: string): Promise<string> {
   return withScope({ type: "user", userId }, async (db) => {
     const person = await findPersonRowInScope(db, userId);
-    return person ? asString(person.displayName) || asString(person.givenName) || "Player" : "Player";
+    return person
+      ? yahtzeeFirstName({ givenName: asString(person.givenName), displayName: asString(person.displayName) })
+      : "Player";
   });
 }
 
@@ -158,6 +162,8 @@ function presentState(snapshot: YahtzeeSnapshot, code: string, player: PlayerRow
       ? { id: player.id, displayName: player.displayName, isHost: player.isHost, total: player.score }
       : null,
     canManagePlayers: host && snapshot.game.yahtzeeMode === "host" && !finished,
+    canReorderPlayers: host && !finished && snapshot.players.length > 1,
+    canRenamePlayers: host && !finished,
     canFinish: host && !finished,
     familyMembers: host && snapshot.game.yahtzeeMode === "host" ? snapshot.game.yahtzeeRoster : [],
     players: sortedPlayers(snapshot).map((row) => {
@@ -171,6 +177,7 @@ function presentState(snapshot: YahtzeeSnapshot, code: string, player: PlayerRow
         you: player?.id === row.id,
         canEdit: canEditPlayer(snapshot, player, row.id),
         canRemove: host && snapshot.game.yahtzeeMode === "host" && !row.isHost && !finished,
+        canRename: host && !finished,
         scores,
         upperTotal: upperTotal(scores),
         upperBonus: upperBonus(scores),
@@ -292,18 +299,41 @@ export function createYahtzeeService(store: YahtzeeRepository = records, deps: Y
     }
   }
 
+  function nameTaken(snapshot: YahtzeeSnapshot, displayName: string, exceptPlayerId?: string): boolean {
+    const needle = displayName.toLowerCase();
+    return snapshot.players.some(
+      (player) => player.id !== exceptPlayerId && player.displayName.toLowerCase() === needle,
+    );
+  }
+
+  function uniqueDisplayName(snapshot: YahtzeeSnapshot, desired: string): string {
+    const base = cleanYahtzeeName(desired) || "Player";
+    if (!nameTaken(snapshot, base)) {
+      return base;
+    }
+    for (let index = 2; index < 100; index += 1) {
+      const suffix = ` ${index}`;
+      const candidate = `${base.slice(0, Math.max(1, YAHTZEE_NAME_MAX - suffix.length))}${suffix}`;
+      if (!nameTaken(snapshot, candidate)) {
+        return candidate;
+      }
+    }
+    throw new ValidationError("That name is already on the card");
+  }
+
   function addPlayer(
     snapshot: YahtzeeSnapshot,
-    input: { displayName: string; personId: string | null; tokenHash: string; isHost?: boolean },
+    input: { displayName: string; personId: string | null; tokenHash: string; isHost?: boolean; uniquify?: boolean },
   ): PlayerRow {
     if (snapshot.players.length >= YAHTZEE_MAX_PLAYERS) {
       throw new ValidationError("This score card is full");
     }
-    const displayName = cleanYahtzeeName(input.displayName);
-    if (!displayName) {
-      throw new ValidationError("Enter a display name");
+    const requested = cleanYahtzeeName(input.displayName);
+    if (!requested) {
+      throw new ValidationError("Enter a first name");
     }
-    if (snapshot.players.some((player) => player.displayName.toLowerCase() === displayName.toLowerCase())) {
+    const displayName = input.uniquify ? uniqueDisplayName(snapshot, requested) : requested;
+    if (nameTaken(snapshot, displayName)) {
       throw new ValidationError("That name is already on the card");
     }
     if (input.personId && snapshot.players.some((player) => player.personId === input.personId)) {
@@ -460,6 +490,7 @@ export function createYahtzeeService(store: YahtzeeRepository = records, deps: Y
           displayName,
           personId,
           tokenHash: hashGameSecret(token),
+          uniquify: Boolean(personId),
         });
         bump(snapshot);
         await persist(hashGameCode(normalized), snapshot, expectedVersion);
@@ -493,6 +524,7 @@ export function createYahtzeeService(store: YahtzeeRepository = records, deps: Y
           displayName,
           personId,
           tokenHash: hashGameSecret(newPlayerToken()),
+          uniquify: Boolean(personId),
         });
         bump(snapshot);
         await persist(hash, snapshot, expectedVersion);
@@ -517,6 +549,54 @@ export function createYahtzeeService(store: YahtzeeRepository = records, deps: Y
         }
         snapshot.players = snapshot.players.filter((row) => row.id !== playerId);
         delete snapshot.game.yahtzeeScores[playerId];
+        bump(snapshot);
+        await persist(hash, snapshot, expectedVersion);
+        return presentState(snapshot, normalized, player);
+      });
+    },
+
+    async renamePlayer(code: string, token: string | null, playerId: string, displayNameInput: string) {
+      return withRetry(async () => {
+        const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
+        requireHost(player);
+        requireOpen(snapshot);
+        const target = snapshot.players.find((row) => row.id === playerId);
+        if (!target) {
+          throw new NotFoundError("Player not found");
+        }
+        const displayName = cleanYahtzeeName(displayNameInput);
+        if (!displayName) {
+          throw new ValidationError("Enter a first name");
+        }
+        if (nameTaken(snapshot, displayName, target.id)) {
+          throw new ValidationError("That name is already on the card");
+        }
+        target.displayName = displayName;
+        bump(snapshot);
+        await persist(hash, snapshot, expectedVersion);
+        return presentState(snapshot, normalized, player);
+      });
+    },
+
+    async reorderPlayers(code: string, token: string | null, playerIds: string[]) {
+      return withRetry(async () => {
+        const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);
+        requireHost(player);
+        requireOpen(snapshot);
+        const currentIds = snapshot.players.map((row) => row.id);
+        if (
+          playerIds.length !== currentIds.length ||
+          new Set(playerIds).size !== playerIds.length ||
+          playerIds.some((id) => !currentIds.includes(id))
+        ) {
+          throw new ValidationError("Send every player once in the new order");
+        }
+        playerIds.forEach((id, index) => {
+          const row = snapshot.players.find((playerRow) => playerRow.id === id);
+          if (row) {
+            row.joinOrder = index + 1;
+          }
+        });
         bump(snapshot);
         await persist(hash, snapshot, expectedVersion);
         return presentState(snapshot, normalized, player);

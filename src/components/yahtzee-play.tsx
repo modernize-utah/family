@@ -102,6 +102,8 @@ export function YahtzeePlay({ code }: { code: string }) {
               {state.mode === "players"
                 ? "Each player joins with the 4-letter code and fills in their own scores."
                 : "The scorekeeper fills in every column. Anyone with the code can watch."}
+              {state.canRenamePlayers ? " Click a name on the card to change it." : ""}
+              {state.canReorderPlayers ? " Drag a name or use the arrows to change column order." : ""}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-4">
@@ -119,7 +121,7 @@ export function YahtzeePlay({ code }: { code: string }) {
         <Card size="sm">
           <CardHeader>
             <CardTitle>Join this score card</CardTitle>
-            <CardDescription>Guests enter a display name. Signed-in family members can join with a blank name.</CardDescription>
+            <CardDescription>Guests enter a first name. Signed-in family members can join with a blank name.</CardDescription>
           </CardHeader>
           <CardContent>
             <form
@@ -130,13 +132,13 @@ export function YahtzeePlay({ code }: { code: string }) {
               }}
             >
               <div className="space-y-1">
-                <Label htmlFor="yahtzee-join-name">Display name</Label>
+                <Label htmlFor="yahtzee-join-name">First name</Label>
                 <Input
                   id="yahtzee-join-name"
                   value={joinName}
                   onChange={(event) => setJoinName(event.target.value)}
                   maxLength={24}
-                  placeholder="Your name"
+                  placeholder="Your first name"
                 />
               </div>
               <Button type="submit" disabled={action.isPending}>
@@ -151,7 +153,10 @@ export function YahtzeePlay({ code }: { code: string }) {
         <Card size="sm">
           <CardHeader>
             <CardTitle>Players</CardTitle>
-            <CardDescription>Add family members or guests by display name. You fill in every score.</CardDescription>
+            <CardDescription>
+              Add family members by first name, or guests by the name you choose. Click a name on the card to change it.
+              Drag a name or use the arrows to change column order. You fill in every score.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {availableMembers.length > 0 ? (
@@ -180,13 +185,13 @@ export function YahtzeePlay({ code }: { code: string }) {
               }}
             >
               <div className="space-y-1">
-                <Label htmlFor="yahtzee-guest-name">Guest display name</Label>
+                <Label htmlFor="yahtzee-guest-name">Guest first name</Label>
                 <Input
                   id="yahtzee-guest-name"
                   value={guestName}
                   onChange={(event) => setGuestName(event.target.value)}
                   maxLength={24}
-                  placeholder="Guest name"
+                  placeholder="Guest first name"
                 />
               </div>
               <Button type="submit" size="sm" disabled={action.isPending || !guestName.trim()}>
@@ -205,10 +210,13 @@ export function YahtzeePlay({ code }: { code: string }) {
 
       <YahtzeeScorecard
         players={state.players}
+        canReorder={state.canReorderPlayers}
         onScore={(playerId, category: YahtzeeScoreCategory, value) =>
           action.mutate({ action: "score", playerId, category, value })
         }
         onRemove={(playerId) => action.mutate({ action: "remove-player", playerId })}
+        onReorder={(playerIds) => action.mutate({ action: "reorder", playerIds })}
+        onRename={(playerId, displayName) => action.mutate({ action: "rename", playerId, displayName })}
       />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </main>

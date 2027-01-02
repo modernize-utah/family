@@ -3,7 +3,7 @@ import { hashGameCode, hashGameSecret } from "@/server/games/crypto";
 import { createYahtzeeService, type YahtzeeRepository } from "@/server/games/yahtzee-service";
 import type { YahtzeeSnapshot } from "@/server/games/yahtzee-types";
 import type { MemberScoreRow } from "@/server/games/types";
-import { ConflictError, ForbiddenError } from "@/server/tenancy/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/server/tenancy/errors";
 
 const actor: Actor = {
   userId: "user_host",
@@ -121,6 +121,19 @@ describe("yahtzee service", () => {
       value: 50,
     });
     expect(scored.players.find((player) => player.id === guest!.id)?.total).toBe(50);
+
+    const reordered = await games.reorderPlayers(created.code, created.token, [
+      guest!.id,
+      created.state.you!.id,
+      withMom.players.find((player) => player.displayName === "Mom")!.id,
+    ]);
+    expect(reordered.players.map((player) => player.displayName)).toEqual(["Uncle Bob", "Jason", "Mom"]);
+    expect(reordered.players.find((player) => player.id === guest!.id)?.scores.yahtzee).toBe(50);
+    await expect(games.reorderPlayers(created.code, created.token, [guest!.id])).rejects.toBeInstanceOf(ValidationError);
+
+    const renamed = await games.renamePlayer(created.code, created.token, guest!.id, "Bob");
+    expect(renamed.players.find((player) => player.id === guest!.id)?.displayName).toBe("Bob");
+    expect(renamed.canRenamePlayers).toBe(true);
   });
 
   it("lets joined players fill only their own column", async () => {
@@ -145,6 +158,16 @@ describe("yahtzee service", () => {
       value: 20,
     });
     expect(scored.players.find((player) => player.id === cambry!.id)?.scores.chance).toBe(20);
+
+    await expect(games.reorderPlayers(created.code, joined.token, [cambry!.id, created.state.you!.id])).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(games.renamePlayer(created.code, joined.token, cambry!.id, "Cam")).rejects.toBeInstanceOf(ForbiddenError);
+    const renamed = await games.renamePlayer(created.code, created.token, cambry!.id, "Cam");
+    expect(renamed.players.find((player) => player.id === cambry!.id)?.displayName).toBe("Cam");
+    const hostOrder = await games.reorderPlayers(created.code, created.token, [cambry!.id, created.state.you!.id]);
+    expect(hostOrder.players.map((player) => player.displayName)).toEqual(["Cam", "Jason"]);
+    expect(hostOrder.canReorderPlayers).toBe(true);
   });
 
   it("records member scores when the host finishes", async () => {

@@ -35,6 +35,7 @@ export type YahtzeePlayerView = {
   you: boolean;
   canEdit: boolean;
   canRemove: boolean;
+  canRename: boolean;
   scores: YahtzeeScores;
   upperTotal: number;
   upperBonus: number;
@@ -52,6 +53,8 @@ export type YahtzeeState = {
   playerCount: number;
   you: { id: string; displayName: string; isHost: boolean; total: number } | null;
   canManagePlayers: boolean;
+  canReorderPlayers: boolean;
+  canRenamePlayers: boolean;
   canFinish: boolean;
   familyMembers: YahtzeeRosterPerson[];
   players: YahtzeePlayerView[];

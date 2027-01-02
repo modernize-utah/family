@@ -97,6 +97,22 @@ export async function POST(request: Request, context: Context) {
       const state = await games.removePlayer(code, token, typeof body.playerId === "string" ? body.playerId : "");
       return json({ state });
     }
+    if (action === "rename") {
+      const state = await games.renamePlayer(
+        code,
+        token,
+        typeof body.playerId === "string" ? body.playerId : "",
+        typeof body.displayName === "string" ? body.displayName : "",
+      );
+      return json({ state });
+    }
+    if (action === "reorder") {
+      const playerIds = Array.isArray(body.playerIds)
+        ? body.playerIds.filter((id): id is string => typeof id === "string")
+        : [];
+      const state = await games.reorderPlayers(code, token, playerIds);
+      return json({ state });
+    }
     if (action === "score") {
       const value = body.value === null ? null : typeof body.value === "number" ? body.value : Number.NaN;
       const state = await games.setScore(code, token, {
