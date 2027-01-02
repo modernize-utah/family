@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
+import { StopGameButton, stopPlayGame } from "@/components/stop-game-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -237,9 +238,21 @@ export function KnowMePlay({ code }: { code: string }) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
-      <div>
-        <p className="text-sm text-muted-foreground">Know Me?</p>
-        <h1 className="text-3xl font-semibold tracking-[0.3em]">{normalized}</h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm text-muted-foreground">Know Me?</p>
+          <h1 className="text-3xl font-semibold tracking-[0.3em]">{normalized}</h1>
+        </div>
+        {state.you?.isHost && state.phase !== "finished" ? (
+          <StopGameButton
+            pending={action.isPending}
+            onStop={() => {
+              void stopPlayGame(`/api/games/know-me/${normalized}`)
+                .then(() => router.push("/games"))
+                .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not stop the game"));
+            }}
+          />
+        ) : null}
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 

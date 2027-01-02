@@ -78,7 +78,7 @@ function memoryStore(): GamesRepository & { scores: MemberScoreRow[]; snapshot: 
       return scores;
     },
     async listOpen() {
-      if (!snapshot || snapshot.game.status !== "lobby" || snapshot.game.phase !== "lobby") {
+      if (!snapshot || (snapshot.game.status !== "lobby" && snapshot.game.status !== "playing")) {
         return [];
       }
       const host = snapshot.players.find((player) => player.isHost);
@@ -91,9 +91,21 @@ function memoryStore(): GamesRepository & { scores: MemberScoreRow[]; snapshot: 
           playerCount: snapshot.players.length,
           code: "ABCD",
           path: "/games/mindreader/ABCD",
+          status: snapshot.game.status === "playing" ? ("playing" as const) : ("lobby" as const),
           createdAt: snapshot.game.createdAt,
         },
       ];
+    },
+    async stopOpen(_userId, _familyIds, gameId) {
+      if (!snapshot || snapshot.game.id !== gameId) {
+        return false;
+      }
+      if (snapshot.game.status !== "lobby" && snapshot.game.status !== "playing") {
+        return false;
+      }
+      snapshot.game.status = "expired";
+      snapshot.game.phase = "finished";
+      return true;
     },
     async readAttempt() {
       return null;
@@ -264,7 +276,12 @@ describe("Mindreader service", () => {
     });
     await games.join(created.code, { displayName: "Sam" });
     await games.start(created.code, created.token);
+    await expect(games.listOpen(actor)).resolves.toEqual({
+      games: [expect.objectContaining({ title: "Mindreader", status: "playing", playerCount: 2 })],
+    });
+    await games.stopOpen(actor, "game_1");
     await expect(games.listOpen(actor)).resolves.toEqual({ games: [] });
+    await expect(games.publicState(created.code, created.token)).rejects.toThrow("Game not found");
   });
 
   it("hides clue authors, keeps player colors, and lets the host sync results", async () => {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dices } from "lucide-react";
 import { GameJoinForm } from "@/components/game-join-form";
+import { StopGameButton } from "@/components/stop-game-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
@@ -175,6 +176,12 @@ export function GamesPanel() {
       router.push(created.path);
     },
   });
+  const stopGame = useMutation({
+    mutationFn: (gameId: string) => api<{ stopped: boolean }>(`/api/v1/games/${gameId}/stop`, { method: "POST" }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["games"] });
+    },
+  });
   const lobbies = openGames.data?.games ?? [];
 
   return (
@@ -189,25 +196,30 @@ export function GamesPanel() {
         <Card size="sm">
           <CardHeader>
             <CardTitle>Open games</CardTitle>
-            <CardDescription>Join a family game that has not started yet.</CardDescription>
+            <CardDescription>Join or open a family game that is still going. Remove a game to stop it.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-1">
             {lobbies.map((game) => (
-              <Link
-                key={game.id}
-                href={game.path}
-                className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-muted"
-              >
-                <span className="min-w-0">
-                  <span className="font-medium">{game.title}</span>
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {game.hostName} hosting · {game.playerCount} {game.playerCount === 1 ? "player" : "players"}
+              <div key={game.id} className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-muted">
+                <Link href={game.path} className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="font-medium">{game.title}</span>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {game.hostName} hosting · {game.playerCount} {game.playerCount === 1 ? "player" : "players"}
+                      {game.status === "playing" ? " · playing" : ""}
+                    </span>
                   </span>
-                </span>
-                <span className="shrink-0 text-sm font-medium text-primary">Join</span>
-              </Link>
+                  <span className="shrink-0 text-sm font-medium text-primary">{game.status === "playing" ? "Open" : "Join"}</span>
+                </Link>
+                <StopGameButton
+                  label="Remove"
+                  pending={stopGame.isPending}
+                  onStop={() => stopGame.mutate(game.id)}
+                />
+              </div>
             ))}
+            {stopGame.error ? <p className="px-2 text-sm text-destructive">{stopGame.error.message}</p> : null}
           </CardContent>
         </Card>
       ) : null}

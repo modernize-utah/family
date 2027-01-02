@@ -36,6 +36,7 @@ export type OpenFamilyGame = {
   playerCount: number;
   code: string;
   path: string;
+  status: "lobby" | "playing";
   createdAt: string;
 };
 

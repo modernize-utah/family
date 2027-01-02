@@ -117,6 +117,9 @@ export async function POST(request: Request, context: Context) {
     if (action === "advance") {
       return json({ state: await games.advance(code, token) });
     }
+    if (action === "stop") {
+      return json(await games.stop(code, token));
+    }
     if (action === "rematch") {
       const created = await games.rematch(code, token, actor);
       return json(

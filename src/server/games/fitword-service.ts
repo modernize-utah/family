@@ -1341,6 +1341,21 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
       return presentFitwordState(snapshot, normalized, player);
     },
 
+    async stop(code: string, token: string | null) {
+      const { snapshot, player, hash, expectedVersion } = await sync(code, token);
+      if (!player?.isHost) {
+        throw new ForbiddenError("Only the host can stop the game");
+      }
+      if (snapshot.game.status === "finished") {
+        throw new ConflictError("This game is already finished");
+      }
+      snapshot.game.status = "expired";
+      snapshot.game.phase = "finished";
+      bump(snapshot);
+      await persist(hash, snapshot, expectedVersion);
+      return { stopped: true as const };
+    },
+
     async rematch(code: string, token: string | null, actor: Actor | null) {
       const { snapshot, player, expectedVersion } = await sync(code, token);
       if (!player?.isHost) {
@@ -1387,6 +1402,7 @@ export function createFitwordService(store: FitwordRepository = records, deps: F
     ) => withRetry(() => api.submitIdentify(code, token, input)),
     advance: (code: string, token: string | null) => withRetry(() => api.advance(code, token)),
     rematch: (code: string, token: string | null, actor: Actor | null) => withRetry(() => api.rematch(code, token, actor)),
+    stop: (code: string, token: string | null) => withRetry(() => api.stop(code, token)),
   };
 }
 

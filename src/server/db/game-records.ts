@@ -382,10 +382,7 @@ export async function listOpenFamilyGames(userId: string, familyIds: string[], n
         familyId: { in: familyIds },
         expiresAt: { gt: now },
         joinCode: { not: "" },
-        OR: [
-          { status: "lobby", phase: "lobby" },
-          { gameType: "yahtzee", status: { in: ["lobby", "playing"] } },
-        ],
+        status: { in: ["lobby", "playing"] },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -404,6 +401,7 @@ export async function listOpenFamilyGames(userId: string, familyIds: string[], n
           hostPersonId: asString(row.hostPersonId),
           code,
           path,
+          status: asString(row.status, "lobby") === "playing" ? ("playing" as const) : ("lobby" as const),
           createdAt: asIso(row.createdAt) ?? "",
         },
       ];
@@ -425,9 +423,37 @@ export async function listOpenFamilyGames(userId: string, familyIds: string[], n
         playerCount: seated.length,
         code: game.code,
         path: game.path,
+        status: game.status,
         createdAt: game.createdAt,
       };
     });
+  });
+}
+
+export async function stopFamilyGame(
+  userId: string,
+  familyIds: string[],
+  gameId: string,
+  now: Date,
+): Promise<boolean> {
+  if (familyIds.length === 0 || !gameId) {
+    return false;
+  }
+  return withScope({ type: "user", userId }, async (db) => {
+    const updated = await db.game.updateMany({
+      where: {
+        id: gameId,
+        familyId: { in: familyIds },
+        status: { in: ["lobby", "playing"] },
+        expiresAt: { gt: now },
+      },
+      data: {
+        status: "expired",
+        phase: "finished",
+        updatedAt: now,
+      },
+    });
+    return Boolean(updated && typeof updated === "object" && "count" in updated && updated.count === 1);
   });
 }
 

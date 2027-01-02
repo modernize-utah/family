@@ -122,6 +122,9 @@ export async function POST(request: Request, context: Context) {
       });
       return json({ state });
     }
+    if (action === "stop") {
+      return json(await games.stop(code, token));
+    }
     if (action === "finish") {
       return json({ state: await games.finish(code, token) });
     }

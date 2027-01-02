@@ -38,6 +38,7 @@ import {
   MINDREADER_STALE_SAVE,
   readJoinAttempt,
   saveGameSnapshot,
+  stopFamilyGame,
   writeJoinAttempt,
 } from "@/server/db/game-records";
 import { loadViewerPersonId } from "@/server/privacy/graph";
@@ -69,6 +70,7 @@ export type GamesRepository = {
   insertScores(hash: string, rows: MemberScoreRow[]): Promise<void>;
   listScores(userId: string, familyIds: string[]): Promise<MemberScoreRow[]>;
   listOpen(userId: string, familyIds: string[], now: Date): Promise<OpenFamilyGame[]>;
+  stopOpen(userId: string, familyIds: string[], gameId: string, now: Date): Promise<boolean>;
   readAttempt(hash: string, ipHash: string): Promise<Record<string, unknown> | null>;
   writeAttempt(
     hash: string,
@@ -93,6 +95,7 @@ const records: GamesRepository = {
   insertScores: insertMemberScores,
   listScores: listMemberScores,
   listOpen: listOpenFamilyGames,
+  stopOpen: stopFamilyGame,
   readAttempt: readJoinAttempt,
   writeAttempt: writeJoinAttempt,
 };
@@ -579,6 +582,23 @@ export function createGamesService(store: GamesRepository = records, deps: Games
       }
     },
 
+    async stopOpen(actor: Actor, gameId: string) {
+      const startedAt = Date.now();
+      try {
+        const member = await requireMember(actor);
+        const familyIds = await deps.listFamilyIds(member.userId);
+        const stopped = await store.stopOpen(member.userId, familyIds, gameId, deps.now());
+        if (!stopped) {
+          throw new NotFoundError("Game not found");
+        }
+        record("games.open.stop", "success", startedAt);
+        return { stopped: true };
+      } catch (error) {
+        record("games.open.stop", "error", startedAt);
+        throw error;
+      }
+    },
+
     async scores(actor: Actor) {
       const member = await requireMember(actor);
       const familyIds = await deps.listFamilyIds(member.userId);
@@ -881,6 +901,23 @@ export function createGamesService(store: GamesRepository = records, deps: Games
         bump(snapshot);
         await persist(hash, snapshot, expectedVersion);
         return presentState(snapshot, normalized, player);
+      });
+    },
+
+    async stop(code: string, token: string | null) {
+      return withRetry(async () => {
+        const { snapshot, player, hash, expectedVersion } = await sync(code, token);
+        if (!player?.isHost) {
+          throw new ForbiddenError("Only the host can stop the game");
+        }
+        if (snapshot.game.status === "finished") {
+          throw new ConflictError("This game is already finished");
+        }
+        snapshot.game.status = "expired";
+        snapshot.game.phase = "finished";
+        bump(snapshot);
+        await persist(hash, snapshot, expectedVersion);
+        return { stopped: true as const };
       });
     },
 

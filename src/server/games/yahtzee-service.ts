@@ -643,6 +643,19 @@ export function createYahtzeeService(store: YahtzeeRepository = records, deps: Y
       });
     },
 
+    async stop(code: string, token: string | null) {
+      return withRetry(async () => {
+        const { snapshot, player, hash, expectedVersion } = await sync(code, token);
+        requireHost(player);
+        requireOpen(snapshot);
+        snapshot.game.status = "expired";
+        snapshot.game.phase = "finished";
+        bump(snapshot);
+        await persist(hash, snapshot, expectedVersion);
+        return { stopped: true as const };
+      });
+    },
+
     async finish(code: string, token: string | null) {
       return withRetry(async () => {
         const { snapshot, player, hash, code: normalized, expectedVersion } = await sync(code, token);

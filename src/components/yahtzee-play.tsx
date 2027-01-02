@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { StopGameButton, stopPlayGame } from "@/components/stop-game-button";
 import QRCode from "qrcode";
 import { YahtzeeScorecard } from "@/components/yahtzee-scorecard";
 import { Button } from "@/components/ui/button";
@@ -29,6 +31,7 @@ async function playRequest(code: string, init?: RequestInit): Promise<YahtzeeSta
 }
 
 export function YahtzeePlay({ code }: { code: string }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const normalized = normalizeGameCode(code);
   const [error, setError] = useState("");
@@ -88,9 +91,19 @@ export function YahtzeePlay({ code }: { code: string }) {
           </p>
         </div>
         {state.canFinish ? (
-          <Button size="sm" variant="outline" onClick={() => action.mutate({ action: "finish" })} disabled={action.isPending}>
-            Finish game
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <StopGameButton
+              pending={action.isPending}
+              onStop={() => {
+                void stopPlayGame(`/api/games/yahtzee/${normalized}`)
+                  .then(() => router.push("/games"))
+                  .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Could not stop the game"));
+              }}
+            />
+            <Button size="sm" variant="outline" onClick={() => action.mutate({ action: "finish" })} disabled={action.isPending}>
+              Finish game
+            </Button>
+          </div>
         ) : null}
       </div>
 

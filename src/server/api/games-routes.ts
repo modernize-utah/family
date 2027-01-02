@@ -48,6 +48,11 @@ export function registerGamesRoutes(
     handle(async (service, actor, c) => c.json(await service.listOpen(actor))),
   );
 
+  app.post(
+    "/games/:gameId/stop",
+    handle(async (service, actor, c) => c.json(await service.stopOpen(actor, c.req.param("gameId") ?? ""))),
+  );
+
   app.get(
     "/games/mindreader/scores",
     handle(async (service, actor, c) => c.json(await service.scores(actor))),

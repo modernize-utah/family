@@ -186,4 +186,18 @@ describe("yahtzee service", () => {
     expect(hashGameCode(created.code)).toBe(store.snapshot?.game.codeHash);
     expect(hashGameSecret(created.token)).toBe(store.snapshot?.players[0]?.tokenHash);
   });
+
+  it("lets the host stop an open score card without recording scores", async () => {
+    const store = memoryStore();
+    const games = service(store);
+    const created = await games.createYahtzee(actor, "host");
+    await games.setScore(created.code, created.token, {
+      playerId: created.state.you!.id,
+      category: "sixes",
+      value: 24,
+    });
+    await expect(games.stop(created.code, created.token)).resolves.toEqual({ stopped: true });
+    expect(store.scores).toHaveLength(0);
+    await expect(games.publicState(created.code, created.token)).rejects.toThrow("Game not found");
+  });
 });
