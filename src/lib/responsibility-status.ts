@@ -181,5 +181,8 @@ export function canToggleItem(item: ResponsibilityItem, viewerId: string, canHel
   if (!task) {
     return !turn.requiresCheck && turn.slots.length === 0;
   }
+  if (canHelp && item.personId !== viewerId) {
+    return true;
+  }
   return item.status === "done" || item.status === "ready" || taskChecklistComplete(turn, task, item.personId);
 }

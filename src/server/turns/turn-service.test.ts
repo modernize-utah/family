@@ -441,6 +441,96 @@ describe("turn service", () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it("lets a parent mark a member task done before the member checks the checklist", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      trackCompletion: true,
+      trackIfDone: true,
+      requiresCheck: false,
+      tasks: [
+        {
+          id: "task_1",
+          title: "Bathroom",
+          instructions: "",
+          position: 0,
+          checklist: [{ id: "item_1", title: "Tub", position: 0 }],
+        },
+      ],
+      checklistChecks: [],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Bathroom", personId: "person_ben", personName: "Ben" },
+      ],
+    });
+    const service = createTurnService();
+    await expect(
+      service.checkTask(actor, "family_1", "family-prayer", {
+        taskId: "task_1",
+        personId: "person_ben",
+        done: true,
+      }),
+    ).resolves.toMatchObject({ id: "turn_1" });
+    expect(upsertTurnTaskChecklistCheck).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ itemId: "item_1", personId: "person_ben", done: true, checkedByPersonId: "person_ada" }),
+    );
+    expect(upsertTurnTaskCheck).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ taskId: "task_1", personId: "person_ben", done: true }),
+    );
+  });
+
+  it("lets a parent approve a checklist task the member has not checked", async () => {
+    jest.mocked(getTurnForUser).mockResolvedValue({
+      ...turn,
+      kind: "responsibility",
+      trackCompletion: true,
+      trackIfDone: true,
+      requiresCheck: true,
+      tasks: [
+        {
+          id: "task_1",
+          title: "Toilet",
+          instructions: "",
+          position: 0,
+          checklist: [
+            { id: "item_1", title: "Flush", position: 0 },
+            { id: "item_2", title: "Wipe", position: 1 },
+          ],
+        },
+      ],
+      checklistChecks: [],
+      taskChecks: [],
+      currentAssignments: [
+        { slotId: null, slotName: null, taskId: "task_1", taskTitle: "Toilet", personId: "person_ben", personName: "Ben" },
+      ],
+    });
+    const service = createTurnService();
+    await service.reviewTask(actor, "family_1", "family-prayer", {
+      taskId: "task_1",
+      personId: "person_ben",
+      checkedItemIds: ["item_1", "item_2"],
+      approved: true,
+    });
+    expect(upsertTurnTaskChecklistCheck).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ itemId: "item_1", personId: "person_ben", done: true }),
+    );
+    expect(upsertTurnTaskChecklistCheck).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ itemId: "item_2", personId: "person_ben", done: true }),
+    );
+    expect(upsertTurnTaskCheck).toHaveBeenCalledWith(
+      "user_1",
+      "family_1",
+      expect.objectContaining({ taskId: "task_1", personId: "person_ben", done: true, verified: true }),
+    );
+  });
+
   it("rejects marking a checklist task done before every item is checked", async () => {
     jest.mocked(getTurnForUser).mockResolvedValue({
       ...turn,

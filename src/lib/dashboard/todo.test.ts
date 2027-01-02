@@ -43,6 +43,7 @@ describe("responsibility status", () => {
     expect(canToggleItem(item(), "bob", true)).toBe(true);
     expect(canToggleItem(item({ requiresCheck: true }), "ada", false)).toBe(false);
     expect(canToggleItem(item({ tasks: [{ ...task, checklist: [{ id: "c", title: "c", position: 0 }] }] }), "ada", false)).toBe(false);
+    expect(canToggleItem(item({ tasks: [{ ...task, checklist: [{ id: "c", title: "c", position: 0 }] }] }), "bob", true)).toBe(true);
   });
 });
 

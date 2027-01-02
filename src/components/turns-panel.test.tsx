@@ -220,6 +220,33 @@ describe("turns panel", () => {
     expect(screen.queryByText("Checklist for this task.")).toBeNull();
   });
 
+  it("lets a parent mark a member task ready before the member checks the checklist", () => {
+    currentTurn = {
+      ...slottedTurn,
+      tasks: [
+        {
+          id: "task_toilet",
+          title: "Toilet",
+          instructions: "",
+          position: 0,
+          checklist: [{ id: "item_flush", title: "Flush", position: 0 }],
+        },
+        { id: "task_tub", title: "Tub", instructions: "", position: 1, checklist: [] },
+      ],
+    };
+    render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
+    const ready = within(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement).getByRole("button", {
+      name: "Ready for Check",
+    });
+    expect(ready).toBeEnabled();
+    fireEvent.click(ready);
+    expect(mutateAsync).toHaveBeenCalledWith({
+      taskId: "task_toilet",
+      personId: "person_cambry",
+      done: true,
+    });
+  });
+
   it("lets a checker review the checklist and request fixes", () => {
     currentTurn = {
       ...slottedTurn,
@@ -282,6 +309,35 @@ describe("turns panel", () => {
       personId: "person_cambry",
       checkedItemIds: ["item_flush"],
       approved: false,
+    });
+  });
+
+  it("lets a parent approve a checklist the member has not checked", () => {
+    currentTurn = {
+      ...slottedTurn,
+      requiresCheck: true,
+      tasks: [
+        {
+          id: "task_toilet",
+          title: "Toilet",
+          instructions: "",
+          position: 0,
+          checklist: [{ id: "item_flush", title: "Flush", position: 0 }],
+        },
+        { id: "task_tub", title: "Tub", instructions: "", position: 1, checklist: [] },
+      ],
+      checklistChecks: [],
+    };
+    render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
+    fireEvent.click(within(screen.getByText("Cambry").closest(".rounded-lg.border") as HTMLElement).getByRole("button", { name: "Check" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByLabelText("Review Flush for Toilet"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approved" }));
+    expect(mutateAsync).toHaveBeenCalledWith({
+      taskId: "task_toilet",
+      personId: "person_cambry",
+      checkedItemIds: ["item_flush"],
+      approved: true,
     });
   });
 

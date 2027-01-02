@@ -733,7 +733,7 @@ function ResponsibilityTasks({
                   type="button"
                   size="sm"
                   variant={recorded?.done ? "outline" : "default"}
-                  disabled={!canMarkDone || check.isPending || (!recorded?.done && !checklistReady)}
+                  disabled={!canMarkDone || check.isPending || (assignee && !recorded?.done && !checklistReady)}
                   onClick={() => {
                     void check.mutateAsync({
                       taskId: card.task.id,
@@ -840,7 +840,7 @@ function ResponsibilityTasks({
               <Button
                 type="button"
                 variant={openRecorded?.done ? "secondary" : "default"}
-                disabled={!openCanMarkDone || check.isPending || (!openRecorded?.done && !openChecklistReady)}
+                disabled={!openCanMarkDone || check.isPending || (openAssignee && !openRecorded?.done && !openChecklistReady)}
                 onClick={() => {
                   void check.mutateAsync({
                     taskId: openTask.task.id,

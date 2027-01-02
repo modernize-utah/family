@@ -419,6 +419,32 @@ function checklistComplete(turn: Turn, taskId: string, personId: string): boolea
   );
 }
 
+async function markChecklistItemsDone(
+  userId: string,
+  familyId: string,
+  turn: Turn,
+  task: Turn["tasks"][number],
+  personId: string,
+  checkedByPersonId: string,
+  itemIds?: Iterable<string>,
+): Promise<void> {
+  const allowed = itemIds ? new Set(itemIds) : null;
+  for (const item of task.checklist) {
+    if (allowed && !allowed.has(item.id)) {
+      continue;
+    }
+    await upsertTurnTaskChecklistCheck(userId, familyId, {
+      turnId: turn.id,
+      taskId: task.id,
+      itemId: item.id,
+      roundNumber: turn.roundNumber,
+      personId,
+      done: true,
+      checkedByPersonId,
+    });
+  }
+}
+
 function parseDateOnlyValue(value: string | null): Date | null {
   return parseDateOnly(value);
 }
@@ -1083,6 +1109,7 @@ export function createTurnService() {
       }
       const editor = canManageFamilyMembers(membership);
       const verifying = Boolean(input.verified);
+      const helping = person.id !== input.personId && editor;
       if (verifying) {
         if (!turn.requiresCheck) {
           throw new ValidationError("This responsibility does not require a check");
@@ -1098,15 +1125,19 @@ export function createTurnService() {
           throw new ForbiddenError("Only the person accomplishing this responsibility can check its tasks");
         }
       }
-      if ((input.done || verifying) && !checklistComplete(turn, task.id, input.personId)) {
+      const completing = Boolean(input.done) || verifying;
+      if (completing && !helping && !verifying && !checklistComplete(turn, task.id, input.personId)) {
         throw new ValidationError("Check off every checklist item before this task can be done");
+      }
+      if (completing && (helping || verifying) && task.checklist.length > 0) {
+        await markChecklistItemsDone(userId, family.id, turn, task, input.personId, person.id);
       }
       await upsertTurnTaskCheck(userId, family.id, {
         turnId: turn.id,
         taskId: task.id,
         roundNumber: turn.roundNumber,
         personId: input.personId,
-        done: verifying ? undefined : Boolean(input.done),
+        done: verifying ? (input.done ? true : undefined) : Boolean(input.done),
         verified: verifying ? Boolean(input.done) : undefined,
         checkedByPersonId: person.id,
       });
@@ -1221,14 +1252,15 @@ export function createTurnService() {
         if (task.checklist.some((item) => !checkedItemIds.has(item.id))) {
           throw new ValidationError("Check off every checklist item before approving");
         }
-        if (!checklistComplete(turn, task.id, input.personId)) {
-          throw new ValidationError("Check off every checklist item before this task can be done");
+        if (task.checklist.length > 0) {
+          await markChecklistItemsDone(userId, family.id, turn, task, input.personId, person.id, checkedItemIds);
         }
         await upsertTurnTaskCheck(userId, family.id, {
           turnId: turn.id,
           taskId: task.id,
           roundNumber: turn.roundNumber,
           personId: input.personId,
+          done: true,
           verified: true,
           checkedByPersonId: person.id,
         });
