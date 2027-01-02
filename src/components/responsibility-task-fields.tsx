@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { HiOutlineEllipsisVertical, HiOutlinePlus, HiOutlineTrash } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,13 +17,32 @@ import type { TurnTaskInput } from "@/server/turns/types";
 export type TaskEditor = "instructions" | "checklist";
 
 export type DraftTask = TurnTaskInput & {
+  key: string;
   editing: TaskEditor | null;
   draftInstructions?: string;
   draftChecklist?: string[];
 };
 
+let draftKey = 0;
+
+function nextDraftKey() {
+  draftKey += 1;
+  return `task-${draftKey}`;
+}
+
+function moveItem<T>(list: T[], index: number, by: number): T[] {
+  const nextIndex = index + by;
+  if (nextIndex < 0 || nextIndex >= list.length) {
+    return list;
+  }
+  const next = [...list];
+  const [item] = next.splice(index, 1);
+  next.splice(nextIndex, 0, item);
+  return next;
+}
+
 export function emptyTask(): DraftTask {
-  return { title: "", instructions: "", checklist: [], editing: null };
+  return { key: nextDraftKey(), title: "", instructions: "", checklist: [], editing: null };
 }
 
 export function draftsFromTasks(
@@ -31,6 +51,7 @@ export function draftsFromTasks(
   return tasks.map((task) => {
     const checklist = (task.checklist ?? []).map((item) => (typeof item === "string" ? item : item.title));
     return {
+      key: nextDraftKey(),
       title: task.title,
       instructions: task.instructions ?? "",
       checklist,
@@ -128,15 +149,37 @@ export function ResponsibilityTaskFields({
       {tasks.map((task, index) => {
         const instructions = (task.instructions ?? "").trim();
         const checklist = (task.checklist ?? []).filter((item) => item.trim());
+        const draftChecklist = task.draftChecklist ?? [""];
         return (
-          <div key={index} className="flex flex-col gap-2 rounded-lg border p-3">
-            <div className="flex items-start gap-2">
+          <div key={task.key} className="flex flex-col gap-2 rounded-lg border p-3">
+            <div className="flex items-start gap-1">
               <Input
                 aria-label={`Task ${index + 1} title`}
+                className="min-w-0 flex-1"
                 value={task.title}
                 placeholder="Task title"
                 onChange={(event) => replace(index, { ...task, title: event.target.value })}
               />
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={`Move task ${index + 1} up`}
+                disabled={index === 0}
+                onClick={() => onChange(moveItem(tasks, index, -1))}
+              >
+                <ArrowUp aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={`Move task ${index + 1} down`}
+                disabled={index === tasks.length - 1}
+                onClick={() => onChange(moveItem(tasks, index, 1))}
+              >
+                <ArrowDown aria-hidden />
+              </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button type="button" size="icon-sm" variant="ghost" aria-label={`Task ${index + 1} actions`}>
@@ -183,16 +226,17 @@ export function ResponsibilityTaskFields({
             ) : null}
             {task.editing === "checklist" ? (
               <div className="flex flex-col gap-2">
-                {(task.draftChecklist ?? [""]).map((item, itemIndex) => (
-                  <div key={itemIndex} className="flex items-center gap-2">
+                {draftChecklist.map((item, itemIndex) => (
+                  <div key={itemIndex} className="flex items-center gap-1">
                     <Input
                       aria-label={`Task ${index + 1} checklist item ${itemIndex + 1}`}
+                      className="min-w-0 flex-1"
                       value={item}
                       placeholder="Checklist item"
                       onChange={(event) =>
                         replace(index, {
                           ...task,
-                          draftChecklist: (task.draftChecklist ?? []).map((current, currentIndex) =>
+                          draftChecklist: draftChecklist.map((current, currentIndex) =>
                             currentIndex === itemIndex ? event.target.value : current,
                           ),
                         })
@@ -202,11 +246,31 @@ export function ResponsibilityTaskFields({
                       type="button"
                       size="icon-sm"
                       variant="ghost"
+                      aria-label={`Move checklist item ${itemIndex + 1} up`}
+                      disabled={itemIndex === 0}
+                      onClick={() => replace(index, { ...task, draftChecklist: moveItem(draftChecklist, itemIndex, -1) })}
+                    >
+                      <ArrowUp aria-hidden />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Move checklist item ${itemIndex + 1} down`}
+                      disabled={itemIndex === draftChecklist.length - 1}
+                      onClick={() => replace(index, { ...task, draftChecklist: moveItem(draftChecklist, itemIndex, 1) })}
+                    >
+                      <ArrowDown aria-hidden />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
                       aria-label={`Remove checklist item ${itemIndex + 1}`}
                       onClick={() =>
                         replace(index, {
                           ...task,
-                          draftChecklist: (task.draftChecklist ?? []).filter((_, currentIndex) => currentIndex !== itemIndex),
+                          draftChecklist: draftChecklist.filter((_, currentIndex) => currentIndex !== itemIndex),
                         })
                       }
                     >
@@ -218,7 +282,7 @@ export function ResponsibilityTaskFields({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => replace(index, { ...task, draftChecklist: [...(task.draftChecklist ?? []), ""] })}
+                  onClick={() => replace(index, { ...task, draftChecklist: [...draftChecklist, ""] })}
                 >
                   Add checklist item
                 </Button>

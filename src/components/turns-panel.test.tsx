@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TurnsPanel } from "./turns-panel";
 import type { Turn } from "@/server/turns/types";
 
@@ -340,6 +340,25 @@ describe("turns panel", () => {
     expect(
       screen.queryByText("The same people stay responsible. Record whether the tasks were done for this interval."),
     ).toBeNull();
+  });
+
+  it("saves responsibility tasks in the reordered sequence", async () => {
+    render(<TurnsPanel view="responsibilities" turnSlug="chores" />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit responsibility" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move task 2 up" }));
+    expect(screen.getByLabelText("Task 1 title")).toHaveValue("Tub");
+    expect(screen.getByLabelText("Task 2 title")).toHaveValue("Toilet");
+    fireEvent.click(screen.getByRole("button", { name: "Save responsibility" }));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tasks: [
+            { title: "Tub", instructions: "", checklist: [] },
+            { title: "Toilet", instructions: "", checklist: [] },
+          ],
+        }),
+      ),
+    );
   });
 
   it("keeps Next and Skip with the current person on a simple turn", () => {
