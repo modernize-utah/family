@@ -4,6 +4,7 @@ import type { Actor } from "@/server/auth/actor";
 import type { GamesService } from "@/server/games/games-service";
 import type { KnowMeService } from "@/server/games/know-me-service";
 import type { FitwordService } from "@/server/games/fitword-service";
+import type { YahtzeeService } from "@/server/games/yahtzee-service";
 import { playerCookie } from "@/server/games/cookies";
 
 type Env = { Variables: { actor: Actor } };
@@ -14,6 +15,7 @@ export function registerGamesRoutes(
   games: GamesService | undefined,
   knowMe?: KnowMeService,
   fitword?: FitwordService,
+  yahtzee?: YahtzeeService,
 ) {
   const handle =
     (run: (service: GamesService, actor: Actor, c: Ctx) => Promise<Response>) =>
@@ -111,5 +113,37 @@ export function registerGamesRoutes(
   app.get(
     "/games/fitword/scores",
     fitwordHandle(async (service, actor, c) => c.json(await service.scores(actor))),
+  );
+
+  const yahtzeeHandle =
+    (run: (service: YahtzeeService, actor: Actor, c: Ctx) => Promise<Response>) =>
+    async (c: Ctx) => {
+      if (!yahtzee) {
+        return c.json({ error: "not found" }, 404);
+      }
+      try {
+        return await run(yahtzee, c.get("actor"), c);
+      } catch (error) {
+        const mapped = apiError(error);
+        if (!mapped) {
+          throw error;
+        }
+        return c.json(mapped.body, mapped.status);
+      }
+    };
+
+  app.post(
+    "/games/yahtzee",
+    yahtzeeHandle(async (service, actor, c) => {
+      const body = (await c.req.json().catch(() => ({}))) as { mode?: unknown };
+      const created = await service.createYahtzee(actor, typeof body.mode === "string" ? body.mode : "");
+      c.header("Set-Cookie", playerCookie(created.code, created.token, "yz"));
+      return c.json({ code: created.code, path: created.path, url: created.url, state: created.state }, 201);
+    }),
+  );
+
+  app.get(
+    "/games/yahtzee/scores",
+    yahtzeeHandle(async (service, actor, c) => c.json(await service.scores(actor))),
   );
 }

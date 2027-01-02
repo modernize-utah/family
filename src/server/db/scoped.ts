@@ -34,6 +34,7 @@ export type ScopedClient = {
   fitwordVote: Delegate;
   fitwordAuthorGuess: Delegate;
   fitwordMemberScore: Delegate;
+  yahtzeeMemberScore: Delegate;
   gameJoinAttempt: Delegate;
   apiKey: Delegate;
   membership: Delegate;

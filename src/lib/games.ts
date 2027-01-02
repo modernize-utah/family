@@ -1,10 +1,11 @@
 import { fitwordPath } from "@/lib/fitword";
 import { knowMePath } from "@/lib/know-me";
 import { isGameCode, mindreaderPath, normalizeGameCode } from "@/lib/mindreader";
+import { yahtzeePath } from "@/lib/yahtzee";
 
 export { isGameCode, normalizeGameCode };
 
-export const GAME_TYPES = ["mindreader", "know-me", "fitword"] as const;
+export const GAME_TYPES = ["mindreader", "know-me", "fitword", "yahtzee"] as const;
 export type GameType = (typeof GAME_TYPES)[number];
 
 export function isGameType(value: string): value is GameType {
@@ -20,6 +21,9 @@ export function gameTypeLabel(gameType: string): string {
   }
   if (gameType === "fitword") {
     return "Fitword";
+  }
+  if (gameType === "yahtzee") {
+    return "Yahtzee";
   }
   return gameType;
 }
@@ -48,6 +52,9 @@ export function gamePlayPath(gameType: string, code: string): string | null {
   }
   if (gameType === "fitword") {
     return fitwordPath(normalized);
+  }
+  if (gameType === "yahtzee") {
+    return yahtzeePath(normalized);
   }
   return null;
 }

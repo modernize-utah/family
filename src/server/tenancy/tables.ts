@@ -105,5 +105,6 @@ export const FAMILY_TABLES = [
   "fitword_votes",
   "fitword_author_guesses",
   "fitword_member_scores",
+  "yahtzee_member_scores",
   "game_join_attempts",
 ] as const;

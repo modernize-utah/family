@@ -12,6 +12,7 @@ import { createNotesService } from "@/server/notes/notes-service";
 import { createGamesService } from "@/server/games/games-service";
 import { createKnowMeService } from "@/server/games/know-me-service";
 import { createFitwordService } from "@/server/games/fitword-service";
+import { createYahtzeeService } from "@/server/games/yahtzee-service";
 import { createProfileService } from "@/server/profile/profile-service";
 import { createFieldsService } from "@/server/privacy/fields-service";
 import { createDashboardService } from "@/server/dashboard/dashboard-service";
@@ -117,6 +118,10 @@ export function getKnowMeService() {
 
 export function getFitwordService() {
   return createFitwordService();
+}
+
+export function getYahtzeeService() {
+  return createYahtzeeService();
 }
 
 export function getProfileService() {

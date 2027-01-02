@@ -265,6 +265,7 @@ model Person {
   mindreaderScores MindreaderMemberScore[]
   knowMeScores    KnowMeMemberScore[]
   fitwordScores   FitwordMemberScore[]
+  yahtzeeScores   YahtzeeMemberScore[]
 
   @@map("persons")
 }
@@ -335,6 +336,7 @@ model Family {
   mindreaderScores MindreaderMemberScore[]
   knowMeScores    KnowMeMemberScore[]
   fitwordScores   FitwordMemberScore[]
+  yahtzeeScores   YahtzeeMemberScore[]
 
   @@map("families")
 }
@@ -2023,6 +2025,9 @@ model Game {
   round2Format     String    @default("a") @map("round2_format")
   decoySource      String    @default("generated") @map("decoy_source")
   round3Variant    String    @default("judge") @map("round3_variant")
+  yahtzeeMode      String    @default("") @map("yahtzee_mode")
+  yahtzeeScores    Json      @default("{}") @map("yahtzee_scores")
+  yahtzeeRoster    Json      @default("[]") @map("yahtzee_roster")
   round            Int       @default(0)
   phase            String    @default("lobby")
   hostControlsReveal Boolean @default(false) @map("host_controls_reveal")
@@ -2046,6 +2051,7 @@ model Game {
   fitwordAnswers   FitwordAnswer[]
   fitwordVotes     FitwordVote[]
   fitwordAuthorGuesses FitwordAuthorGuess[]
+  yahtzeeMemberScores YahtzeeMemberScore[]
 
   @@index([familyId, createdAt])
   @@index([expiresAt])
@@ -2338,6 +2344,27 @@ model FitwordMemberScore {
   @@index([familyId, playedAt])
   @@index([personId, playedAt])
   @@map("fitword_member_scores")
+}
+
+model YahtzeeMemberScore {
+  id          String   @id
+  gameId      String   @map("game_id")
+  familyId    String   @map("family_id")
+  personId    String   @map("person_id")
+  displayName String   @map("display_name")
+  score       Int
+  placement   Int
+  won         Boolean  @default(false)
+  playerCount Int      @map("player_count")
+  playedAt    DateTime @default(now()) @map("played_at")
+  family      Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person      Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  game        Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, personId])
+  @@index([familyId, playedAt])
+  @@index([personId, playedAt])
+  @@map("yahtzee_member_scores")
 }
 
 model GameJoinAttempt {

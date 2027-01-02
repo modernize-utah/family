@@ -20,7 +20,7 @@ export default function JoinGamePage() {
       <Card>
         <CardHeader>
           <CardTitle>Game code</CardTitle>
-          <CardDescription>Mindreader, Know Me?, and Fitword all use the same join page.</CardDescription>
+          <CardDescription>Mindreader, Know Me?, Fitword, and Yahtzee all use the same join page.</CardDescription>
         </CardHeader>
         <CardContent>
           <GameJoinForm idPrefix="public-join" />

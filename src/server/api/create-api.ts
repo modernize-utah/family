@@ -17,6 +17,7 @@ import { registerGamesRoutes } from "@/server/api/games-routes";
 import type { GamesService } from "@/server/games/games-service";
 import type { KnowMeService } from "@/server/games/know-me-service";
 import type { FitwordService } from "@/server/games/fitword-service";
+import type { YahtzeeService } from "@/server/games/yahtzee-service";
 import { registerMilestonesRoutes } from "@/server/api/milestones-routes";
 import { registerContactsRoutes } from "@/server/api/contacts-routes";
 import { registerExtendedFamilyRoutes } from "@/server/api/extended-family-routes";
@@ -311,6 +312,7 @@ export function createApi(deps: {
   games?: GamesService;
   knowMe?: KnowMeService;
   fitword?: FitwordService;
+  yahtzee?: YahtzeeService;
   profiles?: ProfileService;
   families?: FamilyService;
   chat?: ChatService;
@@ -361,7 +363,7 @@ export function createApi(deps: {
   });
 
   registerNotesRoutes(app, deps.notes);
-  registerGamesRoutes(app, deps.games, deps.knowMe, deps.fitword);
+  registerGamesRoutes(app, deps.games, deps.knowMe, deps.fitword, deps.yahtzee);
 
   app.get("/me", async (c) => {
     if (!deps.profiles) {

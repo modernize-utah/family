@@ -380,10 +380,12 @@ export async function listOpenFamilyGames(userId: string, familyIds: string[], n
     const games = await db.game.findMany({
       where: {
         familyId: { in: familyIds },
-        status: "lobby",
-        phase: "lobby",
         expiresAt: { gt: now },
         joinCode: { not: "" },
+        OR: [
+          { status: "lobby", phase: "lobby" },
+          { gameType: "yahtzee", status: { in: ["lobby", "playing"] } },
+        ],
       },
       orderBy: { createdAt: "desc" },
     });

@@ -163,6 +163,18 @@ export function GamesPanel() {
       router.push(created.path);
     },
   });
+  const yahtzeeScores = useQuery({
+    queryKey: ["games", "yahtzee", "scores"],
+    queryFn: () => api<Scores>("/api/v1/games/yahtzee/scores"),
+  });
+  const createYahtzee = useMutation({
+    mutationFn: (mode: "host" | "players") =>
+      api<{ path: string }>("/api/v1/games/yahtzee", { method: "POST", body: JSON.stringify({ mode }) }),
+    onSuccess: async (created) => {
+      await queryClient.invalidateQueries({ queryKey: ["games"] });
+      router.push(created.path);
+    },
+  });
   const lobbies = openGames.data?.games ?? [];
 
   return (
@@ -228,9 +240,36 @@ export function GamesPanel() {
         error={createFitword.error}
         onHost={() => createFitword.mutate()}
       />
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Dices className="size-4" />
+            Yahtzee
+          </CardTitle>
+          <CardDescription>
+            Keep a live score card. The scorekeeper can add family members or guests, or each player can join with a
+            4-letter code and fill in their own scores.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => createYahtzee.mutate("host")} disabled={createYahtzee.isPending}>
+            {createYahtzee.isPending ? "Hosting…" : "Scorekeeper card"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => createYahtzee.mutate("players")}
+            disabled={createYahtzee.isPending}
+          >
+            Everyone scores
+          </Button>
+          {createYahtzee.error ? <p className="basis-full text-sm text-destructive">{createYahtzee.error.message}</p> : null}
+        </CardContent>
+      </Card>
       <ScoreBlock title="Mindreader" scores={mindreaderScores.data} />
       <ScoreBlock title="Know Me?" scores={knowMeScores.data} />
       <ScoreBlock title="Fitword" scores={fitwordScores.data} />
+      <ScoreBlock title="Yahtzee" scores={yahtzeeScores.data} />
     </div>
   );
 }
