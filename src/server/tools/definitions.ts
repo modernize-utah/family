@@ -18,6 +18,7 @@ import { MAX_COLOR_NAME, MAX_PALETTE_COLORS, MAX_PALETTE_NOTES } from "@/lib/pal
 import { ACCESS_ROLES, CONNECTION_RELATIONSHIPS, KINSHIPS } from "@/server/family/constants";
 import { BUILTIN_FIELD_KEYS, VALUE_KINDS, VISIBILITIES } from "@/server/privacy/constants";
 import { ValidationError } from "@/server/tenancy/errors";
+import { RESPONSIBILITY_TOOLS } from "@/server/tools/responsibility-tools";
 import { group, idParam, type ToolDefinition, type ToolInput, type ToolOutput } from "@/server/tools/types";
 import { RESPONSIBILITY_PRIORITIES, TURN_INTERVALS, TURN_KINDS } from "@/server/turns/constants";
 
@@ -99,8 +100,17 @@ const turnShape = {
   rotate: flag("Whether participants take turns."),
   participantPersonIds: list("Person IDs in rotation order."),
   slotNames: list().optional(),
-  taskTitles: list().optional(),
-  tasks: z.array(z.object({ title: str(), instructions: opt(), checklist: list().optional() })).optional(),
+  taskTitles: list("Task titles only. Prefer tasks when a task needs instructions or a checklist.").optional(),
+  tasks: z
+    .array(
+      z.object({
+        title: str("Task title."),
+        instructions: opt("How to accomplish the task. A task uses instructions or a checklist, not both."),
+        checklist: list("Checklist item titles. A task uses a checklist or instructions, not both.").optional(),
+      }),
+    )
+    .optional()
+    .describe("Responsibility tasks. Each task may include instructions or a checklist."),
   deadline: opt("Goal date for a one-time responsibility, YYYY-MM-DD or ISO timestamp.").nullable(),
   timeZone,
   priority: z.enum(RESPONSIBILITY_PRIORITIES).optional(),
@@ -717,9 +727,9 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
   fields("field_template_delete", "destroy", `DELETE ${F}/field-templates/:templateId`, "Delete a non-secret inherited field and its values."),
 
   turns("turns_list", "read", `GET ${F}/turns`, "List turns and responsibilities.", { kind: z.enum(TURN_KINDS).optional() }),
-  turns("turn_get", "read", `GET ${T}`, "Return one turn or responsibility with its tasks and history."),
-  turns("turn_create", "write", `POST ${F}/turns`, "Create a turn or responsibility.", turnShape),
-  turns("turn_update", "write", `PATCH ${T}`, "Update a turn or responsibility.", turnPatch),
+  turns("turn_get", "read", `GET ${T}`, "Return one turn or responsibility with its tasks, instructions, checklist items, and history."),
+  turns("turn_create", "write", `POST ${F}/turns`, "Create a turn or responsibility. For a responsibility, pass kind \"responsibility\" and tasks with instructions or a checklist.", turnShape),
+  turns("turn_update", "write", `PATCH ${T}`, "Update a turn or responsibility. Sending tasks replaces the whole task list, including instructions and checklist items.", turnPatch),
   turns("turn_delete", "destroy", `DELETE ${T}`, "Delete a turn or responsibility."),
   turns("turn_next", "write", `POST ${T}/next`, "Advance to the next participant."),
   turns("turn_skip", "write", `POST ${T}/skip`, "Skip a participant.", { personId: str() }),
@@ -757,6 +767,7 @@ export const ROUTE_TOOLS: ToolDefinition[] = [
     taskId: opt().nullable(),
   }),
   turns("responsibility_reminder_dismiss", "write", `POST ${T}/reminder/dismiss`, "Dismiss a responsibility reminder."),
+  ...RESPONSIBILITY_TOOLS,
 
   calendar(
     "calendar_status",

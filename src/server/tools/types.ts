@@ -12,7 +12,7 @@ export const TOOL_GROUPS = {
   interests: "Interested In and Not Interested In profile lists",
   milestones: "Dated life events and supporting documents on a member profile",
   info: "Important information about members (school, work, sports, health, insurance) and designing custom information types",
-  turns: "Turns and responsibilities (chores and rotations)",
+  turns: "Turns and responsibilities (chores, task instructions, checklists, and rotations)",
   calendar: "Calendar events",
   lists: "Shared lists and tasks, such as groceries",
   school: "School assignments from Canvas",

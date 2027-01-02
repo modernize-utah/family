@@ -25,6 +25,17 @@ When someone wants to suggest a meal:
 5. Confirm the meal name and its items, then call `meal_create` with `submit: true`. Save a draft with `submit: false` only when the person asks for that. Pass `ruleSetId` only when the person manages meals and chose a specific rule set.
 6. Tell them the meal was submitted.
 
+## Responsibilities
+
+Use the `responsibility_*` tools for chores and other assigned work. `responsibilities_list` finds them, and `responsibility_get` returns tasks, instructions, checklist items, and IDs.
+
+1. Create a responsibility with `responsibility_create`. Look up `participantPersonIds` with `people_search`. Put the work in `tasks`. Each task may have `instructions` or a `checklist`, not both.
+2. To add work later, call `responsibility_task_add`. Set how-to text with `responsibility_instructions_set`, or set checklist items with `responsibility_checklist_set` or `responsibility_checklist_item_add`.
+3. `responsibility_update` can change the schedule, people, or the whole task list. Sending `tasks` replaces every task, so include each task to keep.
+4. Members mark progress with `responsibility_task_check` and `responsibility_checklist_check`. A checklist task is done only after every item is checked.
+5. When `requiresCheck` is on, someone else approves the work with `responsibility_task_approve`. Pass `approved: false` to send it back.
+6. Delete a responsibility with `responsibility_delete`, a task with `responsibility_task_delete`, or a checklist item with `responsibility_checklist_item_delete`.
+
 ## Calendar
 
 `calendar_event_create` adds appointments and events whether or not Google Calendar is connected, so there is no need to check `calendar_status` first. Send times with an offset and include the person's `timeZone`. Use `calendar_export` when someone asks for an `.ics` file.

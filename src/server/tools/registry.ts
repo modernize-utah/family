@@ -53,6 +53,11 @@ export const CHILD_TOOLS = new Set([
   "turn_complete",
   "turn_task_check",
   "turn_checklist_check",
+  "responsibilities_list",
+  "responsibility_get",
+  "responsibility_complete",
+  "responsibility_task_check",
+  "responsibility_checklist_check",
   "responsibility_reminders",
   "calendar_events",
   "lists_list",
@@ -83,6 +88,8 @@ const CHILD_BLOCKED_INPUTS: Record<string, string[]> = {
   recipes_create: ["visibility"],
   turn_complete: ["verified", "checkedByPersonId"],
   turn_task_check: ["verified"],
+  responsibility_complete: ["verified", "checkedByPersonId"],
+  responsibility_task_check: ["verified"],
 };
 
 const FAVORITE_ROUTES: Record<string, string[]> = {

@@ -59,7 +59,21 @@ describe("route coverage", () => {
   it("uses unique names and keeps the original ones", () => {
     const names = registry().tools.map((tool) => tool.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toEqual(expect.arrayContaining(["notes_list", "notes_create", "profile_get", "profile_interpolate", "people_search", ...CHILD_TOOLS]));
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "notes_list",
+        "notes_create",
+        "profile_get",
+        "profile_interpolate",
+        "people_search",
+        "responsibility_create",
+        "responsibility_instructions_set",
+        "responsibility_checklist_item_add",
+        "responsibility_task_approve",
+        "responsibility_delete",
+        ...CHILD_TOOLS,
+      ]),
+    );
   });
 });
 

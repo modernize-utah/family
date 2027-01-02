@@ -139,7 +139,7 @@ export function limitToolOutput(output: unknown): unknown {
 export const LOAD_TOOLS = "load_tools";
 const ALWAYS_ON = new Set(["me_get", "families_list", "family_default_get", "people_search", "profile_get", "profile_interpolate"]);
 const MAX_GROUPS = 3;
-const MAX_ACTIVE = 70;
+const MAX_ACTIVE = 100;
 
 const PAGE_GROUPS: Array<[RegExp, ToolGroup]> = [
   [/\/(meals|recipes)/, "meals"],
